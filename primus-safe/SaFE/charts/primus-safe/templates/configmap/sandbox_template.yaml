@@ -1,0 +1,95 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hygon-sandbox-template
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe.workload.version: v1
+    primus-safe.workload.kind: Sandbox
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    # The main container name should match the configuration defined in the template below
+    primus-safe.main.container: codeinterpreter
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+data:
+  template: |
+    apiVersion: agents.x-k8s.io/v1alpha1
+    kind: Sandbox
+    spec:
+      podTemplate:
+        spec:
+          schedulerName: kube-scheduler-plugins
+          containers:
+          - args:
+            - export PATH=/shared/bin:$PATH && mkdir -p /app && /shared/bin/setup-amd-ca.sh && exec /shared/bin/envd --port=8080 --workspace=/app
+            command:
+            - /bin/sh
+            - -c
+            env:
+            - name: NCCL_SOCKET_IFNAME
+              value: "{{ .Values.net.nccl_socket_ifname }}"
+            - name: GLOO_SOCKET_IFNAME
+              value: "{{ .Values.net.nccl_socket_ifname }}"
+            - name: NCCL_IB_HCA
+              value: "{{ .Values.net.nccl_ib_hca }}"
+            - name: PATH
+              value: /shared/bin:/home/sandbox/.local/bin:/usr/local/bin:/usr/bin:/bin:/sbin
+            - name: OPENAI_BASE_URL
+              value: https://{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}/api/v1/llm-proxy/v1
+            - name: WORKLOAD_MANAGER_URL
+              value: http://workloadmanager.agent-sandbox-system.svc.cluster.local:8080
+            - name: SSL_CERT_FILE
+              value: /shared/bin/ca-bundle.pem
+            - name: REQUESTS_CA_BUNDLE
+              value: /shared/bin/ca-bundle.pem
+            - name: CURL_CA_BUNDLE
+              value: /shared/bin/ca-bundle.pem
+            - name: NODE_EXTRA_CA_CERTS
+              value: /shared/bin/ca-bundle.pem
+            imagePullPolicy: IfNotPresent
+            name: codeinterpreter
+            readinessProbe:
+              failureThreshold: 30
+              httpGet:
+                path: /health
+                port: 8080
+              initialDelaySeconds: 1
+              periodSeconds: 2
+              successThreshold: 1
+              timeoutSeconds: 2
+            volumeMounts:
+            - mountPath: /shared/bin
+              name: envd-bin
+          initContainers:
+          - command:
+            - sh
+            - -c
+            - |
+              set -e
+              cp /envd /shared/bin/envd
+              cp /tmux /shared/bin/tmux 2>/dev/null || true
+              cp /iptables /shared/bin/iptables
+              cp /iptables /shared/bin/ip6tables
+              ln -sf iptables  /shared/bin/iptables-legacy
+              ln -sf ip6tables /shared/bin/ip6tables-legacy
+              cp /musl-ld.so /shared/bin/ld-musl-x86_64.so.1
+              ln -sf ld-musl-x86_64.so.1 /shared/bin/libc.musl-x86_64.so.1 2>/dev/null || true
+              ( cp /amd-root-ca.crt /amd-issuing-ca.crt /amd-bundle.pem /setup-amd-ca.sh /shared/bin/ \
+                && chmod +x /shared/bin/setup-amd-ca.sh ) 2>/dev/null || true
+            image: harbor.{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}/proxy/primussafe/agent-sandbox-envd-injector:202605061428
+            imagePullPolicy: IfNotPresent
+            name: envd-injector
+            resources: {}
+            volumeMounts:
+            - mountPath: /shared/bin
+              name: envd-bin
+          restartPolicy: Never
+          volumes:
+          - emptyDir: {}
+            name: envd-bin

@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 5.15.1
+dependencies:
+- name: grafana-operator
+  repository: https://grafana.github.io/helm-charts
+  version: v5.15.1
+description: Grafana Operator wrapper chart
+name: primus-robust-grafana-operator
+type: application
+version: 0.1.0

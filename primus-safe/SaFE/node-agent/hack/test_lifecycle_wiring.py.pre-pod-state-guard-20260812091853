@@ -1,0 +1,275 @@
+#!/usr/bin/env python3
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class LifecycleWiringTest(unittest.TestCase):
+    def text(self, relative):
+        return (ROOT / relative).read_text(encoding="utf-8")
+
+    def test_standalone_install_cannot_bypass_transition_guard(self):
+        script = self.text("deploy/standalone/install.sh")
+        self.assertIn("config_transition_guard.py\" validate-receipt", script)
+        self.assertIn("config_transition_guard.py\" \"${state_args[@]}\"", script)
+        self.assertLess(script.index("validate-receipt"), script.index("validate-state"))
+        self.assertLess(script.index("validate-state"), script.index('kubectl apply -f "${manifest}"'))
+        self.assertIn("installed config revision", script)
+
+    def test_fault_migration_is_bound_to_primus_safe_resource(self):
+        migration = self.text("deploy/standalone/prepare-node-agent-migration.sh")
+        standalone = self.text("deploy/standalone/install.sh")
+        integrated = self.text("deploy/integrated/install.sh")
+        for script in (migration, standalone, integrated):
+            self.assertIn("faults.amd.com", script)
+            self.assertNotIn('spec.names.kind=="Fault"', script)
+            self.assertNotIn("kubectl get faults -A", script)
+        self.assertIn("Fault no longer has provable Node Agent ownership", migration)
+        self.assertIn("kubectl_delete_uid.py", migration)
+        self.assertIn('--resource-version "${current_rv}"', migration)
+        self.assertIn("--api-version amd.com/v1 --kind Fault", migration)
+        self.assertNotIn('kubectl delete "${FAULT_RESOURCE}"', migration)
+
+    def test_migration_quiescence_detects_renamed_writers_and_consumers(self):
+        migration = self.text("deploy/standalone/prepare-node-agent-migration.sh")
+
+        # Node Agent identity must stay aligned with cleanup/release, rather
+        # than trusting only the canonical DaemonSet or ServiceAccount name.
+        self.assertIn('select(.name=="DEPLOYMENT_MODE"', migration)
+        self.assertIn('test("(^|[/_-])node-agent([:@_-]|$)")', migration)
+        self.assertIn('contains("/opt/primus-safe/node-agent")', migration)
+        self.assertIn('"primus-node-agent-standalone"', migration)
+        self.assertIn('"primus-node-agent-integrated"', migration)
+
+        # Resource-manager Pods are found from the owned Deployment/ReplicaSet
+        # chain and from direct container identity, including orphaned copies.
+        self.assertIn("kubectl get replicasets.apps -A", migration)
+        self.assertIn(".metadata.ownerReferences", migration)
+        self.assertIn('"primus-safe-app-name"', migration)
+        self.assertIn('"meta.helm.sh/release-name"', migration)
+        self.assertIn('contains("/opt/primus-safe/resource-manager")', migration)
+        self.assertIn('resource[-_]manager', migration)
+        self.assertNotIn('.metadata.name|test("resource-manager")', migration)
+        self.assertIn("cannot inventory every possible resource-manager consumer", migration)
+
+    def test_integrated_image_pull_secret_is_checked_before_mutation_and_rollout(self):
+        script = self.text("deploy/integrated/install.sh")
+        validation = script[
+            script.index("validate_image_pull_secret()") : script.index(
+                "verify_image_attestations()", script.index("validate_image_pull_secret()")
+            )
+        ]
+        self.assertIn('kubectl get secret "${IMAGE_PULL_SECRET}"', validation)
+        self.assertIn(".metadata.deletionTimestamp==null", validation)
+
+        for command in ("prepare-policy)", "node-agent-only)", "install)"):
+            start = script.index(command)
+            block = script[start : script.index(";;", start)]
+            self.assertLess(
+                block.index("validate_image_pull_secret"),
+                block.index("acquire_mode_lock"),
+            )
+
+        rollout = script[
+            script.index("rollout_agent()") : script.index(
+                '[[ -d "${STATE_ROOT}"', script.index("rollout_agent()")
+            )
+        ]
+        self.assertLess(
+            rollout.index("validate_image_pull_secret"),
+            rollout.index("helm upgrade --install"),
+        )
+
+    def test_integrated_receipt_bridges_quiesce_and_rollout(self):
+        script = self.text("deploy/integrated/install.sh")
+        intent = script.index("write_managed_upgrade_receipt intent")
+        quiesce = script.index("quiesce_agent", intent)
+        migrate = script.index("prepare_config_transition_state", quiesce)
+        policy = script.index("apply_policy_only", migrate)
+        write = script.index("write_managed_upgrade_receipt ready", policy)
+        self.assertLess(intent, quiesce)
+        self.assertLess(quiesce, migrate)
+        self.assertLess(migrate, policy)
+        self.assertLess(policy, write)
+        rollout = script.index("rollout_agent", script.index("node-agent-only)"))
+        consume = script.index("consume_managed_upgrade_receipt", rollout)
+        self.assertLess(rollout, consume)
+        self.assertIn("integrated_upgrade_guard.py", script)
+
+    def test_integrated_parent_dependencies_are_rechecked_after_lock(self):
+        script = self.text("deploy/integrated/install.sh")
+        for command in ("node-agent-only)", "install)"):
+            start = script.index(command)
+            end = script.index(";;", start)
+            block = script[start:end]
+            lock = block.index("acquire_mode_lock")
+            self.assertGreater(block.index("verify_live_policy", lock), lock)
+            self.assertGreater(block.index("verify_resource_manager", lock), lock)
+        node_start = script.index("node-agent-only)")
+        node_end = script.index(";;", node_start)
+        node_block = script[node_start:node_end]
+        lock = node_block.index("acquire_mode_lock")
+        self.assertGreater(node_block.index("verify_consumer_gate", lock), lock)
+
+    def test_integrated_config_migration_cannot_be_bypassed(self):
+        script = self.text("deploy/integrated/install.sh")
+        prepare = script[script.index("prepare-policy)"):script.index(";;", script.index("prepare-policy)"))]
+        self.assertIn("--maintenance --confirm", prepare)
+        self.assertLess(prepare.index("write_managed_upgrade_receipt intent"), prepare.index("quiesce_agent"))
+        self.assertLess(prepare.index("quiesce_agent"), prepare.index("prepare_config_transition_state"))
+        for command in ("node-agent-only)", "install)"):
+            start = script.index(command)
+            block = script[start:script.index(";;", start)]
+            self.assertIn("validate_config_state_for_rollout", block)
+        chart = self.text("charts/node-agent/templates/config.yaml")
+        self.assertIn("config-transition-id", chart)
+
+    def test_pending_observation_gate_is_wired_into_every_config_path(self):
+        standalone_install = self.text("deploy/standalone/install.sh")
+        standalone_update = self.text("deploy/standalone/update-config.sh")
+        integrated = self.text("deploy/integrated/install.sh")
+        migration = self.text("hack/config_state_migration.py")
+        guard = self.text("hack/config_transition_guard.py")
+        self.assertIn("config_transition_guard.py", standalone_install)
+        self.assertIn("assert_config_state_gate", standalone_update)
+        self.assertLess(standalone_update.index("assert_config_state_gate"), standalone_update.index('kubectl apply -f "${new_cm}"'))
+        self.assertIn("config_state_migration.py\" plan", integrated)
+        self.assertIn("validate_config_state_for_rollout", integrated)
+        self.assertGreaterEqual(migration.count("_assert_no_pending_observations(state_root)"), 2)
+        self.assertIn("pending-observation", guard)
+
+    def test_lock_release_detects_renamed_workloads(self):
+        for relative in (
+            "deploy/standalone/release-mode-lock.sh",
+            "deploy/integrated/release-mode-lock.sh",
+        ):
+            script = self.text(relative)
+            self.assertIn('select(.name=="DEPLOYMENT_MODE"', script)
+            self.assertIn('test("(^|[/_-])node-agent([:@_-]|$)")', script)
+            self.assertIn("Terminating", script)
+
+    def test_offline_image_and_rollout_node_set_are_locked(self):
+        common = self.text("deploy/standalone/lib/common.sh")
+        install = self.text("deploy/standalone/install.sh")
+        integrated = self.text("deploy/integrated/install.sh")
+        loader = self.text("deploy/standalone/load-image.sh")
+        self.assertIn(":sha256-[0-9a-f]{12,64}$", common)
+        self.assertIn("actual_node_names", install)
+        self.assertIn('"${actual_node_names}" == "${target_names}"', install)
+        self.assertIn("containerRuntimeVersion", loader)
+        self.assertIn('runtime_command+=(--namespace "${runtime_namespace}")', loader)
+        self.assertIn("image_attestation.py\" verify", install)
+        self.assertIn("image_attestation.py\" verify", integrated)
+
+    def test_destructive_daemonset_deletes_use_api_uid_preconditions(self):
+        uninstall = self.text("deploy/standalone/uninstall.sh")
+        integrated = self.text("deploy/integrated/install.sh")
+        recovery = self.text("deploy/standalone/recover-mode-lock.sh")
+        for script in (uninstall, integrated, recovery):
+            self.assertIn("kubectl_delete_uid.py", script)
+            self.assertIn("--resource-version", script)
+        self.assertNotIn('kubectl delete daemonset.apps "${RESOURCE_NAME}"', uninstall)
+        self.assertIn('--resource-version "${expected_rv}"', uninstall)
+        quiesce_start = integrated.index("quiesce_agent()")
+        quiesce_end = integrated.index("write_managed_upgrade_receipt()", quiesce_start)
+        quiesce = integrated[quiesce_start:quiesce_end]
+        self.assertNotIn("kubectl delete daemonset", quiesce)
+        self.assertIn('--resource-version "${daemonset_rv}"', quiesce)
+
+    def test_build_digest_is_required_and_registry_never_is_rejected(self):
+        common = self.text("deploy/standalone/lib/common.sh")
+        standalone = self.text("deploy/standalone/install.sh")
+        integrated = self.text("deploy/integrated/install.sh")
+        self.assertIn("BUILD_DIGEST must be sha256:<64 hex> in every image mode", common)
+        self.assertIn("registry mode requires IfNotPresent or Always", common)
+        self.assertNotIn('if [[ -n "${BUILD_DIGEST:-}" ]]', standalone)
+        self.assertIn("--build-digest must be sha256:<64 hex> in every image mode", integrated)
+        self.assertNotIn('if [[ -n "${BUILD_DIGEST}" ]]', integrated)
+        for relative in ("../bootstrap/install.sh", "../bootstrap/upgrade.sh", "../bootstrap/cd-deploy.sh"):
+            wrapper = self.text(relative)
+            self.assertIn('--build-digest "$node_agent_build_digest"', wrapper)
+            self.assertIn("registry node-agent image pull policy must be IfNotPresent or Always", wrapper)
+
+    def test_webhook_outbox_limit_is_wired_end_to_end(self):
+        common = self.text("deploy/standalone/lib/common.sh")
+        install = self.text("deploy/standalone/install.sh")
+        example = self.text("deploy/standalone/webhook.env.example")
+        for text in (common, install, example):
+            self.assertIn("WEBHOOK_OUTBOX_MAX_BYTES", text)
+        self.assertIn("1073741824", common)
+
+    def test_mode_lock_release_is_linearized_and_planned_patch_is_recoverable(self):
+        library = self.text("deploy/lib/mode-lock.sh")
+        self.assertIn('MODE_LOCK_ANN_ANCHOR_PHASE', library)
+        self.assertIn('.phase==null', library)
+        self.assertIn('$entry.phase=="planned"', library)
+        self.assertIn('.phase=="applied" or .phase=="failed"', library)
+        for relative in (
+            "deploy/standalone/release-mode-lock.sh",
+            "deploy/integrated/release-mode-lock.sh",
+        ):
+            script = self.text(relative)
+            mark = script.index('value:"releasing"')
+            remove_local = script.index('while IFS= read -r record', mark)
+            remove_anchor = script.index('value:"releasing"', remove_local)
+            self.assertLess(mark, remove_local)
+            self.assertLess(remove_local, remove_anchor)
+
+    def test_cd_node_agent_overrides_reach_local_upgrade(self):
+        cd = self.text("../bootstrap/cd-deploy.sh")
+        upgrade = self.text("../bootstrap/upgrade.sh")
+        flag = "PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE"
+        self.assertIn(f"export {flag}=1", cd)
+        self.assertIn(f'${{{flag}:-0}}', upgrade)
+        fields = (
+            "RDMA_NAME",
+            "NODE_SELECTOR",
+            "IMAGE",
+            "IMAGE_REGISTRY",
+            "IMAGE_REFERENCE",
+            "IMAGE_PULL_SECRET",
+            "IMAGE_PULL_POLICY",
+            "IMAGE_MODE",
+            "BUILD_DIGEST",
+            "IMAGE_ID",
+            "IMAGE_TAR_SHA256",
+            "IMAGE_ATTESTATION_DIR",
+            "STATE_ROOT",
+            "JOURNAL_DIR",
+        )
+        for field in fields:
+            variable = f"PRIMUS_SAFE_CD_NODE_AGENT_{field}"
+            self.assertIn(f'export {variable}="', cd)
+            self.assertIn(f'${{{variable}-}}', upgrade)
+
+        source = upgrade.index("source .env")
+        overlay = upgrade.index(f'${{{flag}:-0}}')
+        build = upgrade.index("build_node_agent_wrapper_args", overlay)
+        prepare = upgrade.index("node_agent_prepare_policy", build)
+        rollout = upgrade.index("node_agent_rollout_integrated", prepare)
+        self.assertLess(source, overlay)
+        self.assertLess(overlay, build)
+        self.assertLess(build, prepare)
+        self.assertLess(prepare, rollout)
+
+    def test_parent_installer_does_not_echo_secret_values(self):
+        install = self.text("../bootstrap/install.sh")
+        for value in (
+            '$s3_access_key',
+            '$s3_secret_key',
+            '$sso_client_secret',
+            '$opensearch_secret',
+        ):
+            leaking_lines = [
+                line
+                for line in install.splitlines()
+                if "echo " in line and value in line
+            ]
+            self.assertEqual([], leaking_lines, f"secret leaked by: {leaking_lines}")
+
+
+if __name__ == "__main__":
+    unittest.main()

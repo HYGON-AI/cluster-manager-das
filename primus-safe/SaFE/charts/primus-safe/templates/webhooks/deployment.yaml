@@ -1,0 +1,118 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-webhooks
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe-app-name: webhooks
+    app: {{ .Release.Name }}-webhooks
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.webhooks.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-webhooks
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-webhooks
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ default 8000 (default .Values.job_manager).metrics_port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: {{ .Release.Name }}-webhooks
+                topologyKey: kubernetes.io/hostname
+        {{ if .Values.scheduling.accelerator_node_label }}
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: {{ .Values.scheduling.accelerator_node_label | quote }}
+                    operator: NotIn
+                    values:
+                      - "true"
+        {{ end }}
+      serviceAccountName: {{ .Release.Name }}
+      containers:
+        - name: {{ .Release.Name }}-webhooks
+          # Registry mode: {{ .Values.global.image_registry }}/primussafe/webhooks:<tag>
+          image: {{ .Values.webhooks.image | quote }}
+          imagePullPolicy: {{ .Values.global.image_pull_policy }}
+          command: ["/bin/sh", "/opt/primus-safe/webhooks/run.sh"]
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          env:
+            - name: KEY_NAME
+              value: "tls.key"
+            - name: CERT_NAME
+              value: "tls.crt"
+            - name: CA_NAME
+              value: "ca.crt"
+          volumeMounts:
+            - name: server-cert
+              mountPath: "/opt/primus-safe/webhooks/cert"
+              readOnly: true
+            - name: server-config
+              mountPath: /opt/primus-safe/webhooks/config
+              readOnly: true
+          ports:
+            - name: metrics
+              containerPort: {{ default 8000 (default .Values.job_manager).metrics_port }}
+              protocol: TCP
+            - containerPort: {{ default 8084 (default .Values.webhooks).port }}
+              protocol: TCP
+              name: http-port
+          {{- if default true (default .Values.k8s).enable_health_check }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ default 8085 (default .Values.webhooks).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ default 8085 (default .Values.webhooks).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          {{- end }}
+          resources:
+            limits:
+              cpu: {{ .Values.webhooks.cpu }}
+              memory: {{ .Values.webhooks.memory }}
+            requests:
+              cpu: {{ .Values.webhooks.cpu }}
+              memory: {{ .Values.webhooks.memory }}
+      {{- if .Values.global.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.global.image_pull_secret }}
+      {{- end }}
+      volumes:
+        - name: server-config
+          configMap:
+            name: {{ .Release.Name }}-webhooks
+        - name: server-cert
+          secret:
+            secretName: {{ .Release.Name }}-cert
+      terminationGracePeriodSeconds: 10
+      priorityClassName: system-cluster-critical
+      restartPolicy: Always

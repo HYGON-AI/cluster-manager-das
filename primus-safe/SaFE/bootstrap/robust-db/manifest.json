@@ -1,0 +1,279 @@
+{
+  "version": "robust-core-3-tables-20261026",
+  "provenance": "Schema-only export from current PostgreSQL 16.8. Historical 2026-10-13 and 2026-10-20 dump TOCs corroborate the same 3-table baseline. No historical data or credentials.",
+  "tables": [
+    {
+      "name": "container_event",
+      "file": "container_event.sql",
+      "sha256": "55e03c68e086e5f91d841dfb4ba6b48b93ff17aa44030f2c288a40153ddf3e14",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": "NO",
+          "default": "nextval('container_event_id_seq'::regclass)"
+        },
+        {
+          "name": "namespace",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "pod_name",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "pod_uid",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "container_name",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "event_type",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "reason",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "first_timestamp",
+          "type": "timestamp with time zone",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "last_timestamp",
+          "type": "timestamp with time zone",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "count",
+          "type": "integer",
+          "nullable": "YES",
+          "default": "1"
+        },
+        {
+          "name": "source_host",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "source_component",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "involved_uid",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "involved_kind",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "involved_name",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": "YES",
+          "default": "now()"
+        }
+      ]
+    },
+    {
+      "name": "log_alert_rule",
+      "file": "log_alert_rule.sql",
+      "sha256": "d6bfd50324e298e1f002e19c574de6cc489d297d05d540085a3b003568b7a1d9",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": "NO",
+          "default": "nextval('log_alert_rule_id_seq'::regclass)"
+        },
+        {
+          "name": "name",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "severity",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": "'warning'::character varying"
+        },
+        {
+          "name": "pattern",
+          "type": "text",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "pattern_type",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": "'contains'::character varying"
+        },
+        {
+          "name": "target_field",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": "'message'::character varying"
+        },
+        {
+          "name": "threshold_count",
+          "type": "integer",
+          "nullable": "NO",
+          "default": "1"
+        },
+        {
+          "name": "window_seconds",
+          "type": "integer",
+          "nullable": "NO",
+          "default": "300"
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": "NO",
+          "default": "true"
+        },
+        {
+          "name": "cluster_name",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "namespace_filter",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": "YES",
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": "YES",
+          "default": "now()"
+        }
+      ]
+    },
+    {
+      "name": "log_alert_event",
+      "file": "log_alert_event.sql",
+      "sha256": "ef8934b528df1160a8479ffaba0dabb16c16c3b4fce14ef8da6ee9d5d82f69f4",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": "NO",
+          "default": "nextval('log_alert_event_id_seq'::regclass)"
+        },
+        {
+          "name": "cluster_name",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "rule_id",
+          "type": "bigint",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "rule_name",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "severity",
+          "type": "character varying",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "pod_name",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "pod_uid",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "namespace",
+          "type": "character varying",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "match_count",
+          "type": "integer",
+          "nullable": "NO",
+          "default": "0"
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "nullable": "YES",
+          "default": null
+        },
+        {
+          "name": "fired_at",
+          "type": "timestamp with time zone",
+          "nullable": "NO",
+          "default": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": "YES",
+          "default": "now()"
+        }
+      ]
+    }
+  ]
+}

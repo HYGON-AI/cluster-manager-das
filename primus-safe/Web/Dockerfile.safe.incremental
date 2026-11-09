@@ -1,0 +1,14 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+COPY apps/safe/dist/ /usr/share/nginx/html/
+
+# Static assets must remain readable by the nginx worker after COPY, even
+# when their build context was generated with umask 077.
+COPY nginx.safe.conf.template /etc/nginx/templates/safe.conf.template
+COPY manual-build/ /tmp/manual-build/
+RUN sh /tmp/manual-build/verify-image.sh \
+ && find /usr/share/nginx/html -type d -exec chmod 0755 {} + \
+ && find /usr/share/nginx/html -type f -exec chmod 0644 {} +
+
+# This build path requires a SaFE Web base that renders safe.conf.template.
+CMD ["/start-safe.sh"]

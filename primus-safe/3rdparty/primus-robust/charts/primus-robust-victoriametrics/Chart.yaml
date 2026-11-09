@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: VictoriaMetrics Cluster CR for Primus observability stack
+keywords:
+- victoriametrics
+- metrics
+- observability
+name: primus-robust-victoriametrics
+type: application
+version: 0.1.0

@@ -1,0 +1,17 @@
+# Native verl metrics; retains durable Running history and Slime/RayJob support.
+image:
+  repository: primus-safe/training-notification
+  tag: verl-native-20261109-v1
+  pullPolicy: IfNotPresent
+replicaCount: 1
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Keep true for legacy releases that already own the Namespace.
+# Built-in installs set false and let Helm provision it without owning it.
+createNamespace: true

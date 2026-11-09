@@ -1,0 +1,15 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Fault Manager - Centralized fault management, isolation, and auto-remediation
+  service
+keywords:
+- hcu
+- fault-management
+- isolation
+- remediation
+- grpc
+maintainers:
+- name: AMD
+name: fault-manager
+type: application
+version: 0.1.0

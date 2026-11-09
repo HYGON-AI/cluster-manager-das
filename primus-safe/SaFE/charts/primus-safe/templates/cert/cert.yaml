@@ -1,0 +1,50 @@
+{{- if .Values.webhooks.cert_manager_enabled }}
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Release.Name }}-selfsigned-issuer
+  namespace: {{ .Release.Namespace }}
+spec:
+  selfSigned: {}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+spec:
+  isCA: true
+  commonName: {{ .Release.Name }}-ca
+  duration: 87600h
+  secretName: {{ .Release.Name }}-ca-secret
+  issuerRef:
+    name: {{ .Release.Name }}-selfsigned-issuer
+    kind: Issuer
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata:
+  name: {{ .Release.Name }}-ca-issuer
+  namespace: {{ .Release.Namespace }}
+spec:
+  ca:
+    secretName: {{ .Release.Name }}-ca-secret
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Release.Name }}-cert
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Release.Name }}-cert
+  duration: 8760h
+  renewBefore: 720h
+  dnsNames:
+    - {{ .Release.Name }}-webhooks
+    - {{ .Release.Name }}-webhooks.{{ .Release.Namespace }}
+    - {{ .Release.Name }}-webhooks.{{ .Release.Namespace }}.svc
+    - {{ .Release.Name }}-webhooks.{{ .Release.Namespace }}.svc.cluster.local
+  issuerRef:
+    name: {{ .Release.Name }}-ca-issuer
+    kind: Issuer
+{{- end }}

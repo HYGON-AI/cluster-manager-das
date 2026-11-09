@@ -1,0 +1,15 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Telemetry Gateway - Metrics forwarding, log aggregation, and alert
+  routing
+keywords:
+- hcu
+- telemetry
+- metrics
+- logs
+- alerts
+maintainers:
+- name: AMD
+name: telemetry-gateway
+type: application
+version: 0.1.0

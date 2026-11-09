@@ -1,0 +1,15 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Robust Analyzer - Combined training analyzer, diagnostic API, and
+  metrics aggregator
+keywords:
+- hcu
+- analyzer
+- training
+- diagnostics
+- aggregator
+maintainers:
+- name: AMD
+name: robust-analyzer
+type: application
+version: 0.1.0

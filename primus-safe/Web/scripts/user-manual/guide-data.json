@@ -1,0 +1,1902 @@
+{
+  "version": "2026-11-03",
+  "release": "userguide-20261103-v3",
+  "locales": {
+    "zh": {
+      "cards": [
+        {
+          "group": "开始",
+          "path": "/",
+          "title": "首页",
+          "role": "所有用户",
+          "facts": [
+            "查看平台资源和任务概览。",
+            "登录后快速判断资源余量、异常节点和任务利用情况。"
+          ],
+          "steps": [
+            "选择左上角 Workspace",
+            "查看节点、CPU、内存、HCU、RDMA 资源卡片",
+            "选择时间范围查看 HCU 分配率与利用率",
+            "从 My Workloads 进入任务详情"
+          ],
+          "roleKey": "user",
+          "fields": "节点可用/异常/已用、资源池、任务总数、平均分配率、平均利用率",
+          "note": "需要选择可用 Workspace；没有资源数据时页面显示 0。"
+        },
+        {
+          "group": "开始",
+          "path": "/userquickstart",
+          "title": "用户快速开始",
+          "role": "所有用户",
+          "facts": [
+            "用五步引导完成镜像、开发环境、SSH、存储和训练准备。",
+            "第一次使用 Safe Web。"
+          ],
+          "steps": [
+            "准备或导入镜像",
+            "创建 Authoring 开发环境",
+            "登记 SSH 公钥",
+            "确认数据与存储路径",
+            "创建训练任务"
+          ],
+          "roleKey": "user",
+          "fields": "每一步的说明、入口按钮、快速参考",
+          "note": "菜单会根据当前 Workspace 的 Scope 显示可用功能。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/training",
+          "title": "PyTorch",
+          "role": "拥有 Train Scope 的用户",
+          "facts": [
+            "创建和管理单机、多节点 PyTorch 训练。",
+            "模型预训练、微调和多机多 HCU 分布式训练。"
+          ],
+          "steps": [
+            "选择允许 Train 的 Workspace，点击 Create PyTorch Job",
+            "填写镜像、入口命令，核对容器内脚本与数据路径",
+            "配置副本数和每副本的 CPU、HCU、内存及存储",
+            "核对环境变量、挂载、自动重启和超时，确认总资源",
+            "提交后同时检查 Phase、Pod 日志、训练步和利用率"
+          ],
+          "roleKey": "user",
+          "fields": "Name/ID、Phase、Replicas、Priority、User、Duration、Resource、Avg HCU Utilization",
+          "note": "先选择允许 Train 的 Workspace，并准备可用镜像。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/torchft",
+          "title": "TorchFT",
+          "role": "拥有 Train Scope 的用户",
+          "facts": [
+            "创建带 Lighthouse 和弹性 Worker Group 的容错训练。",
+            "长时间、大规模训练的弹性副本和故障恢复。"
+          ],
+          "steps": [
+            "点击 Create TorchFT",
+            "配置 Lighthouse 的 CPU、内存和临时存储",
+            "配置 Worker Group 的节点、HCU 和副本范围",
+            "设置入口命令、镜像与高级选项",
+            "提交后查看任务状态和资源使用"
+          ],
+          "roleKey": "user",
+          "fields": "Lighthouse、Worker Group、min/max replica、nodes、HCU、scheduler",
+          "note": "需要对应 TorchFT 运行环境；先以小规模任务验证。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/rayjob",
+          "title": "RayJob",
+          "role": "拥有 Ray Scope 的用户",
+          "facts": [
+            "创建 Ray Head、Worker Group 和 RayJob。",
+            "Ray Train、Ray Tune、强化学习和分布式数据处理。"
+          ],
+          "steps": [
+            "选择 Workspace，打开 Create RayJob",
+            "在任务入口字段输入普通应用命令，页面会处理编码",
+            "分别配置 Head 和 Worker 的镜像、资源与容器准备命令",
+            "按页面允许的组数设置 Worker，核对总资源、存储和重启次数",
+            "提交后检查应用日志与训练进度，不能只看 Head 已启动"
+          ],
+          "roleKey": "user",
+          "fields": "Head、Worker Group、entryPoint、replicas、CPU/HCU/Memory",
+          "note": "当前 Workspace 必须开放 Ray 功能。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/monarch",
+          "title": "Monarch",
+          "role": "拥有 Train Scope 的用户",
+          "facts": [
+            "创建 Client 与 Mesh Group 组成的 Monarch 工作负载。",
+            "需要独立客户端和弹性 Mesh Worker 的分布式任务。"
+          ],
+          "steps": [
+            "点击 Create Monarch",
+            "配置 Client 镜像、命令和资源",
+            "配置 Mesh Group 的节点、副本范围和 HCU",
+            "设置超时、调度和元数据",
+            "提交并在列表观察 Phase"
+          ],
+          "roleKey": "user",
+          "fields": "Client、Mesh Group、nodePerGroup、replicaCount、Resource",
+          "note": "Workspace 中必须显示 Monarch 入口。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/infer",
+          "title": "推理 Deployment",
+          "role": "拥有 Infer Scope 的用户",
+          "facts": [
+            "把容器化模型发布成在线推理服务。",
+            "REST、gRPC 或 TCP 模型服务。"
+          ],
+          "steps": [
+            "点击 Create Infer",
+            "选择 Deployment 类型并填写名称",
+            "选择镜像和启动命令",
+            "配置副本、HCU、CPU、内存和端口",
+            "按需打开存活/就绪探针并提交"
+          ],
+          "roleKey": "user",
+          "fields": "Kind、Image、Replicas、Service Type、Container/Service Port、Health Check",
+          "note": "先准备可运行的推理镜像和模型文件。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/infera",
+          "title": "Infera",
+          "role": "拥有 Infer Scope 的用户",
+          "facts": [
+            "配置大模型推理角色及 Prefill/Decode 分离。",
+            "多节点、高吞吐 LLM 在线推理。"
+          ],
+          "steps": [
+            "点击 Create Infera",
+            "选择 Default 或 PD 模式",
+            "填写模型路径",
+            "配置 Frontend、Worker、Aggregation 角色",
+            "设置 TP/EP、路由、RDMA 与共享内存后创建"
+          ],
+          "roleKey": "user",
+          "fields": "Mode、Role、Model Path、Router Policy、TP/EP、RDMA、Shared Memory",
+          "note": "使用前确认页面中的镜像、HCU 名称和组件已经适配当前环境。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/authoring",
+          "title": "Authoring 开发环境",
+          "role": "拥有 Authoring Scope 的用户",
+          "facts": [
+            "创建可交互登录的开发 Pod。",
+            "调试环境、开发代码、检查数据或制作自定义镜像。"
+          ],
+          "steps": [
+            "点击 Create Authoring",
+            "选择开发镜像",
+            "配置 CPU、HCU、内存及节点",
+            "填写环境变量或挂载 Secret",
+            "创建后从操作菜单进入 WebShell 或复制 SSH 信息"
+          ],
+          "roleKey": "user",
+          "fields": "Image、Node、Replica、CPU/HCU/Memory、Environment、Secrets",
+          "note": "SSH 连接需先在个人设置登记公钥。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/sandbox-workload",
+          "title": "Sandbox Workload",
+          "role": "拥有 Sandbox Scope 的用户",
+          "facts": [
+            "查看 Workspace 中的沙箱型工作负载。",
+            "隔离运行临时或受限任务。"
+          ],
+          "steps": [
+            "选择 All 或 My Workloads",
+            "按时间和 Name/ID 筛选",
+            "查看 Phase、Replicas 和资源",
+            "从操作列进入详情或结束任务"
+          ],
+          "roleKey": "user",
+          "fields": "Name/ID、Phase、Replicas、User、Duration、Resource",
+          "note": "与智能体基础设施中的 Sandbox 页面不是同一类对象。"
+        },
+        {
+          "group": "工作负载",
+          "path": "/cicd",
+          "title": "CICD",
+          "role": "拥有 CICD Scope 的用户",
+          "facts": [
+            "创建和管理自托管流水线 Runner。",
+            "HCU 环境构建、测试和持续集成。"
+          ],
+          "steps": [
+            "点击 Create CICD",
+            "填写镜像和入口命令",
+            "分配 CPU、HCU 和内存",
+            "配置 GitHub 参数及 Secret",
+            "提交并查看 Runner 任务状态"
+          ],
+          "roleKey": "user",
+          "fields": "Image、EntryPoint、Priority、Resource、GitHub Config、Secrets",
+          "note": "需要有效的代码平台凭证。"
+        },
+        {
+          "group": "资源",
+          "path": "/preflight/ws",
+          "title": "基准测试",
+          "role": "Workspace 用户",
+          "facts": [
+            "创建并查看 Workspace 范围的环境或性能测试。",
+            "训练前检查节点、HCU、RDMA、网络和存储。"
+          ],
+          "steps": [
+            "点击 Create Bench",
+            "填写测试名称和配置",
+            "提交后查看 Phase",
+            "进入详情查看结果或日志"
+          ],
+          "roleKey": "user",
+          "fields": "Name/ID、Phase、User、Creation Time、End Time",
+          "note": "列表为空表示还没有创建测试任务。"
+        },
+        {
+          "group": "资源",
+          "path": "/download",
+          "title": "数据同步",
+          "role": "Workspace 用户",
+          "facts": [
+            "创建数据或模型文件同步任务。",
+            "将数据集、权重或文件同步到工作空间存储。"
+          ],
+          "steps": [
+            "点击 Create Datasync",
+            "选择来源并填写路径",
+            "填写目标存储路径",
+            "提交后查看 Phase",
+            "进入详情查看同步结果"
+          ],
+          "roleKey": "user",
+          "fields": "Name/ID、Phase、User、Creation Time、End Time",
+          "note": "先确认来源凭证和目标路径可用。"
+        },
+        {
+          "group": "资源",
+          "path": "/images",
+          "title": "镜像",
+          "role": "Workspace 用户",
+          "facts": [
+            "导入和预热训练、推理或开发镜像。",
+            "任务提交前准备容器运行环境。"
+          ],
+          "steps": [
+            "点击 Import Image",
+            "选择或填写 Registry 与 Repository",
+            "提交后等待镜像状态 Ready",
+            "需要降低启动延迟时使用 Preheat",
+            "创建任务时从镜像选择框选用"
+          ],
+          "roleKey": "user",
+          "fields": "Registry Host、Repo、Import、Preheat、Status",
+          "note": "若列表为空，创建任务时只能填写已知自定义镜像地址。"
+        },
+        {
+          "group": "资源",
+          "path": "/secrets",
+          "title": "密钥",
+          "role": "所有用户",
+          "facts": [
+            "管理镜像仓库、SSH 和业务凭证。",
+            "拉取私有镜像、连接开发环境或注入任务机密。"
+          ],
+          "steps": [
+            "点击 Create Secret",
+            "选择 Secret 类型",
+            "填写名称和对应凭证",
+            "保存后在镜像或任务表单中选择",
+            "不再使用时从操作列删除"
+          ],
+          "roleKey": "user",
+          "fields": "Secret Name、Type、User Name、Creation Time",
+          "note": "不要在名称或描述中填写明文密码。"
+        },
+        {
+          "group": "资源",
+          "path": "/manageapikeys",
+          "title": "API 密钥",
+          "role": "所有用户",
+          "facts": [
+            "创建供脚本和外部系统调用 Safe API 的密钥。",
+            "自动化提交任务、查询状态和平台集成。"
+          ],
+          "steps": [
+            "点击 Create API Key",
+            "填写名称和有效期",
+            "按需配置 IP 白名单",
+            "创建后立即安全保存完整 Key",
+            "在列表停用或删除不再使用的 Key"
+          ],
+          "roleKey": "user",
+          "fields": "Name、API Key、Expiration Time、Status、IP Whitelist",
+          "note": "完整密钥通常只在创建时显示一次。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/model-square",
+          "title": "模型广场",
+          "role": "管理员",
+          "facts": [
+            "浏览和管理 Base、SFT、RL、Remote API 模型。",
+            "统一管理模型版本并发起训练或推理。"
+          ],
+          "steps": [
+            "用 All/Mine 和模型类型筛选",
+            "点击 Create Model 登记模型",
+            "进入模型详情查看来源和状态",
+            "从模型发起后训练或部署推理",
+            "选择已运行服务进入 Playground"
+          ],
+          "roleKey": "user",
+          "fields": "All/Mine、Base/SFT/RL/Remote API、Model Detail、Inference",
+          "note": "No models found 表示尚未登记模型。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/posttrain",
+          "title": "后训练",
+          "role": "管理员",
+          "facts": [
+            "创建 SFT、RL 等模型后训练任务。",
+            "大模型微调、对齐和强化学习。"
+          ],
+          "steps": [
+            "点击 Create Training",
+            "选择训练类型、策略和基础模型",
+            "选择数据集和 Workspace",
+            "配置节点、HCU 与关键参数",
+            "提交后查看 Loss、输出模型与 Duration"
+          ],
+          "roleKey": "user",
+          "fields": "Type、Strategy、Base Model、Dataset、Nodes × HCUs、Latest Loss、Output",
+          "note": "先准备模型、数据集和可训练 Workspace。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/playground-agent",
+          "title": "试验场",
+          "role": "管理员",
+          "facts": [
+            "交互测试和对比已部署模型。",
+            "Prompt 调试、接口验证和模型效果对比。"
+          ],
+          "steps": [
+            "选择 Service 和 Model Name",
+            "填写 System Prompt",
+            "按需打开 Compare 或 Debug Mode",
+            "调整 Max Tokens、Temperature、Top-p",
+            "输入消息发送并可保存会话"
+          ],
+          "roleKey": "user",
+          "fields": "Service、Model、System Prompt、Compare、Debug、采样参数、History",
+          "note": "需要至少一个可访问的推理服务。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/dataset",
+          "title": "数据集",
+          "role": "管理员",
+          "facts": [
+            "登记和管理训练、评测数据集。",
+            "后训练和评测任务复用统一数据来源。"
+          ],
+          "steps": [
+            "点击 Create Dataset",
+            "填写名称、来源和类型",
+            "选择 Workspace 和存储位置",
+            "填写描述并创建",
+            "等待状态可用后在训练或评测中选择"
+          ],
+          "roleKey": "user",
+          "fields": "Name/ID、Source、Type、Workspace、Description、Size、Status",
+          "note": "Create Dataset 不等于自动上传文件，按表单指定实际数据源。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/evaluation",
+          "title": "评测",
+          "role": "管理员",
+          "facts": [
+            "创建模型服务评测任务。",
+            "模型版本对比、质量回归和效果评估。"
+          ],
+          "steps": [
+            "点击 Create Evaluation Task",
+            "选择 Service 和 Dataset",
+            "选择 Evaluation Type",
+            "提交后查看状态和时间",
+            "进入详情查看评测结果"
+          ],
+          "roleKey": "user",
+          "fields": "Service、Status、Dataset、Evaluation Type、Start/End、Duration",
+          "note": "先准备推理服务和评测数据集。"
+        },
+        {
+          "group": "模型实验室",
+          "path": "/model-optimization",
+          "title": "优化",
+          "role": "管理员",
+          "facts": [
+            "创建模型优化任务并管理产物。",
+            "量化、格式转换或推理性能优化。"
+          ],
+          "steps": [
+            "点击 New Task",
+            "选择模型",
+            "选择或填写优化配置",
+            "提交后查看 Status 和 Duration",
+            "完成后进入详情获取产物"
+          ],
+          "roleKey": "user",
+          "fields": "Display Name、Model、Config、Status、Duration、Updated",
+          "note": "页面是否可执行取决于已启用的优化能力。"
+        },
+        {
+          "group": "AI 智能体",
+          "path": "/qabase",
+          "title": "问答库",
+          "role": "管理员",
+          "facts": [
+            "管理 QA Collection 和问答条目。",
+            "企业知识问答和 RAG 知识维护。"
+          ],
+          "steps": [
+            "点击 New Collection",
+            "填写集合名称和说明",
+            "选择 Collection",
+            "新增或编辑 QA Items",
+            "需要时维护问题变体"
+          ],
+          "roleKey": "user",
+          "fields": "QA Collections、QA Items、Question、Answer、Variants",
+          "note": "No collections yet 表示尚未建立知识集合。"
+        },
+        {
+          "group": "AI 智能体",
+          "path": "/feedback-management",
+          "title": "反馈",
+          "role": "管理员",
+          "facts": [
+            "管理用户对智能体回答的反馈。",
+            "处理点赞、点踩和待解决质量问题。"
+          ],
+          "steps": [
+            "查看总量、等待中、Resolved、Upvotes、Downvotes",
+            "按状态和 Type 筛选",
+            "打开反馈详情",
+            "完成处理后标记为 Resolved"
+          ],
+          "roleKey": "user",
+          "fields": "Total、Pending、Resolved、Upvotes、Downvotes、Type",
+          "note": "无反馈时统计值均为 0。"
+        },
+        {
+          "group": "智能体基础设施",
+          "path": "/sandbox",
+          "title": "沙箱",
+          "role": "管理员",
+          "facts": [
+            "查看沙箱模板与运行实例。",
+            "为 Agent 提供隔离的代码或工具执行环境。"
+          ],
+          "steps": [
+            "在 Templates 和 Sandboxes 之间切换",
+            "查看实例 Namespace、Image 和 Resource",
+            "观察 Status",
+            "按需要进入详情管理实例"
+          ],
+          "roleKey": "user",
+          "fields": "Name、Namespace、Status、Image、Resources、Creator",
+          "note": "该页管理智能体沙箱，不是 Workspace 的 Sandbox Workload。"
+        },
+        {
+          "group": "智能体基础设施",
+          "path": "/litellm-gateway",
+          "title": "LLM Gateway",
+          "role": "所有用户",
+          "facts": [
+            "绑定 Hygon LLM API Key 并使用统一 LLM 服务。",
+            "通过 Safe API Key 访问模型、查看用量或预算。"
+          ],
+          "steps": [
+            "获取 Hygon LLM API Key",
+            "粘贴到绑定输入框",
+            "点击 Bind",
+            "确认绑定状态成功",
+            "通过自己的 Safe API Key 调用网关"
+          ],
+          "roleKey": "user",
+          "fields": "Binding Status、Hygon LLM API Key、Bind",
+          "note": "Unable to load binding status 表示当前网关状态接口不可用。"
+        },
+        {
+          "group": "智能体基础设施",
+          "path": "/a2a",
+          "title": "A2A Protocol",
+          "role": "所有用户",
+          "facts": [
+            "查看 Agent 注册、调用记录和拓扑。",
+            "多 Agent 发现、通信和性能观察。"
+          ],
+          "steps": [
+            "在 Dashboard、Agent Registry、Invocations 间切换",
+            "点击刷新",
+            "查看 Request Count、Success Rate 和 Avg Latency",
+            "查看 Agent Topology",
+            "从 Recent Invocations 进入调用详情"
+          ],
+          "roleKey": "user",
+          "fields": "Active Agents、Topology、Status/Target Distribution、Invocations",
+          "note": "没有注册 Agent 时页面显示 0 和 No topology data。"
+        },
+        {
+          "group": "系统",
+          "path": "/quickstart",
+          "title": "系统快速开始",
+          "role": "系统管理员",
+          "facts": [
+            "说明 NodeFlavor、Secret、Node、Cluster、Workspace 的页面顺序。",
+            "管理员第一次配置平台资源。"
+          ],
+          "steps": [
+            "创建节点规格",
+            "准备 SSH 或镜像 Secret",
+            "注册 Node",
+            "创建 Cluster",
+            "创建 Workspace"
+          ],
+          "roleKey": "admin",
+          "fields": "五步说明和系统模块概览",
+          "note": "该页面是操作导航，不会自动创建资源。"
+        },
+        {
+          "group": "系统",
+          "path": "/nodeflavor",
+          "title": "节点规格",
+          "role": "系统管理员",
+          "facts": [
+            "定义可复用的机器硬件规格。",
+            "将同一型号节点统一描述为 CPU、内存、HCU、磁盘和 RDMA 模板。"
+          ],
+          "steps": [
+            "点击 创建节点规格",
+            "填写 ID、CPU、内存和 HCU",
+            "填写根盘、数据盘和临时存储",
+            "填写 RDMA Quantity",
+            "确认后从列表检查显示值"
+          ],
+          "roleKey": "admin",
+          "fields": "ID、Memory、CPU、HCU、ephemeral-storage、rdma/hca",
+          "note": "Quantity 必须符合 Kubernetes 格式，例如 1Ti、437Gi、4k。"
+        },
+        {
+          "group": "系统",
+          "path": "/nodes",
+          "title": "节点",
+          "role": "所有用户查看；管理员操作",
+          "facts": [
+            "查看已纳入 Safe 的节点和资源。",
+            "确认节点状态、Workspace 归属、资源余量及任务占用。"
+          ],
+          "steps": [
+            "按 Name/ID 查询",
+            "查看 Internal IP、Cluster、Workspace 和状态",
+            "核对 HCU、CPU、内存、RDMA 可用/总量",
+            "进入详情查看条件和工作负载",
+            "管理员可使用 Create Node 或 Export"
+          ],
+          "note": "导入集群可以自动发现节点；此列表展示已纳入 SaFE 管理的节点。节点存在于 Kubernetes 并不等于已在当前 Workspace 可用。",
+          "roleKey": "admin",
+          "fields": "Available、Phase、Workloads、HCU Utilization、Control Plane、Addons"
+        },
+        {
+          "group": "系统",
+          "path": "/clusters",
+          "title": "集群",
+          "role": "系统管理员",
+          "facts": [
+            "创建平台自建集群，或通过 kubeconfig 导入并纳管现有 Kubernetes 集群。",
+            "将现有 Hygon Kubernetes 集群接入 SaFE，自动发现节点并立即使用 Workspace 与任务能力。"
+          ],
+          "steps": [
+            "点击 Import Existing Cluster",
+            "上传 kubeconfig 或选择已有 Secret",
+            "测试连接并核对版本、节点、CPU、内存和 HCU",
+            "选择 NodeFlavor 与 existing-cluster-noop 模板",
+            "确认导入并等待 Cluster Ready、Node Ready/Managed",
+            "创建 Workspace 后提交训练或推理任务"
+          ],
+          "note": "导入模式保留原有集群。Addon 安装及集群级变更遵循导入策略和明确授权；先核对实际策略，再执行操作。",
+          "roleKey": "admin",
+          "fields": "Management Mode、Imported Policy、Endpoint、Phase、Protected、节点清单"
+        },
+        {
+          "group": "系统",
+          "path": "/workspace",
+          "title": "Workspaces",
+          "role": "系统或 Workspace 管理员",
+          "facts": [
+            "划分团队资源池、队列策略和权限边界。",
+            "为项目分配节点和训练资源。"
+          ],
+          "steps": [
+            "点击 Create Workspace",
+            "选择 Cluster 和 NodeFlavor",
+            "设置目标节点数、队列和抢占策略",
+            "配置 Managers、默认访问和卷",
+            "等待 Phase 正常后在左上角选择该 Workspace"
+          ],
+          "roleKey": "workspace",
+          "fields": "Ready/Current/Target Node、Cluster、Managers、Phase、Queue Policy",
+          "note": "需要至少一个可选的 Ready Cluster 和节点。"
+        },
+        {
+          "group": "系统",
+          "path": "/usermanage",
+          "title": "用户",
+          "role": "系统或 Workspace 管理员",
+          "facts": [
+            "创建用户并分配角色与 Workspace。",
+            "平台账号和团队权限管理。"
+          ],
+          "steps": [
+            "点击 Create User",
+            "填写名称、邮箱和类型",
+            "选择角色",
+            "分配允许访问的 Workspace",
+            "保存后从列表核对权限"
+          ],
+          "roleKey": "admin",
+          "fields": "ID、Name、Email、Type、Workspaces、Roles",
+          "note": "角色权限会决定菜单是否显示和操作是否允许。"
+        },
+        {
+          "group": "系统",
+          "path": "/user-group",
+          "title": "用户组",
+          "role": "系统管理员",
+          "facts": [
+            "查询和管理外部目录用户组。",
+            "SSO 或企业目录账号接入。"
+          ],
+          "steps": [
+            "使用 Check User 查询用户",
+            "使用 Get NTID 获取标识",
+            "查看 Allowed Groups 或 Group Members",
+            "使用 Add User/Remove User 调整成员"
+          ],
+          "roleKey": "admin",
+          "fields": "User Identifier、Group CN、Allowed Groups、Group Members",
+          "note": "未接入外部用户目录时该页面可能不可用。"
+        },
+        {
+          "group": "系统",
+          "path": "/fault",
+          "title": "故障",
+          "role": "系统管理员",
+          "facts": [
+            "查看节点或集群异常记录。",
+            "设备、节点状态和容错问题排查。"
+          ],
+          "steps": [
+            "打开 Only Open 查看未关闭故障",
+            "按 Node ID 查找",
+            "查看 Fault ID 与 Error ID",
+            "进入详情处理",
+            "核对 Creation/Deletion Time"
+          ],
+          "roleKey": "admin",
+          "fields": "Node ID、ID、Error ID、Creation Time、Deletion Time",
+          "note": "没有故障数据时列表为空，不代表硬件监控已完整接入。"
+        },
+        {
+          "group": "系统",
+          "path": "/preflight",
+          "title": "系统基准测试",
+          "role": "系统管理员",
+          "facts": [
+            "查看全系统范围的基准测试任务。",
+            "管理员跨 Workspace 管理环境检查。"
+          ],
+          "steps": [
+            "点击 Create Bench",
+            "按时间、Name/ID 筛选",
+            "查看 Phase 和 User",
+            "进入详情查看测试结果"
+          ],
+          "roleKey": "admin",
+          "fields": "Name/ID、Phase、User、Creation/End Time",
+          "note": "与资源分组的 Workspace 视图范围不同。"
+        },
+        {
+          "group": "系统",
+          "path": "/registries",
+          "title": "镜像仓库",
+          "role": "系统管理员",
+          "facts": [
+            "管理可供镜像导入使用的 Registry。",
+            "配置 Harbor 或其他私有镜像仓库。"
+          ],
+          "steps": [
+            "点击 Create Registry",
+            "填写名称、URL 和用户名",
+            "选择是否设为默认",
+            "保存并在镜像导入页使用",
+            "凭证变化后及时更新"
+          ],
+          "roleKey": "admin",
+          "fields": "Name/ID、Default、URL、User Name、Created/Updated",
+          "note": "仓库配置和具体镜像是两个不同页面。"
+        },
+        {
+          "group": "系统",
+          "path": "/addons",
+          "title": "扩展组件",
+          "role": "系统管理员",
+          "facts": [
+            "查看组件部署记录及实际安装或关联状态。",
+            "跟踪 node-agent、训练分析等已支持的组件。"
+          ],
+          "steps": [
+            "从组件模板发起部署，核对集群和参数",
+            "创建部署记录并查看安装器状态、日志",
+            "确认实际组件就绪后再使用依赖它的功能",
+            "失败时先诊断原因，再按提示重新创建部署记录",
+            "删除内置组件的部署记录仅解除关联，不卸载实际组件"
+          ],
+          "note": "内置组件使用受控的安装或关联流程。安装器失败不会自动重试；删除部署记录不等同于卸载组件。",
+          "roleKey": "admin",
+          "fields": "Name/Release、Namespace、Status、Cluster、Template"
+        },
+        {
+          "group": "系统",
+          "path": "/deploy",
+          "title": "部署",
+          "role": "系统管理员",
+          "facts": [
+            "管理 Safe/Lens 发布申请、审批和回滚记录。",
+            "平台版本受控发布。"
+          ],
+          "steps": [
+            "在 Safe/Lens 标签间切换",
+            "点击 Create Deployment",
+            "填写部署名称和说明",
+            "提交审批",
+            "查看 Approval Result，必要时从历史版本回滚"
+          ],
+          "roleKey": "admin",
+          "fields": "Status、Deploy Name、Rollback From、Approver、Approval Result",
+          "note": "CD Approval 开启时必须完成审批。"
+        },
+        {
+          "group": "系统",
+          "path": "/auditlogs",
+          "title": "审计日志",
+          "role": "系统管理员",
+          "facts": [
+            "追踪用户对页面和 API 的操作。",
+            "问题回溯、安全审计和失败请求定位。"
+          ],
+          "steps": [
+            "按用户、操作或时间查找",
+            "查看 Method 与 Request Path",
+            "重点检查非 2xx 状态",
+            "结合 Client IP 和 Latency 判断来源",
+            "用操作时间关联具体页面行为"
+          ],
+          "roleKey": "admin",
+          "fields": "User、Operation、Method、Resource Type、Path、Status、Client IP、Latency",
+          "note": "页面创建失败时先在这里查对应 400/500 记录。"
+        },
+        {
+          "group": "系统",
+          "path": "/workload-manage",
+          "title": "任务管理",
+          "role": "系统管理员",
+          "facts": [
+            "统一查看所有类型和所有用户的 Workload。",
+            "跨 Workspace 运维、调度和资源排查。"
+          ],
+          "steps": [
+            "按时间和 Name/ID 筛选",
+            "选择 Kind、Workspace 或 Phase",
+            "查看副本、用户、时长和资源",
+            "进入详情执行管理操作"
+          ],
+          "roleKey": "admin",
+          "fields": "Kind、Workspace、Phase、Replicas、Priority、User、Resource",
+          "note": "普通业务用户通常使用各自的 PyTorch、RayJob 等页面。"
+        },
+        {
+          "group": "系统",
+          "path": "/addontemplate?type=helm",
+          "title": "组件目录 · Helm",
+          "role": "系统管理员",
+          "facts": [
+            "浏览可供 Addon 使用的 Helm 模板。",
+            "查找 Training Operator、KubeRay、网络、网关等组件模板。"
+          ],
+          "steps": [
+            "阅读组件描述、版本和分类",
+            "确认模板适用于当前 Hygon 环境",
+            "点击 部署",
+            "选择目标 Cluster 和参数",
+            "到扩展组件页跟踪状态"
+          ],
+          "note": "模板存在不等于组件已安装。内置组件有安装或关联保护；node-agent 的目标节点与 SaFE 安装节点范围一致，详见组件章节。",
+          "roleKey": "admin",
+          "fields": "Name、Version、Category、HCU、Description、Deploy"
+        },
+        {
+          "group": "系统",
+          "path": "/addontemplate?type=default",
+          "title": "组件目录 · 节点",
+          "role": "系统管理员",
+          "facts": [
+            "浏览会在节点执行的系统配置模板。",
+            "加载设备/RDMA 模块或设置性能、HugePages、sysctl。"
+          ],
+          "steps": [
+            "阅读 Required、Category 和 HCU 标记",
+            "确认脚本对当前系统安全",
+            "点击 部署并选择目标节点/集群",
+            "部署后检查 Addon 状态和节点变化"
+          ],
+          "note": "节点配置可能更改驱动、内核或网络。先核对硬件及操作系统适配，再由管理员在约定窗口执行。",
+          "roleKey": "admin",
+          "fields": "Name、Required、Category、HCU、Description、Deploy"
+        },
+        {
+          "group": "个人",
+          "path": "/settings",
+          "title": "个人设置",
+          "role": "所有用户",
+          "facts": [
+            "管理账号、安全和个人功能配置。",
+            "修改密码、管理 SSH/API Key、查看平台功能开关。"
+          ],
+          "steps": [
+            "从右下角用户菜单进入设置",
+            "查看 Profile 与角色",
+            "使用 Change Password 修改密码",
+            "进入 SSH Public Keys 或 API Keys 管理凭证",
+            "查看 Log、SSH、SSO、CD Approval 状态"
+          ],
+          "roleKey": "user",
+          "fields": "Profile、Notifications、Security、Environment、Account",
+          "note": "退出登录按钮会结束当前浏览器会话。"
+        },
+        {
+          "group": "个人",
+          "path": "/publickeys",
+          "title": "SSH Keys",
+          "role": "所有用户",
+          "facts": [
+            "登记个人 SSH 公钥。",
+            "连接 Authoring Pod 或访问 Git 仓库。"
+          ],
+          "steps": [
+            "点击 Create SSH Key",
+            "填写易识别的 Label",
+            "粘贴公钥内容而不是私钥",
+            "保存后在 Authoring 中使用",
+            "失效或离职时及时删除"
+          ],
+          "roleKey": "user",
+          "fields": "Label、Key、Create Time",
+          "note": "私钥只保存在用户自己的电脑，不应上传页面。"
+        },
+        {
+          "group": "帮助",
+          "path": "/help/user",
+          "title": "Safe Web 使用手册",
+          "role": "所有用户",
+          "facts": [
+            "在 Safe Web 内检索各页面用途、场景、步骤和前提。",
+            "日常使用页面或查找功能入口。"
+          ],
+          "steps": [
+            "从系统菜单进入使用手册",
+            "按分组筛选或输入关键词",
+            "按照页面卡片中的步骤操作"
+          ],
+          "roleKey": "user",
+          "fields": "页面路径、角色、功能、场景、步骤、字段、前提",
+          "note": "内容随当前移植阶段更新。"
+        },
+        {
+          "group": "帮助",
+          "path": "/help/operations",
+          "title": "运维诊断手册",
+          "role": "运维与管理员",
+          "facts": [
+            "分层检查部署资源并定位常见故障。",
+            "页面异常、控制器故障、数据库、存储、Webhook 或训练任务排障。"
+          ],
+          "steps": [
+            "从系统菜单进入运维手册",
+            "按故障现象定位层级",
+            "复制只读检查命令",
+            "确认根因后再执行最小修复"
+          ],
+          "roleKey": "user",
+          "fields": "检查目的、命令、健康标准、异常含义、下一步、风险等级",
+          "note": "分享输出前必须去除 Secret、Token、密码和 kubeconfig。"
+        }
+      ],
+      "sections": [
+        {
+          "id": "start",
+          "title": "先选角色，再开始任务",
+          "html": "<p>先在平台中选择正确的 <strong>Workspace</strong>。菜单、可见任务和可执行操作同时受角色、Workspace Scope 和已部署能力影响；看不到入口时，请先确认权限及环境。</p>\n<div class=\"tiles\"><a href=\"#pytorch\"><strong>训练用户</strong><span>准备输入 → 创建训练 → 看日志 → 判断恢复</span></a><a href=\"#components\"><strong>Workspace 管理员</strong><span>确认资源、配额、共享存储与成员权限</span></a><a href=\"#components\"><strong>系统管理员</strong><span>核对集群、节点范围和组件就绪状态</span></a></div>\n<h3>提交前检查</h3><ul><li>Workspace 允许当前工作负载，且有足够可分配资源与配额。</li><li>镜像可拉取，架构、训练框架及 HCU 运行时与目标环境匹配；私有仓库已配置凭证。</li><li>入口脚本、配置、数据在<strong>容器内路径</strong>可访问；挂载有正确读写权限。</li><li>日志、输出和 checkpoint 写入可持久保存的位置，恢复后的副本也能访问。</li><li>先按实际需求核算副本与单副本资源总量。共享节点上的性能测试应与其他使用者协调。</li></ul>\n<p class=\"note\">下面的命令只说明填写格式。镜像、脚本、参数、路径和资源均须按自己的应用替换；页面不会替你创建训练脚本或数据。</p>"
+        },
+        {
+          "id": "pytorch",
+          "title": "创建 PyTorchJob",
+          "html": "<p>从 <a href=\"/training\" target=\"_top\">PyTorch 训练</a> 进入 <strong>Create PyTorch Job</strong>。首次使用建议从适合自己应用的小规模配置开始。</p>\n<ol><li>确认 Workspace；填写可识别的名称、描述与可用镜像。</li><li>填写应用入口。脚本、配置及启动方式必须与镜像一致；分布式启动要与副本和每副本卡数匹配。</li><li>设置副本数与每副本资源，检查 CPU、HCU、内存、临时存储及节点约束。</li><li>添加数据、输出与 checkpoint 挂载；按需配置环境变量和 Secret 引用。</li><li>在高级选项中检查自动重启、超时、优先级与调度设置，再提交。</li><li>打开详情，依次确认调度、镜像启动、脚本启动和实际训练步；查看各副本日志。</li></ol>\n<table><thead><tr><th>填写项</th><th>如何判断</th></tr></thead><tbody><tr><td>入口命令</td><td>使用容器内路径；不要把宿主机路径直接当作容器路径。</td></tr><tr><td>资源</td><td>总请求量 = 副本数 × 每副本请求。框架进程数与 HCU 请求一致。</td></tr><tr><td>持久存储</td><td>输出目录可写，恢复后仍能访问同一数据；容器临时文件不保证保留。</td></tr><tr><td>自动重启</td><td>控制失败后的重试；PyTorchJob 使用自身恢复链路，不能套用 KubeRay 的计数方式。</td></tr></tbody></table>\n<h3>入口格式示例</h3><p>仅当镜像内确实存在这些脚本和参数、且为单副本单卡配置时适用：</p><pre><code>torchrun --nproc-per-node=1 /workspace/train.py --config /workspace/config.yaml</code></pre>\n<p>提交成功或 Phase 为 Running 只能说明生命周期状态。用持续增加的 step、loss 输出及资源活动确认应用实际训练。</p>"
+        },
+        {
+          "id": "rayjob",
+          "title": "创建 RayJob",
+          "html": "<p>从 <a href=\"/rayjob\" target=\"_top\">RayJob</a> 创建任务。先区分<strong>应用任务入口</strong>与 <strong>Head / Worker 容器准备命令</strong>。</p>\n<ol><li>选择 Workspace，填写名称和镜像。</li><li>在任务入口字段输入普通应用命令，例如下方格式。页面会编码，<strong>不要手动 Base64 编码</strong>。</li><li>配置 Head 与 Worker 的资源。Head 负责集群管理与应用驱动；仅在驱动不计算且应用允许时，Head 的 HCU 可设为 0。</li><li>按页面允许的 Worker 组数设置副本及每副本资源。核对 Ray 应用自身的并行度、每 Worker 卡数与请求量。</li><li>配置各副本可访问的输入及 checkpoint 存储；检查环境变量、Secret 与容器准备命令。</li><li>高级选项中设置自动重启次数 N 与超时。提交后查看应用日志、Worker 训练步和每次执行记录。</li></ol>\n<pre><code>python /workspace/train_ray.py --config /workspace/config.yaml</code></pre>\n<p class=\"note\">这只是输入格式，需替换为实际应用。Head / Worker 的环境准备不能替代应用入口；不要把仅启动 Ray 集群的命令当作训练应用。Head 就绪不代表训练已经开始。</p>\n<table><thead><tr><th>核对项</th><th>规则</th></tr></thead><tbody><tr><td>资源总量</td><td>Head 请求 + 各 Worker 组（副本数 × 每副本请求）。别遗漏 Head 的 CPU 和内存。</td></tr><tr><td>应用并行度</td><td>训练代码请求的 Worker、HCU、CPU 必须能被集群满足，且存储在执行位置可见。</td></tr><tr><td>重启次数 N</td><td>首次执行之外，累计应用重启不超过 N 次。N=3 表示最多重启 3 次，不是两层各重试 3 次。</td></tr></tbody></table>\n<p>重启与恢复细节见<a href=\"#recovery\">下章</a>；日志和指标的判断见<a href=\"#observe\">观察训练</a>。</p>"
+        },
+        {
+          "id": "recovery",
+          "title": "理解重启、恢复与 checkpoint",
+          "html": "<h3>RayJob 只使用一份用户预算</h3><p>页面自动重启次数映射到 KubeRay 的 <code>backoffLimit</code>。正常恢复由 KubeRay 执行；SaFE 仅在原生恢复链路卡住时兜底。若兜底需要重建 RayJob，也占用同一额度，新 RayJob 只携带剩余额度，累计记录不清零。原生预算耗尽后结束任务，不会再创建一份完整预算。</p>\n<div class=\"budget\"><strong>N = 3</strong><span>首次执行 → 最多 3 次累计重启 → 预算耗尽后结束</span></div>\n<p>应用重启预算与容器重启、Pod 重建、Ray 内部 task / actor 重试是不同层次。判断额度时看任务执行记录及原生重试信息，不能仅数 Pod 名称变化。PyTorchJob 走其自身控制器和 SaFE 恢复逻辑，应结合该任务的设置、执行记录及日志判断。</p>\n<h3>重新启动不等于从上一步继续</h3><ul><li>恢复进度要求：有<strong>完整且可读</strong>的 checkpoint、恢复后可访问的持久存储，以及应用自己的加载逻辑。</li><li>首次 checkpoint 前失败，可能从头启动；保存中失败，不能保证正在写入的文件可用，应用应校验并选用有效版本。</li><li>平台不会替应用补回尚未保存的训练步，也不保证任意训练框架自动识别 checkpoint。</li><li>恢复时核对日志中实际加载的 checkpoint 及 step，而不是仅看到新 Pod 就认为续训成功。</li></ul>\n<h3>遇到恢复卡住</h3><p>记录任务 ID、失败与恢复时间、执行次数、最近训练步和错误日志。若持续显示 Running 却无应用进程、无新日志或训练步不再变化，保留现场并联系管理员；不要反复新建任务来掩盖恢复失败，也不要对共享节点注入故障。</p>"
+        },
+        {
+          "id": "observe",
+          "title": "观察日志、进度与训练结果",
+          "html": "<ol><li><strong>定位执行实例：</strong>先按任务 ID、当前执行和 Pod / 副本定位日志，必要时查看上一轮失败日志。</li><li><strong>确认真实训练：</strong>观察 step、loss、吞吐和时间持续变化。显存占用或 Running 状态单独都不足以证明在训练。</li><li><strong>观察恢复：</strong>恢复期间可能暂时没有新日志；核对执行时间与重启记录，切换到新实例，避免一直停在旧 Pod。</li><li><strong>观察分析：</strong>部署并启用 training-analysis 后，符合解析格式的日志才会产生进度和根因信息；原始日志存在不代表所有指标都能解析。</li><li><strong>核对结束：</strong>同时确认最终任务状态、最后训练步、应用退出码与输出文件。终态后的分析收尾可能异步完成。</li></ol>\n<p>RayJob / PyTorchJob 恢复过程中，单次执行 Failed 可能与任务 Running / Retrying / Initializing 并存，应结合整体任务和新实例判断。不要把某次失败直接当作整个任务已结束。</p>\n<p>Grafana 依赖监控链路、数据源与权限，TensorBoard 依赖可访问的事件文件和相应服务。图表为空时先检查时间范围、任务实例、组件就绪及数据是否产生，再联系管理员。</p>\n<h3>完成后保留什么</h3><p>保存任务 ID、镜像版本、入口和关键配置、最终日志、指标摘要、输出模型及有效 checkpoint 路径。停止或删除前确认输出已持久保存；是否保留底层资源取决于工作负载及部署策略。</p>"
+        },
+        {
+          "id": "components",
+          "title": "资源与组件：先确认就绪",
+          "html": "<p>用户通常使用已准备好的 Workspace；管理员负责集群、节点、配额和组件。导入集群可自动发现节点，节点能被发现不等于已有可分配资源或用户权限。</p>\n<table><thead><tr><th>入口 / 能力</th><th>使用前确认</th></tr></thead><tbody><tr><td><a href=\"/workspace\" target=\"_top\">Workspace</a></td><td>集群可用、节点与 NodeFlavor 正确、队列配额与成员 Scope 足够、存储已挂载。</td></tr><tr><td><a href=\"/addontemplate?type=helm\" target=\"_top\">组件目录</a></td><td>模板存在只代表有部署入口，不代表实际组件已运行。按模板检查镜像、配置和前置条件。</td></tr><tr><td>node-agent</td><td>部署目标与 SaFE 的安装节点范围一致，动态适配该范围内的节点；不是对集群所有节点无条件部署。先确认成员范围和实际 DaemonSet 就绪状态。</td></tr><tr><td>training-analysis</td><td>分析服务、日志采集与解析配置可用；能识别当前应用的日志格式，恢复后继续跟踪新实例。</td></tr><tr><td>Robust / Grafana</td><td>实际组件、监控数据源及访问权限就绪；有采样后才显示指标。</td></tr><tr><td>通知、模型和智能体能力</td><td>对应后端、凭证与权限已配置。仅有菜单或模板不能证明功能可用。</td></tr></tbody></table>\n<h3>组件部署记录与卸载要分清</h3><p>内置组件采用受控的安装或关联流程。在 <a href=\"/addons\" target=\"_top\">扩展组件</a> 中删除其部署记录会解除关联，<strong>保留实际组件</strong>，不等同于卸载。安装器失败不会自动重试；先看日志排查，再按提示创建新记录。真实卸载或节点级配置变更应按运维流程执行。</p>\n<p>导入集群上的 Addon 安装和集群级变更需遵循实际导入策略及授权。不要通过重复部署、删除底层资源或调整共享节点配置来试探功能。</p>"
+        },
+        {
+          "id": "troubleshoot",
+          "title": "常见问题与下一步",
+          "html": "<table><thead><tr><th>现象</th><th>用户先检查</th><th>仍未解决时提供</th></tr></thead><tbody><tr><td>没有菜单 / 403</td><td>账号角色、Workspace 和 Scope；重新确认会话。帮助页 403 交管理员检查 Web 静态文件权限。</td><td>页面路径、时间、角色及错误截图。</td></tr><tr><td>Pending / 未调度</td><td>每副本与总请求、配额、节点约束及详情中的调度原因。</td><td>任务 ID、资源设置、调度提示。</td></tr><tr><td>镜像拉取失败</td><td>镜像名称、架构、仓库连通性和 Secret 选择。</td><td>镜像引用、脱敏错误；不要提供密码。</td></tr><tr><td>脚本或数据不存在 / 无写权限</td><td>容器路径、工作目录、挂载和执行用户权限。</td><td>入口、挂载关系、脱敏错误日志。</td></tr><tr><td>Running 但没有训练</td><td>应用任务入口、Head 与 Worker 日志、实际训练步、资源约束及依赖准备。</td><td>当前与上一轮执行、最后日志和时间线。</td></tr><tr><td>重启后从头训练</td><td>是否有完整 checkpoint、存储可见性及脚本加载逻辑。</td><td>checkpoint 路径与校验结果、加载日志。</td></tr><tr><td>没有进度 / 图表</td><td>时间范围、执行实例、原始日志格式、分析与监控组件状态。</td><td>任务 ID、少量脱敏日志、空图表时间范围。</td></tr></tbody></table>\n<p>提交问题时附带任务 ID、发生时间、预期与实际行为、已做检查。敏感凭证应脱敏。管理员可继续查阅<a href=\"/help/operations\" target=\"_top\">运维手册</a>。</p>"
+        }
+      ]
+    },
+    "en": {
+      "cards": [
+        {
+          "path": "/",
+          "group": "Start",
+          "title": "Home",
+          "roleKey": "user",
+          "facts": [
+            "Review resource and workload summaries.",
+            "Check capacity and recent activity after signing in."
+          ],
+          "steps": [
+            "Select a Workspace",
+            "Check node, CPU, memory, HCU and RDMA cards",
+            "Choose a metrics time range",
+            "Open a workload to inspect its details"
+          ],
+          "fields": "Node availability, resource pools, workloads, allocation and utilization",
+          "note": "Empty metrics can mean no samples or an unavailable monitoring component; confirm the Workspace first."
+        },
+        {
+          "path": "/userquickstart",
+          "group": "Start",
+          "title": "User Quick Start",
+          "roleKey": "user",
+          "facts": [
+            "Prepare an image, development environment, access and storage.",
+            "Use the platform for the first time."
+          ],
+          "steps": [
+            "Prepare a usable image",
+            "Create an Authoring environment if needed",
+            "Register an SSH public key",
+            "Confirm accessible data and output paths",
+            "Open the training guide"
+          ],
+          "fields": "Preparation steps, links and quick references",
+          "note": "Available menus depend on your role, Workspace scopes and installed capabilities."
+        },
+        {
+          "path": "/training",
+          "group": "Workloads",
+          "title": "PyTorch Training",
+          "roleKey": "user",
+          "facts": [
+            "Create and manage single-node or distributed PyTorch jobs.",
+            "Run pretraining or fine-tuning."
+          ],
+          "steps": [
+            "Select a training-enabled Workspace",
+            "Open Create PyTorch Job",
+            "Set an image, entry command and per-replica resources",
+            "Review replica counts, volumes, retries and timeout",
+            "Submit and follow logs, progress and metrics"
+          ],
+          "fields": "Name/ID, Phase, Replicas, Priority, User, Duration, Resource, HCU utilization",
+          "note": "Use the PyTorch walkthrough below. Successful submission does not prove that training has started."
+        },
+        {
+          "path": "/torchft",
+          "group": "Workloads",
+          "title": "TorchFT",
+          "roleKey": "user",
+          "facts": [
+            "Configure Lighthouse and elastic Worker Groups.",
+            "Run a workload designed for TorchFT recovery."
+          ],
+          "steps": [
+            "Open Create TorchFT",
+            "Set Lighthouse resources",
+            "Configure Worker Group sizes and HCU resources",
+            "Choose compatible images and entry commands",
+            "Inspect status and worker logs"
+          ],
+          "fields": "Lighthouse, Worker Group, min/max replicas, nodes, HCU, scheduler",
+          "note": "Requires a compatible TorchFT environment and enabled templates; validate the application at small scale first."
+        },
+        {
+          "path": "/rayjob",
+          "group": "Workloads",
+          "title": "RayJob",
+          "roleKey": "user",
+          "facts": [
+            "Run a Ray application with Head and Worker resources.",
+            "Use Ray Train, Tune or other distributed Ray applications."
+          ],
+          "steps": [
+            "Open Create RayJob",
+            "Enter the application command in the task entrypoint field",
+            "Choose Head and Worker images and resources",
+            "Keep cluster setup commands separate from the application command",
+            "Set retry budget and storage, then inspect each execution attempt"
+          ],
+          "fields": "Task entrypoint, Head, Worker Groups, replicas, CPU/HCU/memory, retries",
+          "note": "The task entrypoint is plain text; the UI handles its encoding. Read the RayJob and recovery walkthroughs."
+        },
+        {
+          "path": "/monarch",
+          "group": "Workloads",
+          "title": "Monarch",
+          "roleKey": "user",
+          "facts": [
+            "Configure a client and Mesh Groups.",
+            "Use an application built for the Monarch runtime."
+          ],
+          "steps": [
+            "Open Create Monarch",
+            "Set the client image and command",
+            "Configure Mesh Group nodes and replica ranges",
+            "Review HCU resources, timeout and scheduling",
+            "Submit and inspect Phase and logs"
+          ],
+          "fields": "Client, Mesh Group, nodes per group, replicas, resources",
+          "note": "Requires the Monarch capability in the current Workspace and compatible runtime images."
+        },
+        {
+          "path": "/infer",
+          "group": "Workloads",
+          "title": "Inference Deployment",
+          "roleKey": "user",
+          "facts": [
+            "Publish a containerized model service.",
+            "Serve REST, gRPC or TCP inference traffic."
+          ],
+          "steps": [
+            "Open Create Infer",
+            "Choose Deployment and a model-serving image",
+            "Set the command, replicas and resources",
+            "Match container and service ports",
+            "Configure probes and wait for readiness"
+          ],
+          "fields": "Kind, image, replicas, ports, Service Type, health checks",
+          "note": "A running container is not necessarily a ready service; confirm probes and a real inference response."
+        },
+        {
+          "path": "/infera",
+          "group": "Workloads",
+          "title": "Infera",
+          "roleKey": "user",
+          "facts": [
+            "Configure model-serving roles and optional prefill/decode separation.",
+            "Serve an LLM with a compatible Infera setup."
+          ],
+          "steps": [
+            "Open Create Infera",
+            "Select Default or PD mode",
+            "Set the model path",
+            "Configure the roles shown by the selected mode",
+            "Review parallelism, routing, RDMA and shared memory"
+          ],
+          "fields": "Mode, roles, model path, router policy, TP/EP, RDMA, shared memory",
+          "note": "Role availability depends on enabled capabilities and the selected mode; model paths must be visible inside containers."
+        },
+        {
+          "path": "/authoring",
+          "group": "Workloads",
+          "title": "Authoring",
+          "roleKey": "user",
+          "facts": [
+            "Create an interactive development environment.",
+            "Debug code, inspect data or prepare training inputs."
+          ],
+          "steps": [
+            "Open Create Authoring",
+            "Choose an image and node/resource allocation",
+            "Configure environment variables and Secrets",
+            "Create and inspect status",
+            "Use the available WebShell or SSH entry"
+          ],
+          "fields": "Image, node, replicas, CPU/HCU/memory, environment, Secrets",
+          "note": "Register a public key for SSH; the private key stays on your own machine."
+        },
+        {
+          "path": "/sandbox-workload",
+          "group": "Workloads",
+          "title": "Sandbox Workload",
+          "roleKey": "user",
+          "facts": [
+            "Inspect Workspace sandbox workloads.",
+            "Manage temporary or isolated workloads in a resource pool."
+          ],
+          "steps": [
+            "Choose All or My Workloads",
+            "Filter by time or Name/ID",
+            "Inspect Phase, replicas and resources",
+            "Open details before ending a task"
+          ],
+          "fields": "Name/ID, Phase, replicas, user, duration, resources",
+          "note": "This is a Workspace workload view, distinct from the agent-infrastructure Sandbox page."
+        },
+        {
+          "path": "/cicd",
+          "group": "Workloads",
+          "title": "CICD",
+          "roleKey": "user",
+          "facts": [
+            "Manage self-hosted CI workloads.",
+            "Build or test code in the configured environment."
+          ],
+          "steps": [
+            "Open Create CICD",
+            "Choose a runner image and entry command",
+            "Allocate resources",
+            "Provide the required code-platform configuration and Secrets",
+            "Follow runner status and logs"
+          ],
+          "fields": "Image, entrypoint, priority, resources, repository configuration",
+          "note": "Requires valid credentials and a compatible runner image; do not paste tokens into descriptions."
+        },
+        {
+          "path": "/preflight/ws",
+          "group": "Resources",
+          "title": "Workspace Benchmarks",
+          "roleKey": "user",
+          "facts": [
+            "Run environment or performance checks for a Workspace.",
+            "Check HCU, RDMA, network or storage readiness."
+          ],
+          "steps": [
+            "Open Create Bench",
+            "Choose the available suites and target resources",
+            "Review test scope and possible load",
+            "Submit and inspect results and logs"
+          ],
+          "fields": "Name/ID, Phase, user, start/end times, suite results",
+          "note": "Benchmarks can consume resources or place load on shared nodes; coordinate the test window first."
+        },
+        {
+          "path": "/download",
+          "group": "Resources",
+          "title": "Data Synchronization",
+          "roleKey": "user",
+          "facts": [
+            "Copy data or models to configured storage.",
+            "Prepare files for training or inference."
+          ],
+          "steps": [
+            "Open Create Datasync",
+            "Choose the source and required credentials",
+            "Set source and destination paths",
+            "Submit and inspect transfer logs",
+            "Confirm destination files before using them"
+          ],
+          "fields": "Name/ID, Phase, user, start/end times, paths",
+          "note": "Check destination access and available space; a created record does not mean the copy has completed."
+        },
+        {
+          "path": "/images",
+          "group": "Resources",
+          "title": "Images",
+          "roleKey": "user",
+          "facts": [
+            "Import images and inspect availability or preheat state.",
+            "Prepare a runtime before submitting work."
+          ],
+          "steps": [
+            "Open Import Image",
+            "Select a registry and repository",
+            "Wait for the import result",
+            "Use Preheat when appropriate",
+            "Select the verified image in the workload form"
+          ],
+          "fields": "Registry, repository, import status, preheat status",
+          "note": "Registry access, architecture, framework and HCU runtime must match the target environment."
+        },
+        {
+          "path": "/secrets",
+          "group": "Resources",
+          "title": "Secrets",
+          "roleKey": "user",
+          "facts": [
+            "Manage credentials referenced by platform features.",
+            "Pull private images or supply workload credentials."
+          ],
+          "steps": [
+            "Open Create Secret",
+            "Select its type",
+            "Enter the required credential fields",
+            "Reference the Secret from the relevant form",
+            "Remove it only after checking its consumers"
+          ],
+          "fields": "Secret name, type, owner, creation time",
+          "note": "Keep passwords and private keys out of names, descriptions, screenshots and shared logs."
+        },
+        {
+          "path": "/manageapikeys",
+          "group": "Resources",
+          "title": "API Keys",
+          "roleKey": "user",
+          "facts": [
+            "Create credentials for authorized API automation.",
+            "Submit or query jobs from scripts."
+          ],
+          "steps": [
+            "Open Create API Key",
+            "Set its name and expiry",
+            "Apply an IP allowlist if required",
+            "Save the full value securely when shown",
+            "Disable unused keys"
+          ],
+          "fields": "Name, key status, expiry, IP allowlist",
+          "note": "Treat the key as a secret; the complete value may be shown only during creation."
+        },
+        {
+          "path": "/model-square",
+          "group": "Model Lab",
+          "title": "Model Square",
+          "roleKey": "user",
+          "facts": [
+            "Register and inspect models and their sources.",
+            "Reuse a model for training or inference."
+          ],
+          "steps": [
+            "Filter by type or ownership",
+            "Open Create Model",
+            "Provide the source and metadata",
+            "Inspect the model status",
+            "Use the available training or inference action"
+          ],
+          "fields": "Base/SFT/RL/Remote API, source, model details, status",
+          "note": "Requires the model-management capability and suitable permissions; an empty list means no visible models."
+        },
+        {
+          "path": "/posttrain",
+          "group": "Model Lab",
+          "title": "Post-training",
+          "roleKey": "user",
+          "facts": [
+            "Create supported SFT or RL workloads.",
+            "Fine-tune or align a prepared model."
+          ],
+          "steps": [
+            "Open Create Training",
+            "Choose type, strategy and base model",
+            "Select a dataset and Workspace",
+            "Configure nodes, HCU resources and training settings",
+            "Follow loss, output model and duration"
+          ],
+          "fields": "Type, strategy, model, dataset, nodes, HCU, latest loss, output",
+          "note": "Requires accessible models and datasets plus a compatible training environment."
+        },
+        {
+          "path": "/playground-agent",
+          "group": "Model Lab",
+          "title": "Playground",
+          "roleKey": "user",
+          "facts": [
+            "Interactively evaluate a deployed model service.",
+            "Check prompts, responses or model variants."
+          ],
+          "steps": [
+            "Choose an available service and model",
+            "Enter a system prompt",
+            "Set sampling options",
+            "Use Compare or Debug when available",
+            "Send a test message and inspect the response"
+          ],
+          "fields": "Service, model, prompts, sampling settings, history",
+          "note": "Requires a reachable inference service; avoid sending secrets or private data in prompts."
+        },
+        {
+          "path": "/dataset",
+          "group": "Model Lab",
+          "title": "Datasets",
+          "roleKey": "user",
+          "facts": [
+            "Register datasets for supported training and evaluation flows.",
+            "Reuse a managed dataset source."
+          ],
+          "steps": [
+            "Open Create Dataset",
+            "Set name, source and type",
+            "Select the Workspace and storage information",
+            "Create and check status",
+            "Select it from the consuming workflow"
+          ],
+          "fields": "Name/ID, source, type, Workspace, description, size, status",
+          "note": "Registering a dataset does not necessarily upload its files; verify the actual data source."
+        },
+        {
+          "path": "/evaluation",
+          "group": "Model Lab",
+          "title": "Evaluation",
+          "roleKey": "user",
+          "facts": [
+            "Evaluate a configured model service.",
+            "Compare model quality across versions."
+          ],
+          "steps": [
+            "Open Create Evaluation Task",
+            "Select a service and dataset",
+            "Choose evaluation type",
+            "Submit and follow status",
+            "Open details for results"
+          ],
+          "fields": "Service, status, dataset, evaluation type, start/end time, duration",
+          "note": "Requires a suitable service, dataset and enabled evaluation backend."
+        },
+        {
+          "path": "/model-optimization",
+          "group": "Model Lab",
+          "title": "Model Optimization",
+          "roleKey": "user",
+          "facts": [
+            "Create supported model conversion or optimization tasks.",
+            "Prepare an artifact for a compatible inference runtime."
+          ],
+          "steps": [
+            "Open New Task",
+            "Choose a model",
+            "Enter the required configuration",
+            "Follow status and duration",
+            "Inspect the resulting artifact"
+          ],
+          "fields": "Display name, model, configuration, status, timestamps",
+          "note": "Executable optimizations depend on configured backend capabilities; check the resulting model before use."
+        },
+        {
+          "path": "/qabase",
+          "group": "AI Agents",
+          "title": "QA Collections",
+          "roleKey": "user",
+          "facts": [
+            "Manage question-and-answer knowledge entries.",
+            "Maintain a configured QA knowledge source."
+          ],
+          "steps": [
+            "Create a collection",
+            "Enter its name and purpose",
+            "Select it",
+            "Add or edit QA items",
+            "Maintain question variants where supported"
+          ],
+          "fields": "Collections, QA items, questions, answers, variants",
+          "note": "Requires the QA backend and appropriate access; an empty list does not prove the backend is configured."
+        },
+        {
+          "path": "/feedback-management",
+          "group": "AI Agents",
+          "title": "Feedback",
+          "roleKey": "user",
+          "facts": [
+            "Review and resolve feedback on agent responses.",
+            "Triage response-quality issues."
+          ],
+          "steps": [
+            "Check totals and pending feedback",
+            "Filter by status and type",
+            "Open an item",
+            "Inspect its context",
+            "Mark it resolved after handling"
+          ],
+          "fields": "Total, pending, resolved, upvotes/downvotes, type",
+          "note": "Requires feedback data and access to the relevant application."
+        },
+        {
+          "path": "/sandbox",
+          "group": "Agent Infrastructure",
+          "title": "Agent Sandboxes",
+          "roleKey": "user",
+          "facts": [
+            "Inspect sandbox templates and instances.",
+            "Provide isolated environments for agent tools."
+          ],
+          "steps": [
+            "Switch between Templates and Sandboxes",
+            "Inspect namespace, image and resources",
+            "Check status",
+            "Open available instance-management actions"
+          ],
+          "fields": "Name, namespace, status, image, resources, creator",
+          "note": "Requires a sandbox backend; this differs from Workspace Sandbox Workloads."
+        },
+        {
+          "path": "/litellm-gateway",
+          "group": "Agent Infrastructure",
+          "title": "LLM Gateway",
+          "roleKey": "user",
+          "facts": [
+            "Bind the required provider credential and use the configured gateway.",
+            "Access available LLM services through authorized APIs."
+          ],
+          "steps": [
+            "Obtain an authorized provider key",
+            "Enter it in the binding field",
+            "Select Bind",
+            "Confirm the binding status",
+            "Use your own SaFE API key according to the gateway instructions"
+          ],
+          "fields": "Binding status, provider key, Bind",
+          "note": "A binding-status error means the gateway request failed; contact the administrator instead of repeatedly exposing the key."
+        },
+        {
+          "path": "/a2a",
+          "group": "Agent Infrastructure",
+          "title": "A2A Protocol",
+          "roleKey": "user",
+          "facts": [
+            "Inspect registered agents, invocations and topology.",
+            "Observe a configured agent-to-agent service."
+          ],
+          "steps": [
+            "Switch between Dashboard, Registry and Invocations",
+            "Refresh the view",
+            "Inspect request count, success rate and latency",
+            "Open an invocation for details"
+          ],
+          "fields": "Active agents, topology, status/target distribution, invocation history",
+          "note": "Requires an A2A backend and registered agents; no topology data can be normal in an unused setup."
+        },
+        {
+          "path": "/quickstart",
+          "group": "System",
+          "title": "System Quick Start",
+          "roleKey": "admin",
+          "facts": [
+            "Navigate the platform resource setup sequence.",
+            "Prepare an administrator-managed environment."
+          ],
+          "steps": [
+            "Define a NodeFlavor",
+            "Prepare required Secrets",
+            "Register or discover nodes",
+            "Create or import a cluster",
+            "Create a Workspace"
+          ],
+          "fields": "NodeFlavor, Secret, Node, Cluster, Workspace",
+          "note": "This is guidance; opening the page does not automatically create resources."
+        },
+        {
+          "path": "/nodeflavor",
+          "group": "System",
+          "title": "NodeFlavors",
+          "roleKey": "admin",
+          "facts": [
+            "Define reusable hardware and resource descriptions.",
+            "Represent a group of compatible nodes."
+          ],
+          "steps": [
+            "Open the create form",
+            "Set ID, CPU, memory and HCU information",
+            "Set disk and ephemeral-storage values",
+            "Provide valid RDMA quantities",
+            "Review the saved specification"
+          ],
+          "fields": "ID, CPU, memory, HCU, disks, ephemeral storage, RDMA",
+          "note": "Use Kubernetes Quantity syntax such as 1Ti or 437Gi; use actual machine values rather than copying example capacity."
+        },
+        {
+          "path": "/nodes",
+          "group": "System",
+          "title": "Nodes",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect nodes managed by SaFE.",
+            "Check resource availability, ownership and node conditions."
+          ],
+          "steps": [
+            "Filter by Name/ID",
+            "Inspect cluster, Workspace and state",
+            "Compare available and total resources",
+            "Open node conditions and workload details",
+            "Use administrative actions only when authorized"
+          ],
+          "fields": "IP, phase, cluster, Workspace, resources, workloads, utilization",
+          "note": "Imported clusters may discover nodes automatically. A Kubernetes Node must be managed by SaFE before it appears in this view."
+        },
+        {
+          "path": "/clusters",
+          "group": "System",
+          "title": "Clusters",
+          "roleKey": "admin",
+          "facts": [
+            "Create a supported cluster or import an existing Kubernetes cluster.",
+            "Connect an existing environment to SaFE."
+          ],
+          "steps": [
+            "Open Import Existing Cluster",
+            "Provide kubeconfig or a supported Secret",
+            "Test connectivity and review discovered resources",
+            "Choose compatible templates and NodeFlavor settings",
+            "Wait for usable cluster/node status, then create a Workspace"
+          ],
+          "fields": "Management mode, import policy, endpoint, phase, nodes",
+          "note": "Imported mode retains the existing cluster. Addon deployment and cluster-level changes follow its configured import policy and explicit authorization."
+        },
+        {
+          "path": "/workspace",
+          "group": "System",
+          "title": "Workspaces",
+          "roleKey": "workspace",
+          "facts": [
+            "Configure team resource pools and access.",
+            "Assign managed capacity to a project."
+          ],
+          "steps": [
+            "Open Create Workspace",
+            "Select a cluster and NodeFlavor",
+            "Set target capacity and queue policy",
+            "Configure managers, access and volumes",
+            "Wait for a usable Phase and select the Workspace"
+          ],
+          "fields": "Ready/current/target nodes, managers, cluster, phase, queue policy",
+          "note": "Requires usable managed capacity and permission to manage the Workspace."
+        },
+        {
+          "path": "/usermanage",
+          "group": "System",
+          "title": "Users",
+          "roleKey": "admin",
+          "facts": [
+            "Manage platform accounts and access assignments.",
+            "Onboard or adjust team access."
+          ],
+          "steps": [
+            "Open Create User",
+            "Enter the required identity fields",
+            "Choose the permitted role",
+            "Assign Workspaces",
+            "Review the saved access"
+          ],
+          "fields": "ID, name, email, type, Workspaces, roles",
+          "note": "Actual access depends on configured roles and Workspace membership; verify with the intended user context."
+        },
+        {
+          "path": "/user-group",
+          "group": "System",
+          "title": "User Groups",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect or manage supported directory groups.",
+            "Use an integrated enterprise identity service."
+          ],
+          "steps": [
+            "Search for a user",
+            "Inspect identifiers and group membership",
+            "Review allowed groups",
+            "Use available membership actions only when authorized"
+          ],
+          "fields": "User identifier, group, allowed groups, members",
+          "note": "Unavailable until the external directory integration is configured."
+        },
+        {
+          "path": "/fault",
+          "group": "System",
+          "title": "Faults",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect recorded platform faults.",
+            "Correlate a node issue with task recovery."
+          ],
+          "steps": [
+            "Filter open faults",
+            "Search by node",
+            "Inspect monitor/error identifiers and timestamps",
+            "Open details",
+            "Confirm recovery and current node state"
+          ],
+          "fields": "Node, fault/error IDs, creation and recovery/deletion times",
+          "note": "An empty fault list does not prove all monitoring components are installed or healthy."
+        },
+        {
+          "path": "/preflight",
+          "group": "System",
+          "title": "System Benchmarks",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect benchmark tasks across permitted Workspaces.",
+            "Administer environment testing."
+          ],
+          "steps": [
+            "Review the test scope and permissions",
+            "Open Create Bench",
+            "Choose suites and target resources",
+            "Follow task status",
+            "Inspect results and evidence"
+          ],
+          "fields": "Name/ID, phase, owner, timestamps, results",
+          "note": "Coordinate shared-node tests; benchmark load can interfere with active work."
+        },
+        {
+          "path": "/registries",
+          "group": "System",
+          "title": "Registries",
+          "roleKey": "admin",
+          "facts": [
+            "Configure image registry endpoints and credentials.",
+            "Allow authorized image imports."
+          ],
+          "steps": [
+            "Open Create Registry",
+            "Enter name and endpoint",
+            "Provide credentials if required",
+            "Choose the default setting where appropriate",
+            "Validate an image import"
+          ],
+          "fields": "Name/ID, URL, default flag, username, timestamps",
+          "note": "A registry entry is distinct from an imported image; avoid putting passwords in the URL."
+        },
+        {
+          "path": "/addons",
+          "group": "System",
+          "title": "Addons",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect deployment records and installed or linked components.",
+            "Track node-agent, analysis or other supported components."
+          ],
+          "steps": [
+            "Select a component from its template",
+            "Review the target cluster and parameters",
+            "Create its deployment record",
+            "Inspect installer status and logs",
+            "Confirm component readiness before using it"
+          ],
+          "fields": "Release, namespace, status, cluster, template",
+          "note": "For built-in components, deleting a record unlinks it and retains the component. A failed installer is not automatically retried; inspect it and recreate the record as instructed."
+        },
+        {
+          "path": "/deploy",
+          "group": "System",
+          "title": "Deployment Management",
+          "roleKey": "admin",
+          "facts": [
+            "Track supported SaFE/Lens release requests.",
+            "Use an enabled approval and release workflow."
+          ],
+          "steps": [
+            "Choose SaFE or Lens",
+            "Create a deployment request",
+            "Describe the intended change",
+            "Complete required approval",
+            "Inspect the result and available rollback actions"
+          ],
+          "fields": "Status, deployment name, approver, approval result, rollback origin",
+          "note": "Availability depends on CD configuration and permissions; review rollback impact before executing it."
+        },
+        {
+          "path": "/auditlogs",
+          "group": "System",
+          "title": "Audit Logs",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect recorded user and API operations.",
+            "Correlate a failed page action with its request."
+          ],
+          "steps": [
+            "Filter by time, user or operation",
+            "Inspect method and request path",
+            "Find the relevant non-success response",
+            "Check latency and context",
+            "Provide a redacted record when reporting an issue"
+          ],
+          "fields": "User, method, path, status, client IP, latency",
+          "note": "Audit access is restricted; redact credentials and sensitive identifiers before sharing output."
+        },
+        {
+          "path": "/workload-manage",
+          "group": "System",
+          "title": "Workload Management",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect workloads across authorized types and users.",
+            "Investigate scheduling or lifecycle issues."
+          ],
+          "steps": [
+            "Filter by type, Workspace, phase or time",
+            "Locate the exact workload ID",
+            "Inspect replicas and resource requests",
+            "Open details",
+            "Use authorized management actions carefully"
+          ],
+          "fields": "Kind, Workspace, phase, replicas, priority, owner, resources",
+          "note": "Ordinary users normally use their type-specific workload pages; ending a task affects its running work."
+        },
+        {
+          "path": "/addontemplate?type=helm",
+          "group": "System",
+          "title": "Catalog · Helm",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect available Helm-based component templates.",
+            "Deploy or link a configured platform component."
+          ],
+          "steps": [
+            "Read its description and version",
+            "Check prerequisites",
+            "Select Deploy",
+            "Review cluster and component parameters",
+            "Follow the resulting Addon record"
+          ],
+          "fields": "Name, version, category, description, Deploy",
+          "note": "A catalog entry does not mean the component is installed. Built-in components use guarded install-or-link behavior; consult the component walkthrough."
+        },
+        {
+          "path": "/addontemplate?type=default",
+          "group": "System",
+          "title": "Catalog · Node",
+          "roleKey": "admin",
+          "facts": [
+            "Inspect supported node-configuration templates.",
+            "Apply an explicitly reviewed node configuration."
+          ],
+          "steps": [
+            "Read the description and required settings",
+            "Review hardware and OS compatibility",
+            "Confirm the exact targets",
+            "Deploy only within an approved change window",
+            "Check the resulting record"
+          ],
+          "fields": "Name, category, hardware applicability, description, deployment status",
+          "note": "Templates can change drivers, kernel settings or networking. Coordinate these operations with the administrator."
+        },
+        {
+          "path": "/settings",
+          "group": "Personal",
+          "title": "Personal Settings",
+          "roleKey": "user",
+          "facts": [
+            "Inspect account and supported personal settings.",
+            "Maintain account security and access information."
+          ],
+          "steps": [
+            "Open the user menu",
+            "Inspect profile and roles",
+            "Use Change Password if available",
+            "Manage SSH/API credentials from their entries",
+            "Review enabled features"
+          ],
+          "fields": "Profile, roles, security, feature availability",
+          "note": "Signing out ends the browser session. Account and feature controls depend on the identity setup."
+        },
+        {
+          "path": "/publickeys",
+          "group": "Personal",
+          "title": "SSH Public Keys",
+          "roleKey": "user",
+          "facts": [
+            "Register public keys for supported SSH access.",
+            "Connect to an Authoring environment."
+          ],
+          "steps": [
+            "Open Create SSH Key",
+            "Choose a recognizable label",
+            "Paste the public key",
+            "Save and select it where required",
+            "Remove obsolete entries after checking usage"
+          ],
+          "fields": "Label, public key, creation time",
+          "note": "Never upload a private key. Use the connection address and port shown for the actual environment."
+        },
+        {
+          "path": "/help/user",
+          "group": "Help",
+          "title": "User Guide",
+          "roleKey": "user",
+          "facts": [
+            "Find role-based workflows and page references.",
+            "Learn a flow or look up an unfamiliar field."
+          ],
+          "steps": [
+            "Choose a role or a workflow",
+            "Read prerequisites and ordered steps",
+            "Search or filter the page reference",
+            "Open the related platform page"
+          ],
+          "fields": "Workflows, retry semantics, searchable references, troubleshooting",
+          "note": "Examples describe input format and must match your own image, scripts, paths and allocation."
+        },
+        {
+          "path": "/help/operations",
+          "group": "Help",
+          "title": "Operations Guide",
+          "roleKey": "user",
+          "facts": [
+            "Open the separate operations and diagnostics reference.",
+            "Escalate a platform or infrastructure issue."
+          ],
+          "steps": [
+            "Locate the relevant symptom",
+            "Start with read-only checks",
+            "Record the workload and time",
+            "Share redacted evidence with the administrator"
+          ],
+          "fields": "Layered diagnostics, commands, expected results, next steps",
+          "note": "User-level checks are in this guide; operational changes require the relevant authority and maintenance window."
+        }
+      ],
+      "sections": [
+        {
+          "id": "start",
+          "title": "Choose your role and task",
+          "html": "<p>Select the correct <strong>Workspace</strong> first. Your role, Workspace scopes and installed capabilities determine which menus, workloads and actions are available. Check access and environment readiness if an entry is missing.</p>\n<div class=\"tiles\"><a href=\"#pytorch\"><strong>Training user</strong><span>Prepare inputs → create a job → read logs → check recovery</span></a><a href=\"#components\"><strong>Workspace administrator</strong><span>Check resources, quotas, shared storage and member access</span></a><a href=\"#components\"><strong>System administrator</strong><span>Check clusters, node membership and component readiness</span></a></div>\n<h3>Before submitting</h3><ul><li>The Workspace permits this workload and has sufficient allocatable resources and quota.</li><li>The image can be pulled; architecture, framework and HCU runtime match the target. Private registries have usable credentials.</li><li>The entry script, configuration and data exist at the specified <strong>container paths</strong>; mounts have the required permissions.</li><li>Logs, output and checkpoints use persistent storage that replacement replicas can access.</li><li>Calculate total resources from replicas and per-replica requests. Coordinate performance tests on shared nodes.</li></ul>\n<p class=\"note\">Commands below illustrate input format. Replace images, scripts, arguments, paths and resources with your application settings. The form does not create training scripts or data for you.</p>"
+        },
+        {
+          "id": "pytorch",
+          "title": "Create a PyTorchJob",
+          "html": "<p>Open <a href=\"/training\" target=\"_top\">PyTorch Training</a> and select <strong>Create PyTorch Job</strong>. Start with a small configuration appropriate for your application.</p>\n<ol><li>Confirm the Workspace; enter a recognizable name, description and usable image.</li><li>Enter the application command. Scripts, configuration and launcher must match the image; distributed launch must match replicas and cards per replica.</li><li>Set replicas and per-replica CPU, HCU, memory, ephemeral storage and node constraints.</li><li>Mount data, output and checkpoint storage; configure environment variables and Secret references as needed.</li><li>Review automatic restart, timeout, priority and scheduling in advanced options, then submit.</li><li>Open details and confirm scheduling, image startup, script startup and actual training steps. Read the logs of each replica.</li></ol>\n<table><thead><tr><th>Input</th><th>Check</th></tr></thead><tbody><tr><td>Entrypoint</td><td>Use container paths; a host path is not automatically a container path.</td></tr><tr><td>Resources</td><td>Total request = replicas × request per replica. Match framework processes to HCU requests.</td></tr><tr><td>Persistent storage</td><td>Output must be writable and accessible after recovery. Container-local temporary files may be lost.</td></tr><tr><td>Automatic restart</td><td>Controls retries after failure. PyTorchJob has its own recovery path; do not apply KubeRay counters to it.</td></tr></tbody></table>\n<h3>Entrypoint format example</h3><p>Use this only if the scripts and arguments exist in your image and this is a single-replica, single-card configuration:</p><pre><code>torchrun --nproc-per-node=1 /workspace/train.py --config /workspace/config.yaml</code></pre>\n<p>Successful submission or a Running phase describes lifecycle state. Confirm actual training through advancing steps, loss output and resource activity.</p>"
+        },
+        {
+          "id": "rayjob",
+          "title": "Create a RayJob",
+          "html": "<p>Open <a href=\"/rayjob\" target=\"_top\">RayJob</a>. Distinguish the <strong>application task entrypoint</strong> from <strong>Head / Worker container preparation commands</strong>.</p>\n<ol><li>Select a Workspace and enter the name and image.</li><li>Enter a plain application command in the task entrypoint field, following the format below. The UI encodes it; <strong>do not manually Base64-encode it</strong>.</li><li>Configure Head and Worker resources. The Head manages the cluster and application driver. Set Head HCU to 0 only when the driver does not compute and the application supports it.</li><li>Set replicas and resources per Worker group within the limits shown by the form. Match application parallelism and cards per Worker to these requests.</li><li>Provide input and checkpoint storage accessible to all relevant replicas; check environment variables, Secrets and preparation commands.</li><li>Set automatic restarts N and timeout in advanced options. After submission, inspect application logs, Worker training steps and each execution attempt.</li></ol>\n<pre><code>python /workspace/train_ray.py --config /workspace/config.yaml</code></pre>\n<p class=\"note\">This is only an input example; replace it with your real application. Head / Worker preparation does not replace the task entrypoint. Starting a Ray cluster is not itself a training application. A ready Head does not prove training has started.</p>\n<table><thead><tr><th>Check</th><th>Rule</th></tr></thead><tbody><tr><td>Total resources</td><td>Head requests + sum of (Worker group replicas × per-replica requests). Include Head CPU and memory.</td></tr><tr><td>Application parallelism</td><td>The cluster must satisfy the application's Worker, HCU and CPU requests. Storage must be visible where code executes.</td></tr><tr><td>Restart count N</td><td>At most N cumulative application restarts after the initial execution. N=3 means at most 3 restarts, not two layers of 3 retries each.</td></tr></tbody></table>\n<p>See <a href=\"#recovery\">recovery</a> for retry semantics and <a href=\"#observe\">observation</a> for logs and progress.</p>"
+        },
+        {
+          "id": "recovery",
+          "title": "Restarts, recovery and checkpoints",
+          "html": "<h3>RayJob uses one user budget</h3><p>The form's automatic restart count maps to KubeRay <code>backoffLimit</code>. KubeRay performs normal recovery; SaFE provides fallback only when that path stalls. If fallback must recreate a RayJob, it consumes the same budget and passes only the remainder to the new RayJob. Cumulative history is retained. Once the native budget is exhausted, the task ends without receiving a fresh full budget.</p>\n<div class=\"budget\"><strong>N = 3</strong><span>Initial execution → at most 3 cumulative restarts → end when exhausted</span></div>\n<p>Application restart budgets, container restarts, Pod replacements and Ray task / actor retries operate at different levels. Check execution records and native retry information; Pod-name changes alone do not measure the budget. PyTorchJob uses its own controller and SaFE recovery path; assess its settings, execution records and logs separately.</p>\n<h3>Restarting does not guarantee resuming the previous step</h3><ul><li>Progress recovery requires a <strong>complete, readable</strong> checkpoint, persistent storage visible after recovery, and application logic that loads it.</li><li>Failure before the first checkpoint may restart from the beginning. Failure while saving can leave an unusable file; the application must validate and choose a valid version.</li><li>The platform cannot reconstruct unsaved training steps or guarantee automatic checkpoint detection for every framework.</li><li>Verify the loaded checkpoint and step in application logs. A replacement Pod alone does not prove successful resumption.</li></ul>\n<h3>If recovery appears stuck</h3><p>Record the workload ID, failure and recovery times, attempt count, latest step and error logs. If it remains Running without an application process, new logs or advancing steps, preserve evidence and contact the administrator. Do not hide a stalled recovery with repeated new submissions or inject faults into shared nodes.</p>"
+        },
+        {
+          "id": "observe",
+          "title": "Observe logs, progress and results",
+          "html": "<ol><li><strong>Locate the execution:</strong> use workload ID, current attempt and Pod / replica to select logs. Inspect the previous failed attempt when needed.</li><li><strong>Confirm real training:</strong> check that step, loss, throughput and timestamps keep advancing. Memory allocation or Running state alone is insufficient.</li><li><strong>Follow recovery:</strong> new logs may pause temporarily. Check attempt timestamps and restart history, then switch to the new instance instead of watching an old Pod.</li><li><strong>Check analysis:</strong> when training-analysis is deployed and enabled, only compatible log formats produce parsed progress and root-cause information. Raw logs do not guarantee every metric can be parsed.</li><li><strong>Confirm completion:</strong> check final workload state, last step, application exit code and output files together. Analysis cleanup after a terminal state may be asynchronous.</li></ol>\n<p>During RayJob / PyTorchJob recovery, a failed attempt may coexist with an overall Running / Retrying / Initializing task. Evaluate the whole task and replacement instance rather than treating one failed attempt as final completion.</p>\n<p>Grafana needs a working monitoring path, data sources and access. TensorBoard needs accessible event files and its service. For empty charts, check time range, attempt selection, component readiness and actual data production before escalating.</p>\n<h3>What to retain</h3><p>Keep workload ID, image version, entrypoint and key settings, final logs, metric summary, output model and valid checkpoint paths. Confirm outputs are persistent before stopping or deleting a task. Underlying resource retention depends on workload and deployment policy.</p>"
+        },
+        {
+          "id": "components",
+          "title": "Resources and component readiness",
+          "html": "<p>Users normally consume a prepared Workspace. Administrators manage clusters, nodes, quotas and components. Imported clusters can discover nodes automatically; discovery alone does not provide allocatable capacity or user access.</p>\n<table><thead><tr><th>Entry / capability</th><th>Prerequisites</th></tr></thead><tbody><tr><td><a href=\"/workspace\" target=\"_top\">Workspace</a></td><td>Usable cluster, correct nodes and NodeFlavor, sufficient queue quota and member scopes, mounted storage.</td></tr><tr><td><a href=\"/addontemplate?type=helm\" target=\"_top\">Component catalog</a></td><td>A template provides a deployment entry; it does not prove the component is running. Check its images, configuration and prerequisites.</td></tr><tr><td>node-agent</td><td>Targets the SaFE installation's node membership and dynamically adapts within that scope. It does not unconditionally cover every cluster node. Check membership and actual DaemonSet readiness.</td></tr><tr><td>training-analysis</td><td>Analysis service, log collection and parsing configuration are ready; the parser supports the application logs and follows replacement instances.</td></tr><tr><td>Robust / Grafana</td><td>Actual components, monitoring data sources and access are ready; metrics appear after samples exist.</td></tr><tr><td>Notifications, models and agents</td><td>Required backends, credentials and access are configured. A menu or template alone does not prove availability.</td></tr></tbody></table>\n<h3>Deployment records and uninstallation are different</h3><p>Built-in components use a guarded install-or-link flow. Deleting their record from <a href=\"/addons\" target=\"_top\">Addons</a> unlinks it and <strong>retains the actual component</strong>. It does not uninstall it. A failed installer is not automatically retried; diagnose logs first, then create a new record as instructed. Actual uninstallation and node configuration changes follow the operations procedure.</p>\n<p>Addon deployment and cluster-level changes on imported clusters must follow the actual import policy and authorization. Do not probe availability through repeated deployments, underlying-resource deletion or shared-node changes.</p>"
+        },
+        {
+          "id": "troubleshoot",
+          "title": "Common issues and next steps",
+          "html": "<table><thead><tr><th>Symptom</th><th>User checks</th><th>Evidence for escalation</th></tr></thead><tbody><tr><td>Missing menu / 403</td><td>Account role, Workspace, scopes and session. A help-page 403 needs administrator inspection of static-file permissions.</td><td>Page path, time, role and error screenshot.</td></tr><tr><td>Pending / unscheduled</td><td>Per-replica and total requests, quotas, node constraints and scheduling reason.</td><td>Workload ID, resource settings and scheduling message.</td></tr><tr><td>Image pull failure</td><td>Image reference, architecture, registry access and Secret selection.</td><td>Image reference and redacted error; no passwords.</td></tr><tr><td>Missing script / data or permission error</td><td>Container path, working directory, mounts and execution-user permissions.</td><td>Command, mount mapping and redacted log.</td></tr><tr><td>Running without training</td><td>Application entrypoint, Head and Worker logs, actual steps, resource constraints and dependency setup.</td><td>Current and previous attempts, latest logs and timeline.</td></tr><tr><td>Restart begins from scratch</td><td>Complete checkpoint, storage visibility and application loading logic.</td><td>Checkpoint path, validation result and load log.</td></tr><tr><td>No progress / charts</td><td>Time range, attempt, raw log format, analysis and monitoring readiness.</td><td>Workload ID, short redacted log sample and chart time range.</td></tr></tbody></table>\n<p>Include workload ID, incident time, expected and actual behavior, and checks already performed. Redact credentials. Administrators can continue in the <a href=\"/help/operations\" target=\"_top\">Operations Guide</a>.</p>"
+        }
+      ]
+    }
+  }
+}

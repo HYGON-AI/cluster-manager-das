@@ -1,0 +1,55 @@
+apiVersion: hygon.com/v1
+kind: Workload
+metadata:
+  name: cli-ray-qwen3-4b
+  labels:
+    primus-safe.display.name: cli-ray-qwen3-4b
+    primus-safe.user.id: 63a9f0ea7bb98050796b649e85481845
+  annotations:
+    primus-safe.user.name: root
+    primus-safe.workload.use.workspace.storage: 'true'
+spec:
+  workspace: k8s-aa
+  groupVersionKind:
+    kind: RayJob
+    version: v1
+  resources:
+  - replica: 1
+    cpu: '64'
+    gpu: '8'
+    gpuName: hygon.com/hcu
+    memory: 256Gi
+    sharedMemory: 128Gi
+    ephemeralStorage: 50Gi
+  priority: 0
+  maxRetry: 0
+  timeout: 0
+  ttlSecondsAfterFinished: 86400
+  rdma:
+    schemaVersion: v1
+    mode: Disabled
+  images:
+  - zhougf_safe_slime:20251020
+  entryPoints:
+  - |
+    set -e
+
+    export TMPDIR=/dev/shm
+    export TEMP=/dev/shm
+    export TMP=/dev/shm
+    export RAY_TMPDIR=/dev/shm/ray_tmp_hcu
+    export RAY_PORT=6379
+    export RAY_DASHBOARD_PORT=8265
+
+    source "${RAY_FRAMEWORK_ENV_FILE:?Set RAY_FRAMEWORK_ENV_FILE to an existing framework environment script}"
+
+    test -f /path/to/model/qwen3-4B/config.json
+
+    echo "HCU environment initialization completed"
+  env:
+    # Fill these two existing shared-volume paths before submitting this example.
+    RAY_FRAMEWORK_ENV_FILE: /absolute/path/to/framework/common_env.sh
+    RAY_TRAINING_SCRIPT: /absolute/path/to/framework/train.sh
+    RAY_JOB_ENTRYPOINT: YmFzaCAiJHtSQVlfVFJBSU5JTkdfU0NSSVBUOj9TZXQgUkFZX1RSQUlOSU5HX1NDUklQVCB0byBhbiBleGlzdGluZyB0cmFpbmluZyBzY3JpcHR9Igo=
+    PYTHONUNBUFFERED: '1'
+    NCCL_IB_DISABLE: '1'

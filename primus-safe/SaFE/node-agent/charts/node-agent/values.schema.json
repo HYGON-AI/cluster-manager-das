@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["node_agent"],
+  "properties": {
+    "node_agent": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "deployment_mode",
+        "expected_cluster_uid",
+        "lock_token",
+        "anchor_name",
+        "anchor_uid",
+        "script_policy_digest"
+      ],
+      "properties": {
+        "deployment_mode": {"type": "string", "const": "integrated"},
+        "expected_cluster_uid": {"type": "string", "minLength": 1},
+        "lock_token": {"type": "string", "minLength": 16},
+        "anchor_name": {"type": "string", "minLength": 1},
+        "anchor_uid": {"type": "string", "minLength": 1},
+        "script_policy_digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "config_transition_id": {
+          "type": "string",
+          "pattern": "^$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "node_selector": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {"type": "string"}
+        },
+        "image_pull_policy": {
+          "type": "string",
+          "enum": ["IfNotPresent", "Never", "Always"]
+        },
+        "health_port": {"type": "integer", "minimum": 1024, "maximum": 65535},
+        "max_unavailable": {"type": ["integer", "string"]}
+      }
+    }
+  }
+}

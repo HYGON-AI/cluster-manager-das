@@ -1,0 +1,43 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: wait-for-webhooks-ready
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: "before-hook-creation,hook-succeeded"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  template:
+    spec:
+      activeDeadlineSeconds: 300
+      restartPolicy: Never
+      {{- if .Values.global.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.global.image_pull_secret }}
+      {{- end }}
+      containers:
+        - name: complete
+          image: {{ .Values.hooks.base_image | quote }}
+          imagePullPolicy: {{ .Values.global.image_pull_policy }}
+          command: ["sh", "-c", "echo webhook is ready."]
+      initContainers:
+        - name: wait
+          image: {{ .Values.hooks.curl_image | quote }}
+          imagePullPolicy: {{ .Values.global.image_pull_policy }}
+          command:
+            - sh
+            - -c
+            - |
+              until curl -k https://{{ .Release.Name }}-webhooks.{{ .Release.Namespace }}.svc:443/healthz; do
+                echo Waiting for webhook to be ready...
+                sleep 1
+              done

@@ -1,0 +1,4 @@
+# Only the Python rule module changes; reuse the existing controller/runtime.
+ARG BASE_IMAGE=training-analysis:reinstall-20261020
+FROM ${BASE_IMAGE}
+COPY --chown=65532:65532 parser/rules.py /app/parser/rules.py

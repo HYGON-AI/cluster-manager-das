@@ -1,0 +1,81 @@
+# Generated script-policy section: SaFE/node-agent/config/fault-policy.yaml
+# Validate with SaFE/node-agent/hack/config_tool.py before packaging.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: primus-safe-fault
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+    primus-safe.hygon.com/script-policy-digest: "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b"
+data:
+  disk_filesystem_usage_304: '{"id":"304","toggle":"on"}'
+  disk_inode_usage_306: '{"id":"306","toggle":"on"}'
+  disk_mount_integrity_305: '{"id":"305","toggle":"on"}'
+  disk_nvme_count_301: '{"id":"301","toggle":"on"}'
+  disk_nvme_health_302: '{"id":"302","toggle":"on"}'
+  disk_nvme_kernel_faults_308: '{"id":"308","toggle":"on"}'
+  disk_remote_storage_access_307: '{"id":"307","toggle":"on"}'
+  disk_remote_storage_kernel_faults_309: '{"id":"309","toggle":"on"}'
+  disk_wekafs_d_state_303: '{"id":"303","toggle":"on"}'
+  gpu_bad_pages_002: '{"action":"taint","id":"002","toggle":"on"}'
+  gpu_card_count_006: '{"action":"taint","id":"006","toggle":"on"}'
+  gpu_firmware_consistency_014: '{"id":"014","toggle":"on"}'
+  gpu_healthcheck_011: '{"action":"taint","id":"011","toggle":"on"}'
+  gpu_hsl_status_012: '{"action":"taint","id":"012","toggle":"on"}'
+  gpu_hy_smi_001: '{"action":"taint","id":"001","toggle":"on"}'
+  gpu_ipc_handle_004: '{"action":"taint","id":"004","toggle":"on"}'
+  gpu_kernel_faults_015: '{"action":"taint","id":"015","toggle":"on"}'
+  gpu_kfd_008: '{"action":"taint","id":"008","toggle":"on"}'
+  gpu_pcie_replay_013: '{"id":"013","toggle":"on"}'
+  gpu_ras_007: '{"id":"007","toggle":"on"}'
+  gpu_temperature_009: '{"id":"009","toggle":"on"}'
+  gpu_topology_005: '{"action":"taint","id":"005","toggle":"on"}'
+  gpu_version_003: '{"id":"003","toggle":"on"}'
+  gpu_hsl_link_010: '{"action":"taint","id":"010","toggle":"on"}'
+  net_dcb_pfc_109: '{"id":"109","toggle":"on"}'
+  net_driver_firmware_pcie_115: '{"id":"115","toggle":"on"}'
+  net_error_counter_delta_116: '{"id":"116","toggle":"on"}'
+  net_ethtool_stats_110: '{"id":"110","toggle":"on"}'
+  net_gid_106: '{"action":"taint","id":"106","toggle":"on"}'
+  net_hca_driver_102: '{"action":"taint","id":"102","toggle":"on"}'
+  net_ib_status_107: '{"action":"taint","id":"107","toggle":"on"}'
+  net_ibv_devices_104: '{"action":"taint","id":"104","toggle":"on"}'
+  net_interface_link_103: '{"action":"taint","id":"103","toggle":"on"}'
+  net_ip_rule_111: '{"id":"111","toggle":"on"}'
+  net_kernel_faults_125: '{"action":"taint","id":"125","toggle":"on"}'
+  net_link_speed_mtu_114: '{"id":"114","toggle":"on"}'
+  net_mlnx_qos_108: '{"id":"108","toggle":"on"}'
+  net_mlnx_temperature_118: '{"id":"118","toggle":"on"}'
+  net_rdma_count_101: '{"action":"taint","id":"101","toggle":"on"}'
+  net_resolv_conf_112: '{"id":"112","toggle":"on"}'
+  net_roce_v2_105: '{"id":"105","toggle":"on"}'
+  net_route_reachability_117: '{"action":"taint","id":"117","toggle":"on"}'
+  net_shca_ber_122: '{"action":"taint","id":"122","toggle":"on"}'
+  net_shca_counters_124: '{"id":"124","toggle":"on"}'
+  net_shca_device_status_119: '{"action":"taint","id":"119","toggle":"on"}'
+  net_shca_pcie_120: '{"id":"120","toggle":"on"}'
+  net_shca_performance_123: '{"id":"123","toggle":"on"}'
+  net_shca_temperature_121: '{"id":"121","toggle":"on"}'
+  net_systemd_resolved_113: '{"id":"113","toggle":"on"}'
+  sys_acs_201: '{"id":"201","toggle":"on"}'
+  sys_container_runtime_203: '{"id":"203","toggle":"on"}'
+  sys_edac_210: '{"id":"210","toggle":"on"}'
+  sys_hostname_205: '{"action":"taint","id":"205","toggle":"on"}'
+  sys_iommu_202: '{"id":"202","toggle":"on"}'
+  sys_kernel_faults_204: '{"id":"204","toggle":"on"}'
+  sys_pcie_bus_error_206: '{"action":"taint","id":"206","toggle":"on"}'
+  sys_pcie_link_207: '{"id":"207","toggle":"on"}'
+  sys_resource_pressure_209: '{"id":"209","toggle":"on"}'
+  sys_timezone_208: '{"id":"208","toggle":"on"}'
+  # Primus-SaFE extensions are intentionally outside scriptPolicyDigest.
+  addon: '{"id":"501","action":"taint","toggle":"on"}'
+  sticky_nodes: '{"id":"502","action":"taint","toggle":"on"}'
+  NotReady: '{"id":"NotReady","action":"taint","toggle":"on"}'
+  DiskPressure: '{"id":"DiskPressure","action":"taint","toggle":"on"}'
+  MemoryPressure: '{"id":"MemoryPressure","action":"taint","toggle":"on"}'
+  PIDPressure: '{"id":"PIDPressure","action":"taint","toggle":"on"}'
+  NetworkUnavailable: '{"id":"NetworkUnavailable","action":"taint","toggle":"on"}'

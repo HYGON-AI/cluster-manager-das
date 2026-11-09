@@ -1,0 +1,73 @@
+nodeAgent:
+  node_agent:
+    rdma_name: rdma/hca_shared_devices_0
+    node_selector:
+      hygon.com/hcu: 'true'
+    image_reference: primus-safe/node-agent:sha256-c183558f6920
+    image: primus-safe/node-agent:sha256-c183558f6920
+    image_registry: ''
+    image_pull_policy: IfNotPresent
+    image_pull_secret: ''
+    image_mode: offline
+    config_transition_id: ''
+    log_root: /path/to/node-agent/state
+    state_root: /path/to/node-agent/state
+    journal_root: /path/to/node-agent/journal
+    health_port: 18080
+    max_unavailable: 1
+  installer:
+    selector: hygon.com/hcu=true
+    runtimeRoot: /path/to/node-agent
+trainingAnalysis:
+  image:
+    repository: training-analysis
+    tag: ray-analysis-recovery-20261106-v1
+    pullPolicy: IfNotPresent
+  imagePullSecrets: []
+  robustAnalyzer:
+    endpoint: http://robust-analyzer.primus-robust.svc:8085
+    indexPrefix: node-
+  analysis:
+    hangThresholdSeconds: 1200
+    drainSilenceSeconds: 120
+    episodeAdjacencySeconds: 300
+    pollIntervalSeconds: 10
+    scrollTTLSeconds: 120
+    pageSize: 500
+    maxDocumentBytes: 1048576
+    maxResponseBytes: 16777216
+    maxInFlightPageBytes: 268435456
+    podsPerShard: 200
+    maxPodIncarnations: 20000
+    maxSubmitterAttempts: 50
+    maxWorkers: 4
+    reconcileTimeoutSeconds: 180
+    retentionSeconds: 2592000
+  displayTimezone: Asia/Shanghai
+  resources:
+    requests:
+      cpu: '1'
+      memory: 1Gi
+    limits:
+      cpu: '4'
+      memory: 4Gi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  networkPolicy:
+    enabled: true
+    apiServerCIDR: 0.0.0.0/0
+trainingNotification:
+  image:
+    repository: primus-safe/training-notification
+    tag: running-history-20261028
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+  createNamespace: false

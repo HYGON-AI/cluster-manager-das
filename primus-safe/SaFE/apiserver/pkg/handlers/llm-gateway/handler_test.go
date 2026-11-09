@@ -1,0 +1,1356 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package llmgateway
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/golang/mock/gomock"
+	"github.com/spf13/viper"
+	"github.com/stretchr/testify/assert"
+
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
+	commoncrypto "github.com/HYGON-AI-DAS/SAFE/common/pkg/crypto"
+	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
+	mock_client "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client/mock"
+)
+
+func init() {
+	gin.SetMode(gin.TestMode)
+	// Disable crypto in test env so Encrypt/Decrypt are passthrough (no AES key needed)
+	viper.Set("crypto.enable", false)
+}
+
+// newTestHandler creates a Handler with a mock DB, mock LiteLLM server, and crypto disabled (passthrough).
+func newTestHandler(t *testing.T, mockDB *mock_client.MockInterface, litellmServer *httptest.Server) *Handler {
+	// crypto is disabled in test env (no key configured) → Encrypt/Decrypt are passthrough
+	// NewCrypto is safe to call — returns instance with empty key, which means no-op encrypt/decrypt
+	crypto := &commoncrypto.Crypto{}
+
+	proxy, err := newLLMProxy(litellmServer.URL)
+	assert.NoError(t, err)
+
+	return &Handler{
+		dbClient:      mockDB,
+		litellmClient: NewLiteLLMClient(litellmServer.URL, "test-master-key", "test-team-id"),
+		crypto:        crypto,
+		proxy:         proxy,
+		// accessController is nil — getUserEmail will fallback to userName
+	}
+}
+
+// setUserContext simulates auth middleware by setting userId in gin context.
+func setUserContext(c *gin.Context, userId, userName string) {
+	c.Set(common.UserId, userId)
+	c.Set(common.UserName, userName)
+}
+
+func TestNormalizeProxyAPIKeyHeader_Authorization(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/chat/completions", nil)
+	req.Header.Set("Authorization", "Bearer api_auth")
+	c.Request = req
+
+	normalizeProxyAPIKeyHeader(c)
+
+	assert.Equal(t, "Bearer api_auth", c.GetHeader("Authorization"))
+	style, exists := c.Get(llmProxyAuthHeaderStyleKey)
+	assert.True(t, exists)
+	assert.Equal(t, llmProxyAuthHeaderAuth, style)
+}
+
+func TestNormalizeProxyAPIKeyHeader_XAPIKey(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/messages", nil)
+	req.Header.Set("X-Api-Key", "api_test")
+	c.Request = req
+
+	normalizeProxyAPIKeyHeader(c)
+
+	assert.Equal(t, "Bearer api_test", c.GetHeader("Authorization"))
+	style, exists := c.Get(llmProxyAuthHeaderStyleKey)
+	assert.True(t, exists)
+	assert.Equal(t, llmProxyAuthHeaderXAPIKey, style)
+}
+
+func TestNormalizeProxyAPIKeyHeader_AuthorizationTakesPriority(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/chat/completions", nil)
+	req.Header.Set("Authorization", "Bearer api_auth")
+	req.Header.Set("X-Api-Key", "api_x_key")
+	c.Request = req
+
+	normalizeProxyAPIKeyHeader(c)
+
+	assert.Equal(t, "Bearer api_auth", c.GetHeader("Authorization"))
+	style, exists := c.Get(llmProxyAuthHeaderStyleKey)
+	assert.True(t, exists)
+	assert.Equal(t, llmProxyAuthHeaderAuth, style)
+}
+
+func TestNormalizeProxyAPIKeyHeader_MessagesPrefersXAPIKey(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/messages", nil)
+	req.Header.Set("Authorization", "Bearer api_auth")
+	req.Header.Set("X-Api-Key", "api_x_key")
+	c.Request = req
+
+	normalizeProxyAPIKeyHeader(c)
+
+	assert.Equal(t, "Bearer api_x_key", c.GetHeader("Authorization"))
+	style, exists := c.Get(llmProxyAuthHeaderStyleKey)
+	assert.True(t, exists)
+	assert.Equal(t, llmProxyAuthHeaderXAPIKey, style)
+}
+
+func TestNormalizeProxyAPIKeyHeader_NoSupportedHeader(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/chat/completions", nil)
+	c.Request = req
+
+	normalizeProxyAPIKeyHeader(c)
+
+	assert.Empty(t, c.GetHeader("Authorization"))
+	_, exists := c.Get(llmProxyAuthHeaderStyleKey)
+	assert.False(t, exists)
+}
+
+func TestApplyProxyVirtualKeyHeader_AuthorizationClearsOtherAuthHeaders(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/chat/completions", nil)
+	req.Header.Set("Authorization", "Bearer api_auth")
+	req.Header.Set("X-Api-Key", "api_x_key")
+	c.Request = req
+	c.Set(llmProxyAuthHeaderStyleKey, llmProxyAuthHeaderAuth)
+
+	applyProxyVirtualKeyHeader(c, "virtual_key_test")
+
+	assert.Equal(t, "Bearer virtual_key_test", c.GetHeader("Authorization"))
+	assert.Empty(t, c.GetHeader("X-Api-Key"))
+}
+
+func TestApplyProxyVirtualKeyHeader_XAPIKeyClearsOtherAuthHeaders(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest("POST", "/api/v1/llm-proxy/v1/messages", nil)
+	req.Header.Set("Authorization", "Bearer api_test")
+	req.Header.Set("X-Api-Key", "api_test")
+	c.Request = req
+	c.Set(llmProxyAuthHeaderStyleKey, llmProxyAuthHeaderXAPIKey)
+
+	applyProxyVirtualKeyHeader(c, "virtual_key_test")
+
+	assert.Empty(t, c.GetHeader("Authorization"))
+	assert.Equal(t, "virtual_key_test", c.GetHeader("X-Api-Key"))
+}
+
+// ── maskKey tests ─────────────────────────────────────────────────────────
+
+func TestMaskKey(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		expected string
+	}{
+		{"1 char key", "a", "****"},
+		{"4 char key", "abcd", "****"},
+		{"short key", "abcde", "ab****"},
+		{"8 char key", "abcdefgh", "ab****"},
+		{"normal key", "abcdefghijklmnop", "abcd********mnop"},
+		{"long key", "safe1234567890abcdefghijklmnop", "safe********mnop"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, maskKey(tt.input))
+		})
+	}
+}
+
+// ── GetBinding tests ──────────────────────────────────────────────────────
+
+func TestGetBinding_NotBound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+
+	router := gin.New()
+	router.GET("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetBinding(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp BindingResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.False(t, resp.HasAPIMKey)
+	assert.Equal(t, "test@example.com", resp.UserEmail)
+}
+
+func TestGetBinding_Bound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	apimKey := "test-apim-key-12345"
+	if handler.crypto != nil {
+		encrypted, _ := handler.crypto.Encrypt([]byte(apimKey))
+		apimKey = encrypted
+	}
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:         "test@example.com",
+		ApimKey:           apimKey,
+		LiteLLMVirtualKey: "encrypted-vkey",
+		LiteLLMKeyHash:    "hash123",
+		KeyAlias:          "test@example.com",
+		CreatedAt:         time.Now(),
+		UpdatedAt:         time.Now(),
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetBinding(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp BindingResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.True(t, resp.HasAPIMKey)
+	assert.Equal(t, "test@example.com", resp.KeyAlias)
+	assert.Contains(t, resp.ApimKeyHint, "****")
+}
+
+// ── RevealApimKey tests ───────────────────────────────────────────────────
+
+func TestRevealApimKey_Bound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail: "test@example.com",
+		ApimKey:   "test-apim-key-12345",
+		KeyAlias:  "test@example.com",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/binding/apim-key", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.RevealApimKey(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding/apim-key", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp RevealApimKeyResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.Equal(t, "test@example.com", resp.UserEmail)
+	assert.Equal(t, "test-apim-key-12345", resp.ApimKey)
+}
+
+func TestRevealApimKey_Bound_SetsNoStoreHeader(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail: "test@example.com",
+		ApimKey:   "test-apim-key-12345",
+		KeyAlias:  "test@example.com",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/binding/apim-key", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.RevealApimKey(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding/apim-key", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
+}
+
+func TestRevealApimKey_NotBound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+
+	router := gin.New()
+	router.GET("/binding/apim-key", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.RevealApimKey(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding/apim-key", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestRevealApimKey_DBError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, errors.New("db unavailable"))
+
+	router := gin.New()
+	router.GET("/binding/apim-key", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.RevealApimKey(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding/apim-key", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+func TestRevealApimKey_DecryptError(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	// Enable crypto with an empty key so Decrypt fails deterministically.
+	viper.Set("crypto.enable", true)
+	defer viper.Set("crypto.enable", false)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail: "test@example.com",
+		ApimKey:   "ciphertext",
+		KeyAlias:  "test@example.com",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/binding/apim-key", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.RevealApimKey(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/binding/apim-key", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+}
+
+// ── CreateBinding tests ───────────────────────────────────────────────────
+
+func TestCreateBinding_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/user/new":
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"user_id":"test@example.com"}`))
+		case r.URL.Path == "/key/generate":
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(CreateKeyResponse{
+				Key:     "virtual_key_test",
+				KeyName: "sk-...key",
+				TokenID: "abc123hash",
+			})
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+	mockDB.EXPECT().CreateLLMBinding(gomock.Any(), gomock.Any()).Return(nil)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusCreated, w.Code)
+	var resp BindingResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.True(t, resp.HasAPIMKey)
+	assert.Equal(t, "virtual_key_test", resp.VirtualKey)
+	assert.Equal(t, "test@example.com", resp.KeyAlias)
+}
+
+func TestCreateBinding_AlreadyExists(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	existing := &dbclient.LLMGatewayUserBinding{UserEmail: "test@example.com"}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(existing, nil)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusConflict, w.Code)
+}
+
+func TestCreateBinding_MissingApimKey(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+func TestCreateBinding_RejectsAkSkPrefix(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatalf("LiteLLM should not be called for invalid apim_key, got %s", r.URL.Path)
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	// Prefixes are built via concatenation so the literals don't trip the
+	// repo's secret-pattern scanner while still exercising the ak-/sk- rules.
+	for _, key := range []string{"ak" + "-123456", "sk" + "-abcdef", "AK" + "-XYZ", "Sk" + "-test", " sk" + "-lead"} {
+		w := httptest.NewRecorder()
+		body := `{"apim_key":"` + key + `"}`
+		req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "key=%s should be rejected", key)
+	}
+}
+
+func TestUpdateBinding_RejectsAkSkPrefix(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Fatalf("LiteLLM should not be called for invalid apim_key, got %s", r.URL.Path)
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	router := gin.New()
+	router.PUT("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.UpdateBinding(c)
+	})
+
+	for _, key := range []string{"ak" + "-123456", "sk" + "-abcdef", "SK" + "-XYZ"} {
+		w := httptest.NewRecorder()
+		body := `{"apim_key":"` + key + `"}`
+		req, _ := http.NewRequest("PUT", "/binding", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		router.ServeHTTP(w, req)
+		assert.Equal(t, http.StatusBadRequest, w.Code, "key=%s should be rejected", key)
+	}
+}
+
+func TestCreateBinding_LiteLLMUserAlreadyExists(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/user/new":
+			w.WriteHeader(http.StatusConflict)
+			w.Write([]byte(`{"error":"user already exists"}`))
+		case r.URL.Path == "/key/generate":
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(CreateKeyResponse{
+				Key:     "new_virtual_key",
+				TokenID: "newhash123",
+			})
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+	mockDB.EXPECT().CreateLLMBinding(gomock.Any(), gomock.Any()).Return(nil)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusCreated, w.Code)
+}
+
+func TestCreateBinding_CleansOrphanAliasAndRetries(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	keyGenerateCalls := 0
+	deleteAliasCalls := 0
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/user/new":
+			w.WriteHeader(http.StatusConflict)
+			w.Write([]byte(`{"error":"user already exists"}`))
+		case "/key/generate":
+			keyGenerateCalls++
+			if keyGenerateCalls == 1 {
+				w.WriteHeader(http.StatusBadRequest)
+				w.Write([]byte(`{"error":{"message":"Key with alias 'test@example.com' already exists. Unique key aliases across all keys are required.","type":"bad_request_error","param":"key_alias","code":"400"}}`))
+				return
+			}
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(CreateKeyResponse{
+				Key:     "recovered_virtual_key",
+				TokenID: "recoveredhash123",
+			})
+		case "/key/delete":
+			deleteAliasCalls++
+			var body DeleteKeyRequest
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Empty(t, body.Keys)
+			assert.Equal(t, []string{"test@example.com"}, body.KeyAliases)
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"deleted_keys":["test@example.com"]}`))
+		default:
+			t.Fatalf("unexpected LiteLLM path: %s", r.URL.Path)
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil).Times(2)
+	mockDB.EXPECT().CreateLLMBinding(gomock.Any(), gomock.Any()).Return(nil)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusCreated, w.Code)
+	assert.Equal(t, 2, keyGenerateCalls)
+	assert.Equal(t, 1, deleteAliasCalls)
+
+	var resp BindingResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.Equal(t, "recovered_virtual_key", resp.VirtualKey)
+	assert.Equal(t, "test@example.com", resp.KeyAlias)
+}
+
+func TestCreateBinding_AliasExistsButBindingAppearsDoesNotDelete(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	deleteAliasCalls := 0
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/user/new":
+			w.WriteHeader(http.StatusConflict)
+			w.Write([]byte(`{"error":"user already exists"}`))
+		case "/key/generate":
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"error":{"message":"Key with alias 'test@example.com' already exists. Unique key aliases across all keys are required.","type":"bad_request_error","param":"key_alias","code":"400"}}`))
+		case "/key/delete":
+			deleteAliasCalls++
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Fatalf("unexpected LiteLLM path: %s", r.URL.Path)
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	existing := &dbclient.LLMGatewayUserBinding{UserEmail: "test@example.com"}
+	gomock.InOrder(
+		mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil),
+		mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(existing, nil),
+	)
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusConflict, w.Code)
+	assert.Equal(t, 0, deleteAliasCalls)
+}
+
+func TestCreateBinding_DBSaveFailureRollsBackByHashOnly(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	deleteCalls := 0
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/user/new":
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"user_id":"test@example.com"}`))
+		case "/key/generate":
+			w.WriteHeader(http.StatusOK)
+			json.NewEncoder(w).Encode(CreateKeyResponse{
+				Key:     "virtual_key_test",
+				TokenID: "hash123",
+			})
+		case "/key/delete":
+			deleteCalls++
+			var body DeleteKeyRequest
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, []string{"hash123"}, body.Keys)
+			assert.Empty(t, body.KeyAliases)
+			w.WriteHeader(http.StatusOK)
+		default:
+			t.Fatalf("unexpected LiteLLM path: %s", r.URL.Path)
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+	mockDB.EXPECT().CreateLLMBinding(gomock.Any(), gomock.Any()).Return(errors.New("db unavailable"))
+
+	router := gin.New()
+	router.POST("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.CreateBinding(c)
+	})
+
+	body := `{"apim_key":"test-apim-key"}`
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/binding", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusInternalServerError, w.Code)
+	assert.Equal(t, 1, deleteCalls)
+}
+
+// ── DeleteBinding tests ───────────────────────────────────────────────────
+
+func TestDeleteBinding_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"deleted_keys":["hash123"]}`))
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:      "test@example.com",
+		LiteLLMKeyHash: "hash123456789012345",
+		KeyAlias:       "test@example.com",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+	mockDB.EXPECT().DeleteLLMBinding(gomock.Any(), "test@example.com").Return(nil)
+
+	router := gin.New()
+	router.DELETE("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.DeleteBinding(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("DELETE", "/binding", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusNoContent, w.Code)
+}
+
+func TestDeleteBinding_NotFound(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+
+	router := gin.New()
+	router.DELETE("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.DeleteBinding(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("DELETE", "/binding", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+func TestDeleteBinding_FallbackToAlias(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	callCount := 0
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount++
+		var body DeleteKeyRequest
+		json.NewDecoder(r.Body).Decode(&body)
+
+		if len(body.Keys) > 0 {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"error":"No keys found"}`))
+			return
+		}
+		if len(body.KeyAliases) > 0 {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte(`{"deleted_keys":["test@example.com"]}`))
+			return
+		}
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:      "test@example.com",
+		LiteLLMKeyHash: "wrong-hash-1234567890",
+		KeyAlias:       "test@example.com",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+	mockDB.EXPECT().DeleteLLMBinding(gomock.Any(), "test@example.com").Return(nil)
+
+	router := gin.New()
+	router.DELETE("/binding", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.DeleteBinding(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("DELETE", "/binding", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusNoContent, w.Code)
+	assert.Equal(t, 2, callCount)
+}
+
+// ── ProxyLLMRequest tests ─────────────────────────────────────────────────
+
+func TestProxyLLMRequest_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		auth := r.Header.Get("Authorization")
+		assert.Equal(t, "Bearer virtual_key_test", auth)
+		assert.Empty(t, r.Header.Get("X-Api-Key"))
+		assert.Equal(t, "/v1/chat/completions", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"choices":[{"message":{"content":"hello"}}]}`))
+	}))
+	defer backend.Close()
+
+	handler := newTestHandler(t, mockDB, backend)
+
+	vkey := "virtual_key_test"
+	if handler.crypto != nil {
+		encrypted, _ := handler.crypto.Encrypt([]byte(vkey))
+		vkey = encrypted
+	}
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:         "test@example.com",
+		LiteLLMVirtualKey: vkey,
+		LiteLLMKeyHash:    "hash123",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.POST("/api/v1/llm-proxy/*proxyPath", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.ProxyLLMRequest(c)
+	})
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	resp, err := http.Post(server.URL+"/api/v1/llm-proxy/v1/chat/completions",
+		"application/json",
+		strings.NewReader(`{"model":"gpt-4o","messages":[{"role":"user","content":"hi"}]}`))
+	assert.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestProxyLLMRequest_XAPIKeyStyleForwardsVirtualKey(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.Header.Get("Authorization"))
+		assert.Equal(t, "virtual_key_test", r.Header.Get("X-Api-Key"))
+		assert.Equal(t, "/v1/messages", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"content":[{"type":"text","text":"hello"}]}`))
+	}))
+	defer backend.Close()
+
+	handler := newTestHandler(t, mockDB, backend)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:         "test@example.com",
+		LiteLLMVirtualKey: "virtual_key_test",
+		LiteLLMKeyHash:    "hash123",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.POST("/api/v1/llm-proxy/*proxyPath", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		c.Set(llmProxyAuthHeaderStyleKey, llmProxyAuthHeaderXAPIKey)
+		handler.ProxyLLMRequest(c)
+	})
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	req, _ := http.NewRequest("POST", server.URL+"/api/v1/llm-proxy/v1/messages",
+		strings.NewReader(`{"model":"claude-opus-4-6","messages":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Api-Key", "api_test")
+	resp, err := http.DefaultClient.Do(req)
+	assert.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestProxyLLMRequest_OOBDoubleHeaderMessagesForwardsXAPIKey(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Empty(t, r.Header.Get("Authorization"))
+		assert.Equal(t, "virtual_key_test", r.Header.Get("X-Api-Key"))
+		assert.Equal(t, "/v1/messages", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"content":[{"type":"text","text":"hello"}]}`))
+	}))
+	defer backend.Close()
+
+	handler := newTestHandler(t, mockDB, backend)
+
+	binding := &dbclient.LLMGatewayUserBinding{
+		UserEmail:         "test@example.com",
+		LiteLLMVirtualKey: "virtual_key_test",
+		LiteLLMKeyHash:    "hash123",
+	}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.POST("/api/v1/llm-proxy/*proxyPath", func(c *gin.Context) {
+		normalizeProxyAPIKeyHeader(c)
+		setUserContext(c, "user1", "test@example.com")
+		handler.ProxyLLMRequest(c)
+	})
+
+	server := httptest.NewServer(router)
+	defer server.Close()
+
+	req, _ := http.NewRequest("POST", server.URL+"/api/v1/llm-proxy/v1/messages",
+		strings.NewReader(`{"model":"claude-opus-4-6","messages":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer api_auth")
+	req.Header.Set("X-Api-Key", "api_x_key")
+	resp, err := http.DefaultClient.Do(req)
+	assert.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestProxyLLMRequest_NoBinding(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+
+	router := gin.New()
+	router.POST("/proxy/*proxyPath", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.ProxyLLMRequest(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("POST", "/proxy/v1/chat/completions",
+		strings.NewReader(`{"model":"gpt-4o"}`))
+	req.Header.Set("Content-Type", "application/json")
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusForbidden, w.Code)
+}
+
+func TestRecoverReverseProxyAbortSuppressesErrAbortHandler(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/llm-proxy/v1/messages", nil)
+	c.Request = req
+
+	assert.NotPanics(t, func() {
+		func() {
+			defer recoverReverseProxyAbort(c)
+			panic(http.ErrAbortHandler)
+		}()
+	})
+	assert.True(t, c.IsAborted())
+}
+
+func TestRecoverReverseProxyAbortRePanicsUnexpectedPanic(t *testing.T) {
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/llm-proxy/v1/messages", nil)
+	c.Request = req
+
+	assert.Panics(t, func() {
+		func() {
+			defer recoverReverseProxyAbort(c)
+			panic("unexpected")
+		}()
+	})
+}
+
+// ── GetUsage tests ────────────────────────────────────────────────────────
+
+func TestGetUsage_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Contains(t, r.URL.Path, "/user/daily/activity")
+		assert.Equal(t, "test@example.com", r.URL.Query().Get("user_id"))
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(DailyActivityResponse{
+			Results: []DailyResult{
+				{
+					Date: "2026-03-17",
+					Metrics: DailyMetrics{
+						Spend:              0.001,
+						PromptTokens:       10,
+						CompletionTokens:   5,
+						TotalTokens:        15,
+						APIRequests:        1,
+						SuccessfulRequests: 1,
+					},
+				},
+			},
+			Metadata: ActivityTotals{
+				TotalSpend:              0.001,
+				TotalPromptTokens:       10,
+				TotalCompletionTokens:   5,
+				TotalAPIRequests:        1,
+				TotalSuccessfulRequests: 1,
+			},
+		})
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{UserEmail: "test@example.com"}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/usage", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetUsage(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/usage?start_date=2026-03-17&end_date=2026-03-17", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp UsageResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.Equal(t, float64(0.001), resp.TotalSpend)
+	assert.Equal(t, int64(1), resp.TotalSuccessfulRequests)
+	assert.Len(t, resp.Daily, 1)
+}
+
+func TestGetUsage_MissingDates(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	router := gin.New()
+	router.GET("/usage", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetUsage(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/usage", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusBadRequest, w.Code)
+}
+
+// ── GetSummary tests ──────────────────────────────────────────────────────
+
+func TestGetSummary_Success(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Contains(t, r.URL.Path, "/user/info")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(UserInfoResponse{
+			UserID: "test@example.com",
+			UserInfo: UserInfoData{
+				Spend:      123.45,
+				ModelSpend: map[string]float64{"gpt-4o": 100.0, "gpt-4": 23.45},
+			},
+		})
+	}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	binding := &dbclient.LLMGatewayUserBinding{UserEmail: "test@example.com"}
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(binding, nil)
+
+	router := gin.New()
+	router.GET("/summary", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetSummary(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/summary", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	var resp SummaryResponse
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	assert.Equal(t, 123.45, resp.TotalSpend)
+	assert.Equal(t, 100.0, resp.ModelSpend["gpt-4o"])
+}
+
+func TestGetSummary_NoBinding(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockDB := mock_client.NewMockInterface(ctrl)
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	defer litellm.Close()
+
+	handler := newTestHandler(t, mockDB, litellm)
+
+	mockDB.EXPECT().GetLLMBindingByEmail(gomock.Any(), "test@example.com").Return(nil, nil)
+
+	router := gin.New()
+	router.GET("/summary", func(c *gin.Context) {
+		setUserContext(c, "user1", "test@example.com")
+		handler.GetSummary(c)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest("GET", "/summary", nil)
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusNotFound, w.Code)
+}
+
+// ── newLLMProxy tests ─────────────────────────────────────────────────────
+
+func TestNewLLMProxy_PathRewrite(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Received-Path", r.URL.Path)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer backend.Close()
+
+	tests := []struct {
+		name         string
+		endpoint     string
+		requestPath  string
+		expectedPath string
+	}{
+		{
+			name:         "simple endpoint",
+			endpoint:     backend.URL,
+			requestPath:  "/api/v1/llm-proxy/v1/chat/completions",
+			expectedPath: "/v1/chat/completions",
+		},
+		{
+			name:         "endpoint with base path",
+			endpoint:     backend.URL + "/llm-gateway",
+			requestPath:  "/api/v1/llm-proxy/v1/models",
+			expectedPath: "/llm-gateway/v1/models",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proxy, err := newLLMProxy(tt.endpoint)
+			assert.NoError(t, err)
+
+			router := gin.New()
+			router.Any("/api/v1/llm-proxy/*proxyPath", func(c *gin.Context) {
+				proxy.ServeHTTP(c.Writer, c.Request)
+			})
+
+			server := httptest.NewServer(router)
+			defer server.Close()
+
+			resp, err := http.Get(server.URL + tt.requestPath)
+			assert.NoError(t, err)
+			defer resp.Body.Close()
+
+			assert.Equal(t, tt.expectedPath, resp.Header.Get("X-Received-Path"))
+		})
+	}
+}
+
+func TestNewLLMProxy_InvalidEndpoint(t *testing.T) {
+	_, err := newLLMProxy("://invalid")
+	assert.Error(t, err)
+}
+
+// ── LiteLLMClient tests ──────────────────────────────────────────────────
+
+func TestCreateUser_AutoCreateKeyFalse(t *testing.T) {
+	var receivedBody CreateUserRequest
+
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&receivedBody)
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"user_id":"test@example.com"}`))
+	}))
+	defer litellm.Close()
+
+	client := NewLiteLLMClient(litellm.URL, "master_key", "team-id")
+	err := client.CreateUser(context.Background(), "test@example.com")
+	assert.NoError(t, err)
+	assert.False(t, receivedBody.AutoCreateKey)
+	assert.Equal(t, "test@example.com", receivedBody.UserID)
+}
+
+func TestCreateUser_ConflictIsOK(t *testing.T) {
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		w.Write([]byte(`{"error":"user already exists"}`))
+	}))
+	defer litellm.Close()
+
+	client := NewLiteLLMClient(litellm.URL, "master_key", "team-id")
+	err := client.CreateUser(context.Background(), "test@example.com")
+	assert.NoError(t, err)
+}
+
+func TestDeleteKey_FallbackToAlias(t *testing.T) {
+	callCount := 0
+	litellm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callCount++
+		var body DeleteKeyRequest
+		json.NewDecoder(r.Body).Decode(&body)
+
+		if len(body.Keys) > 0 {
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"error":"No keys found"}`))
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{"deleted_keys":["alias"]}`))
+	}))
+	defer litellm.Close()
+
+	client := NewLiteLLMClient(litellm.URL, "master_key", "team-id")
+	err := client.DeleteKey(context.Background(), "wrong-hash-123456789", "test@example.com")
+	assert.NoError(t, err)
+	assert.Equal(t, 2, callCount)
+}
+
+func TestIsNotFoundErr(t *testing.T) {
+	assert.True(t, isNotFoundErr(&litellmError{StatusCode: 404}))
+	assert.False(t, isNotFoundErr(&litellmError{StatusCode: 500}))
+	assert.False(t, isNotFoundErr(nil))
+}

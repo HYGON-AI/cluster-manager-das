@@ -1,0 +1,90 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+{{- if .Values.grafana.enable }}
+apiVersion: grafana.integreatly.org/v1beta1
+kind: Grafana
+metadata:
+  name: grafana
+  namespace: {{ .Release.Namespace }}
+  labels:
+    system: primus-safe
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  {{- with .Values.grafana.version }}
+  version: {{ . | quote }}
+  {{- end }}
+  config:
+    paths:
+      data: /var/lib/grafana/
+      logs: /var/log/grafana
+      plugins: /var/lib/grafana/plugins
+      provisioning: /etc/grafana/provisioning
+    analytics:
+      check_for_updates: "false"
+    log:
+      mode: console
+    server:
+      root_url: {{ default (printf "http://%s:32494/lens/grafana/" .Values.global.public_host) .Values.grafana.access.rootUrl | quote }}
+      serve_from_sub_path: {{ .Values.grafana.access.serveFromSubPath | quote }}
+    security:
+      allow_embedding: "true"
+    auth.anonymous:
+      enabled: "true"
+    plugins:
+      allow_loading_unsigned_plugins: "marcusolsson-json-datasource"
+      # The validation cluster has no reliable outbound access to grafana.com.
+      # Keep startup deterministic; explicitly managed plugins can still be
+      # supplied through .Values.grafana.plugins when a registry is available.
+      preinstall_disabled: "true"
+      public_key_retrieval_disabled: "true"
+  deployment:
+    spec:
+      replicas: {{ .Values.grafana.replicas }}
+      template:
+        spec:
+          containers:
+            - name: grafana
+              imagePullPolicy: {{ .Values.grafana.imagePullPolicy }}
+              resources:
+                requests:
+                  cpu: {{ .Values.grafana.resources.requests.cpu | quote }}
+                  memory: {{ .Values.grafana.resources.requests.memory | quote }}
+                limits:
+                  cpu: {{ .Values.grafana.resources.limits.cpu | quote }}
+                  memory: {{ .Values.grafana.resources.limits.memory | quote }}
+              volumeMounts:
+                - name: grafana-data
+                  mountPath: /var/lib/grafana
+              {{- if .Values.grafana.plugins }}
+              env:
+                - name: GF_INSTALL_PLUGINS
+                  value: {{ join "," .Values.grafana.plugins | quote }}
+              {{- end }}
+          volumes:
+            - name: grafana-data
+              persistentVolumeClaim:
+                claimName: {{ .Values.grafana.persistence.claimName | quote }}
+  service:
+    spec:
+      type: {{ .Values.grafana.service.type }}
+      ports:
+        - name: grafana
+          port: {{ .Values.grafana.service.port }}
+          targetPort: 3000
+          {{- if eq .Values.grafana.service.type "NodePort" }}
+          nodePort: {{ .Values.grafana.service.nodePort }}
+          {{- end }}
+  persistentVolumeClaim:
+    spec:
+      accessModes:
+        - {{ .Values.grafana.persistence.accessMode | quote }}
+      resources:
+        requests:
+          storage: {{ .Values.grafana.persistence.size | quote }}
+      storageClassName: {{ default .Values.global.storage_class .Values.grafana.persistence.storageClassName | quote }}
+{{- end }}

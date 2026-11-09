@@ -1,0 +1,506 @@
+{
+  "monitors": {
+    "disk_filesystem_usage_304": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "304",
+      "script": "disk_filesystem_usage_304.sh",
+      "timeoutSecond": 165,
+      "toggle": "on"
+    },
+    "disk_inode_usage_306": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "306",
+      "script": "disk_inode_usage_306.sh",
+      "timeoutSecond": 165,
+      "toggle": "on"
+    },
+    "disk_mount_integrity_305": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "305",
+      "script": "disk_mount_integrity_305.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "disk_nvme_count_301": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "301",
+      "script": "disk_nvme_count_301.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "disk_nvme_health_302": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "302",
+      "script": "disk_nvme_health_302.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "disk_nvme_kernel_faults_308": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "308",
+      "script": "disk_nvme_kernel_faults_308.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "disk_remote_storage_access_307": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "307",
+      "script": "disk_remote_storage_access_307.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "disk_remote_storage_kernel_faults_309": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "309",
+      "script": "disk_remote_storage_kernel_faults_309.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "disk_wekafs_d_state_303": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "303",
+      "script": "disk_wekafs_d_state_303.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_bad_pages_002": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "002",
+      "script": "gpu_bad_pages_002.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "gpu_card_count_006": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "006",
+      "script": "gpu_card_count_006.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "gpu_firmware_consistency_014": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "014",
+      "script": "gpu_firmware_consistency_014.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "gpu_healthcheck_011": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "011",
+      "script": "gpu_healthcheck_011.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "gpu_hsl_status_012": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "012",
+      "script": "gpu_hsl_status_012.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_hy_smi_001": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "001",
+      "script": "gpu_hy_smi_001.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "gpu_ipc_handle_004": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "004",
+      "script": "gpu_ipc_handle_004.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_kernel_faults_015": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "015",
+      "script": "gpu_kernel_faults_015.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_kfd_008": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "008",
+      "script": "gpu_kfd_008.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "gpu_pcie_replay_013": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "013",
+      "script": "gpu_pcie_replay_013.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_ras_007": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "007",
+      "script": "gpu_ras_007.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_temperature_009": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "009",
+      "script": "gpu_temperature_009.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_topology_005": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "005",
+      "script": "gpu_topology_005.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "gpu_version_003": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "003",
+      "script": "gpu_version_003.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "gpu_hsl_link_010": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "010",
+      "script": "gpu_hsl_link_010.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_dcb_pfc_109": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "109",
+      "script": "net_dcb_pfc_109.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_driver_firmware_pcie_115": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "115",
+      "script": "net_driver_firmware_pcie_115.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "net_error_counter_delta_116": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "116",
+      "script": "net_error_counter_delta_116.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_ethtool_stats_110": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "110",
+      "script": "net_ethtool_stats_110.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_gid_106": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "106",
+      "script": "net_gid_106.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_hca_driver_102": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "102",
+      "script": "net_hca_driver_102.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "net_ib_status_107": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "107",
+      "script": "net_ib_status_107.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "net_ibv_devices_104": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "104",
+      "script": "net_ibv_devices_104.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_interface_link_103": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "103",
+      "script": "net_interface_link_103.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "net_ip_rule_111": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "111",
+      "script": "net_ip_rule_111.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "net_kernel_faults_125": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "125",
+      "script": "net_kernel_faults_125.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_link_speed_mtu_114": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "114",
+      "script": "net_link_speed_mtu_114.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_mlnx_qos_108": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "108",
+      "script": "net_mlnx_qos_108.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "net_mlnx_temperature_118": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "118",
+      "script": "net_mlnx_temperature_118.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_rdma_count_101": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "101",
+      "script": "net_rdma_count_101.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "net_resolv_conf_112": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "112",
+      "script": "net_resolv_conf_112.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "net_roce_v2_105": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "105",
+      "script": "net_roce_v2_105.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "net_route_reachability_117": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "117",
+      "script": "net_route_reachability_117.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_ber_122": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "122",
+      "script": "net_shca_ber_122.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_counters_124": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "124",
+      "script": "net_shca_counters_124.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_device_status_119": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "119",
+      "script": "net_shca_device_status_119.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_pcie_120": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "120",
+      "script": "net_shca_pcie_120.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_performance_123": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "123",
+      "script": "net_shca_performance_123.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_shca_temperature_121": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "121",
+      "script": "net_shca_temperature_121.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "net_systemd_resolved_113": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "113",
+      "script": "net_systemd_resolved_113.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "sys_acs_201": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "201",
+      "script": "sys_acs_201.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "sys_container_runtime_203": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "203",
+      "script": "sys_container_runtime_203.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "sys_edac_210": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "210",
+      "script": "sys_edac_210.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "sys_hostname_205": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 60s",
+      "id": "205",
+      "script": "sys_hostname_205.sh",
+      "timeoutSecond": 50,
+      "toggle": "on"
+    },
+    "sys_iommu_202": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "202",
+      "script": "sys_iommu_202.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    },
+    "sys_kernel_faults_204": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "204",
+      "script": "sys_kernel_faults_204.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "sys_pcie_bus_error_206": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "206",
+      "script": "sys_pcie_bus_error_206.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "sys_pcie_link_207": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 300s",
+      "id": "207",
+      "script": "sys_pcie_link_207.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "sys_resource_pressure_209": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "209",
+      "script": "sys_resource_pressure_209.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
+    "sys_timezone_208": {
+      "argumentSensitivity": [],
+      "cronjob": "@every 600s",
+      "id": "208",
+      "script": "sys_timezone_208.sh",
+      "timeoutSecond": 250,
+      "toggle": "on"
+    }
+  },
+  "revision": "sha256:76da49ab8d35fecf9f5ec0cd5718d304f7cd9c38979fb18f1bf9f7a5bd49da89",
+  "schemaVersion": "primus-safe.node-agent.config/v1",
+  "scriptPolicyDigest": "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b"
+}

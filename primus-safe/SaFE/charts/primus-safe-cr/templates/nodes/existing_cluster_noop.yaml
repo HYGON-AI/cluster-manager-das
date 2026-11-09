@@ -1,0 +1,19 @@
+#
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+# Imported Kubernetes nodes must not inherit the provisioning template, which
+# can change drivers, RDMA, sysctl and boot parameters on an existing cluster.
+apiVersion: hygon.com/v1
+kind: NodeTemplate
+metadata:
+  name: existing-cluster-noop
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.node-template.mode: imported
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  addOnTemplates: []

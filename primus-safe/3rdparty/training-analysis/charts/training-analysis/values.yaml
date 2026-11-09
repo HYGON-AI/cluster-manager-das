@@ -1,0 +1,39 @@
+# Existing verified image, loaded on every possible target Node.
+image:
+  repository: training-analysis
+  tag: verl-native-20261109-v1
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+robustAnalyzer:
+  endpoint: http://robust-analyzer.primus-robust.svc:8085
+  indexPrefix: node-
+analysis:
+  hangThresholdSeconds: 1200
+  drainSilenceSeconds: 120
+  episodeAdjacencySeconds: 300
+  pollIntervalSeconds: 10
+  scrollTTLSeconds: 120
+  pageSize: 500
+  maxDocumentBytes: 1048576
+  maxResponseBytes: 16777216
+  maxInFlightPageBytes: 268435456
+  podsPerShard: 200
+  maxPodIncarnations: 20000
+  maxSubmitterAttempts: 50
+  maxWorkers: 4
+  reconcileTimeoutSeconds: 180
+  retentionSeconds: 2592000
+displayTimezone: Asia/Shanghai
+resources:
+  requests:
+    cpu: '1'
+    memory: 1Gi
+  limits:
+    cpu: '4'
+    memory: 4Gi
+nodeSelector: {}
+tolerations: []
+affinity: {}
+networkPolicy:
+  enabled: true
+  apiServerCIDR: 0.0.0.0/0

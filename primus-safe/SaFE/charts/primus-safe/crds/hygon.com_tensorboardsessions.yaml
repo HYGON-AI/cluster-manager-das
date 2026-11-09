@@ -1,0 +1,78 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: tensorboardsessions.hygon.com
+spec:
+  group: hygon.com
+  names:
+    kind: TensorBoardSession
+    listKind: TensorBoardSessionList
+    plural: tensorboardsessions
+    singular: tensorboardsession
+    shortNames: [tbs]
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    subresources:
+      status: {}
+    additionalPrinterColumns:
+    - name: Phase
+      type: string
+      jsonPath: .status.phase
+    - name: Workload
+      type: string
+      jsonPath: .spec.workloadId
+    schema:
+      openAPIV3Schema:
+        type: object
+        properties:
+          apiVersion: {type: string}
+          kind: {type: string}
+          metadata: {type: object}
+          spec:
+            type: object
+            required: [workloadId, workloadUID, ownerUserId, clusterId, workspace, image, logDir, pathPrefix, storage]
+            properties:
+              workloadId: {type: string}
+              workloadUID: {type: string}
+              ownerUserId: {type: string}
+              clusterId: {type: string}
+              workspace: {type: string}
+              image: {type: string}
+              logDir: {type: string}
+              pathPrefix: {type: string}
+              imagePullSecrets:
+                type: array
+                items: {type: string}
+              endTime: {type: string, format: date-time}
+              expiresAt: {type: string, format: date-time}
+              deleteNow: {type: boolean}
+              storage:
+                type: object
+                required: [volumeName, mountPath, fingerprint]
+                properties:
+                  volumeName: {type: string}
+                  type:
+                    type: string
+                    enum: [pfs, hostpath]
+                  claimName: {type: string}
+                  hostPath: {type: string}
+                  mountPath: {type: string}
+                  subPath: {type: string}
+                  fingerprint: {type: string}
+          status:
+            type: object
+            properties:
+              phase: {type: string}
+              message: {type: string}
+              observedGeneration: {type: integer, format: int64}
+              deploymentUID: {type: string}
+              serviceUID: {type: string}
+              networkPolicyUID: {type: string}
+              usePythonModule: {type: boolean}
+              revocationGeneration: {type: integer, format: int64}
+              cleanupCompleteTime: {type: string, format: date-time}
+              lastReconcileTime: {type: string, format: date-time}

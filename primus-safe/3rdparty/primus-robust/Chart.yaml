@@ -1,0 +1,96 @@
+apiVersion: v2
+appVersion: 1.0.0
+dependencies:
+- alias: pgo
+  condition: operators.pgo.enabled
+  name: primus-robust-pgo
+  repository: file://charts/primus-robust-pgo
+  version: '>=0.1.0'
+- alias: victoria-metrics-operator
+  condition: operators.vmOperator.enabled
+  name: primus-robust-vm-operator
+  repository: file://charts/primus-robust-vm-operator
+  version: '>=0.1.0'
+- alias: opensearch-operator
+  condition: operators.opensearchOperator.enabled
+  name: primus-robust-opensearch-operator
+  repository: file://charts/primus-robust-opensearch-operator
+  version: '>=0.1.0'
+- alias: fluent-operator
+  condition: operators.fluentOperator.enabled
+  name: primus-robust-fluent-operator
+  repository: file://charts/primus-robust-fluent-operator
+  version: '>=0.1.0'
+- alias: kube-state-metrics
+  condition: operators.kubeStateMetrics.enabled
+  name: primus-robust-kube-state-metrics
+  repository: file://charts/primus-robust-kube-state-metrics
+  version: '>=0.1.0'
+- name: fault-manager
+  repository: file://charts/fault-manager
+  version: '>=0.1.0'
+- name: workload-manager
+  repository: file://charts/workload-manager
+  version: '>=0.1.0'
+- name: telemetry-gateway
+  repository: file://charts/telemetry-gateway
+  version: '>=0.1.0'
+- name: robust-analyzer
+  repository: file://charts/robust-analyzer
+  version: '>=0.1.0'
+- name: container-event-exporter
+  repository: file://charts/container-event-exporter
+  version: '>=0.1.0'
+- name: log-alert-evaluator
+  repository: file://charts/log-alert-evaluator
+  version: '>=0.1.0'
+- name: fault-agent
+  repository: file://charts/fault-agent
+  version: '>=0.1.0'
+  condition: fault-agent.enabled
+- name: gpu-exporter
+  repository: file://charts/gpu-exporter
+  version: '>=0.1.0'
+  condition: gpu-exporter.enabled
+- name: rdma-exporter
+  repository: file://charts/rdma-exporter
+  version: '>=0.1.0'
+- name: network-exporter
+  repository: file://charts/network-exporter
+  version: '>=0.1.0'
+- name: audit-agent
+  repository: file://charts/audit-agent
+  version: '>=0.1.0'
+- condition: grafana.enabled
+  name: primus-robust-grafana-operator
+  repository: file://charts/primus-robust-grafana-operator
+  version: '>=0.1.0'
+- alias: metrics
+  name: primus-robust-victoriametrics
+  repository: file://charts/primus-robust-victoriametrics
+  version: '>=0.1.0'
+- alias: vmagent
+  name: primus-robust-vmagent
+  repository: file://charts/primus-robust-vmagent
+  version: '>=0.1.0'
+- alias: logs
+  name: primus-robust-opensearch
+  repository: file://charts/primus-robust-opensearch
+  version: '>=0.1.0'
+- alias: fluentbit
+  name: primus-robust-fluentbit
+  repository: file://charts/primus-robust-fluentbit
+  version: '>=0.1.0'
+description: Primus Robust - Self-contained data-plane stack for GPU fault management,
+  observability, and workload analytics
+keywords:
+- hcu
+- robust
+- gpu
+- fault-management
+- observability
+maintainers:
+- name: AMD
+name: primus-robust
+type: application
+version: 1.0.0

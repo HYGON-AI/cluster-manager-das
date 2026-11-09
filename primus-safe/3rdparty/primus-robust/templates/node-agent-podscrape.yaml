@@ -1,0 +1,29 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: primus-safe-node-agent
+  namespace: primus-robust
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: primus-robust
+    meta.helm.sh/release-namespace: primus-robust
+spec:
+  namespaceSelector:
+    matchNames:
+      - primus-safe
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: primus-safe-node-agent
+  podMetricsEndpoints:
+    - port: health
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 10s
+      relabelConfigs:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
+        - sourceLabels: [__meta_kubernetes_namespace]
+          targetLabel: kubernetes_namespace
+        - targetLabel: job
+          replacement: primus-safe-node-agent

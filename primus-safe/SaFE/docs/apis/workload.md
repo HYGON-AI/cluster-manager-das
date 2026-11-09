@@ -1,0 +1,1077 @@
+# Workload API
+
+The Workload API is a core set of interfaces for managing workloads, enabling users to create, manage, monitor, and operate various types of computing tasks. These APIs support multiple workload types, including machine learning training jobs (PyTorchJob), deployed services (Deployment), stateful applications (StatefulSet), and development machines (Authoring).
+
+
+## API List
+
+### 1. Create Workload
+
+Create a new workload.
+
+**Endpoint**: `POST /api/v1/workloads`
+
+**Authentication Required**: Yes
+
+***PytorchJob Request Example***:
+```json
+{
+  "displayName": "my-training-job",
+  "description": "Training job description",
+  "workspaceId": "cluster-workspace",
+  "groupVersionKind": {
+    "kind": "PyTorchJob",
+    "version": "v1"
+  },
+  "resources": [{
+    "cpu": "128",
+    "gpu": "8",
+    "memory": "1024Gi",
+    "ephemeralStorage": "300Gi",
+    "replica": 1
+  },{
+     "cpu": "128",
+     "gpu": "8",
+     "memory": "1024Gi",
+     "ephemeralStorage": "300Gi",
+     "replica": 31
+  }],
+  "images": ["harbor.example.com/ai/pytorch:2.0","harbor.example.com/ai/pytorch:2.0"],
+  "entryPoints": ["cHl0aG9uIHRyYWluLnB5","cHl0aG9uIHRyYWluLnB5"],
+  "priority": 0,
+  "timeout": 3600,
+  "maxRetry": 0,
+  "env": {
+    "NCCL_DEBUG": "INFO",
+    "CUDA_VISIBLE_DEVICES": "0,1,2,3,4,5,6,7"
+  },
+  "specifiedNodes": [],
+  "excludedNodes": [],
+  "isSupervised": false,
+  "ttlSecondsAfterFinished": 60,
+  "customerLabels": {
+    "key": "val"
+  },
+  "dependencies": ["my-pre-training-job"],
+  "cronJobs": [
+    {
+      "schedule": "2025-09-30T16:04:00.000Z",
+      "action": "start"
+    }
+  ],
+  "secrets": [
+    {
+      "id": "test-secret-id1",
+      "type": "image"
+    }
+  ],
+  "isTolerateAll": false,
+  "labels": {
+    "team": "ml-platform"
+  },
+  "annotations": {
+    "description": "Training job for model v2"
+  },
+  "preheat": true,
+  "nodesAffinity": "required",
+  "privileged": false,
+  "useWorkspaceStorage": true, 
+  "forceHostNetwork": false
+}
+```
+
+***Deployment Request Example***:
+```json
+{
+  "displayName": "my-infer-job",
+  "description": "Infer job description",
+  "workspaceId": "cluster-workspace",
+  "groupVersionKind": {
+    "kind": "Deployment",
+    "version": "v1"
+  },
+  "images": ["harbor.example.com/ai/infer:1.0"],
+  "entryPoints": ["cHl0aG9uIHRyYWluLnB5"],
+  "resources": [{
+    "cpu": "128",
+    "gpu": "8",
+    "memory": "256Gi", 
+    "ephemeralStorage": "300Gi",
+    "replica": 2
+  }],
+  "priority": 2,
+  "env": {
+    "NCCL_DEBUG": "INFO",
+    "CUDA_VISIBLE_DEVICES": "0,1,2,3,4,5,6,7"
+  },
+  "liveness": {
+    "path": "/health",
+    "port": 8088,
+    "initialDelaySeconds": 600,
+    "periodSeconds": 3,
+    "failureThreshold": 3
+  },
+  "readiness": {
+    "path": "/health",
+    "port": 8088,
+    "initialDelaySeconds": 600,
+    "periodSeconds": 3,
+    "failureThreshold": 3
+  },
+  "service": {
+    "protocol": "TCP",
+    "port": 8080,
+    "nodePort": 12345,
+    "targetPort": 8088,
+    "serviceType": "NodePort",
+    "extends": {}
+  },
+  "secrets": [
+    {
+      "id": "test-secret-id1",
+      "type": "image"
+    }
+  ]
+}
+```
+
+***CICD (AutoscalingRunnerSet) Request Example***:
+
+```json
+{
+  "displayName": "your-name",
+  "groupVersionKind": {
+    "kind": "AutoscalingRunnerSet",
+    "version": "v1"
+  },
+  "resources": [{
+    "replica": 1,
+    "cpu": "1",
+    "memory": "4Gi",
+    "ephemeralStorage": "10Gi"
+  }],
+  "workspace": "your-workspace",
+  "env": {
+    "UNIFIED_JOB_ENABLE": "false",
+    "GITHUB_CONFIG_URL": "https://github.com/OWNER/REPO",
+    "RESOURCES": "{\"replica\":1,\"cpu\":\"4\",\"gpu\":\"0\",\"memory\":\"16Gi\",\"sharedMemory\":\"8Gi\",\"ephemeralStorage\":\"100Gi\"}",
+    "IMAGE": "primussafe/buildah-runner:v2.329.0-3",
+    "ENTRYPOINT": "L2FjdGlvbnMtcnVubmVyL3J1bi5zaA=="
+  },
+  "githubAuth": {
+    "type": "pat",
+    "token": "your-token"
+  }
+}
+```
+
+***TorchFT Request Example***:
+```json
+{
+  "displayName": "my-torchFT-job",
+  "description": "TorchFT job description",
+  "workspaceId": "cluster-workspace",
+  "groupVersionKind": {
+    "kind": "TorchFT",
+    "version": "v1"
+  },
+  "images": ["harbor.example.com/ai/torchft:2.0","harbor.example.com/ai/torchft:2.0"],
+  "entryPoints": ["cHl0aG9uIHRyYWluLnB5","cHl0aG9uIHRyYWluLnB5"],
+  "resources": [{
+    "cpu": "2",
+    "memory": "4Gi",
+    "ephemeralStorage": "10Gi",
+    "replica": 1
+  },{
+     "cpu": "128",
+     "gpu": "8",
+     "memory": "1024Gi",
+     "ephemeralStorage": "300Gi",
+     "replica": 6
+  }],
+  "priority": 0,
+  "timeout": 3600,
+  "maxRetry": 0,
+  "env": {
+     "NCCL_DEBUG": "INFO", 
+     "REPLICA_COUNT": "6",
+     "MAX_REPLICA_COUNT": "8",
+     "MIN_REPLICA_COUNT": "4"
+  },
+  "specifiedNodes": [],
+  "isSupervised": false,
+  "ttlSecondsAfterFinished": 60,
+  "customerLabels": {
+    "key": "val"
+  },
+  "secrets": [
+    {
+      "id": "test-secret-id1",
+      "type": "image"
+    }
+  ],
+  "isTolerateAll": false,
+  "labels": {
+    "team": "ml-platform"
+  },
+  "annotations": {
+    "description": "Training job for model v2"
+  },
+  "preheat": true
+}
+```
+
+***RayJob Request Example***:
+```json
+{
+    "displayName": "verl-sgalng-qwen3-8b",
+    "groupVersionKind": {
+        "kind": "RayJob",
+        "version": "v1"
+    },
+    "resources": [
+        {
+            "cpu": "96",
+            "gpu": "8",
+            "memory": "2049Gi",
+            "ephemeralStorage": "100Gi",
+            "replica": 1
+        },
+        {
+            "cpu": "96",
+            "gpu": "8",
+            "memory": "2049Gi",
+            "ephemeralStorage": "100Gi",
+            "replica": 1
+        }
+    ],
+    "workspace": "my-workspace",
+    "env": {
+        "AINIC_DRIVER_VERSION": "1.117.5-a-56",
+        "RAY_JOB_ENTRYPOINT": "bash my-train-job.sh"
+    },
+    "images": [
+        "docker.io/sglang:202603021059",
+        "docker.io/sglang:202603021059"
+    ],
+    "entryPoints": [
+        "init-head.sh",
+        "init-worker.sh"
+    ],
+    "excludedNodes": [
+        "node-1"
+    ]
+}
+```
+
+***MonarchJob Request Example***:
+```json
+{
+    "displayName": "my-monarch",
+    "groupVersionKind": {
+        "kind": "MonarchJob",
+        "version": "v1"
+    },
+    "entryPoints": [ "ZWNobyAiU3RhcnRpbmcgdHJhaW5pbmcgJFBPRF9JUCIKcHl0aG9uIC9zaGFyZWRfbmZzL3dlaWxlaS9jbGllbnQucHkgXAogICAtLW1vZGVsLWNvbmZpZyBsbGFtYTNfZnRfOGIgXAogICAtLXRva2VuaXplci1wYXRoIC9zaGFyZWRfbmZzL3dlaWxlaS90b3JjaHRpdGFuL2Fzc2V0cy9oZi9MbGFtYS0zLjEtOEIvIFwKICAgLS1kYXRhc2V0LXBhdGggL3NoYXJlZF9uZnMvd2VpbGVpL3RvcmNodGl0YW4vdGVzdHMvYXNzZXRzL2M0X3Rlc3QgXAogICAtLXRyYWluaW5nLXN0ZXBzIDE1MDAgXAogICAtLXdhbmRiLXByb2plY3QgbW9uYXJjaC1kZW1vIFwKICAgLS13YW5kYi1ncm91cCBydW4gXAogICAtLXdhbmRiLXJ1bi1wcmVmaXggcnVu",""],
+    "resources": [
+        {
+            "cpu": "2",
+            "memory": "16Gi",
+            "ephemeralStorage": "10Gi",
+            "replica": 1
+        },
+        {
+            "cpu": "160",
+            "memory": "2000Gi",
+            "gpu": "8",
+            "ephemeralStorage": "1000Gi",
+            "replica": 2
+        }
+    ],
+    "priority": 2,
+    "workspace": "my-workspace",
+    "env": {
+        "REPLICA_COUNT": "2",
+        "PYTHONUNBUFFERED": "1",
+        "TORCHINDUCTOR_DISABLE": "1",
+        "NCCL_DEBUG": "INFO",
+        "RUST_BACKTRACE": "1",
+        "NCCL_IB_GID_INDEX": "1"
+    }
+}
+```
+
+**Notes for RayJob**:
+
+RayJob uses two distinct entry point concepts:
+
+| Concept | Location | Purpose |
+|---------|----------|---------|
+| **Training entry point** | `env.RAY_JOB_ENTRYPOINT` | The main training command that Ray executes (e.g. `bash my-train-job.sh`). This is the actual job entrypoint submitted to the Ray cluster. |
+| **Node initialization** | `entryPoints[i]` | Startup commands/scripts for head and worker containers of ray-cluster. These run when each pod starts to initialize the environment (e.g. `init-head.sh`, `init-worker.sh`) before the Ray job is submitted. |
+
+For RayJob workloads, the `resources`, `entryPoints`, and `images` arrays must have a one-to-one correspondence:
+
+| Array Index | Role | Description |
+|-------------|------|-------------|
+| 0 | Head | The first element configures the Ray head node |
+| 1 | Worker | The second element configures the first worker group |
+| 2 | Worker | The third element configures the second worker group (optional) |
+
+- Each index position across all three arrays (`resources[i]`, `entryPoints[i]`, `images[i]`) defines a single node role
+- `entryPoints[i]` configures the **initialization** entry for that role (head or worker)
+- **Required env**: `RAY_JOB_ENTRYPOINT` must be set to the main training command
+- Currently supports **at most 2 worker groups** (i.e., array length <= 3)
+- The `replica` field in `resources` specifies the number of pods for that role
+- **Head node replica should be 1** (`resources[0].replica = 1`)
+
+**Notes for TorchFT/MonarchJob**:
+
+TorchFT is a fault-tolerant distributed training framework that supports elastic scaling of replica groups. The following environment variables are **required** for TorchFT workloads:
+
+| Environment Variable | Type   | Required | Description |
+|---------------------|--------|----------|-------------|
+| `REPLICA_COUNT`     | string | Yes      | The initial number of replica groups to start with. Each group runs as an independent training process that can fail and recover independently. In the example above, `"6"` means 6 replica groups will be created initially. |
+| `MAX_REPLICA_COUNT` | string | Yes      | The maximum number of replica groups allowed. The system can scale up to this number when resources are available. Must be >= `REPLICA_COUNT`. |
+| `MIN_REPLICA_COUNT` | string | Yes      | The minimum number of replica groups required for the job to continue running. If the number of healthy groups falls below this threshold, the entire job will be marked as failed. Must be <= `REPLICA_COUNT`. |
+
+***Key Concepts***:
+
+1. ***Replica Group***: A replica group is a logical unit of computation. Each group can fail and restart independently without affecting other groups, enabling fault-tolerant training.
+
+2. ***Elastic Scaling***: TorchFT supports dynamic scaling between `MAX_REPLICA_COUNT` and `MAX_REPLICA_COUNT`:
+   - **Scale Up**: When resources become available, new groups can be added up to `MAX_REPLICA_COUNT`
+   - **Scale Down**: When resources are needed elsewhere or groups fail, the job continues as long as at least `MAX_REPLICA_COUNT` groups are running
+
+3. ***Resource Configuration***:
+   - `resources[0]`: Resources for the **lighthouse** (coordinator) container - typically lightweight (1 replica)
+   - `resources[1]`: Resources for each **worker** container - this is multiplied by `REPLICA_COUNT`
+   - **Note**: If `specifiedNodes` is provided, `resources[1].replica` must equal the number of specified nodes
+
+
+**Notes for CICD (`AutoscalingRunnerSet`)**: For runner image, Workload API create payload, proxy vs runner resources, GitHub auth (`githubAuth` vs legacy `GITHUB_PAT`), and multi-node unified jobs (`UNIFIED_JOB_ENABLE`, NFS), see **[SaFE CICD quickstart](./cicd-quickstart.md)**.
+
+**Field Description**:
+
+| Field                        | Type     | Required | Description                                                                                                                                                                                               |
+|------------------------------|----------|----------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| displayName                  | string   | Yes      | Workload display name                                                                                                                                                                                     |
+| description                  | string   | No       | Workload description                                                                                                                                                                                      |
+| workspaceId                  | string   | Yes      | Workspace ID                                                                                                                                                                                              |
+| groupVersionKind.kind        | string   | Yes      | Workload type: PyTorchJob/Deployment/StatefulSet/Authoring/AutoscalingRunnerSet/TorchFT                                                                                                                   |
+| groupVersionKind.version     | string   | Yes      | Version, usually v1                                                                                                                                                                                       |
+| images                       | []string | No       | Image address. The length of the `images` array should match the length of the `resources` array to ensure that each resource has a corresponding image configuration.                                    |
+| entryPoints                  | []string | No       | Startup command/script (Base64 encoded). The length of the `entryPoints` array should match the length of the `resources` array to ensure that each resource has a corresponding entryPoint configuration. |
+| resources                    | []object | Yes      | Resource requirements, It may involve multiple resources, e.g., a PyTorchJob with master and worker roles.                                                                                                |
+| resources[].cpu              | string   | Yes      | Number of CPU cores                                                                                                                                                                                       |
+| resources[].gpu              | string   | No       | Number of HCU devices. The field name remains `gpu` for API compatibility                                                                                                                                 |
+| resources[].memory           | string   | Yes      | Memory size, e.g. "256Gi"                                                                                                                                                                                 |
+| resources[].ephemeralStorage | string   | No       | Ephemeral-storage for pod. default 50Gi                                                                                                                                                                   |
+| resources[].replica          | int      | Yes      | Number of replicas. See below for special rules when `specifiedNodes` is provided.                                                                                                                        |
+| priority                     | int      | No       | Priority (0-2), default 0                                                                                                                                                                                 |
+| timeout                      | int      | No       | Timeout in seconds, 0 means no timeout, 	The timeout is calculated from the moment the workload is dispatched.                                                                                            |
+| maxRetry                     | int      | No       | Maximum retry count, default 0                                                                                                                                                                            |
+| env                          | object   | No       | Environment variable key-value pairs                                                                                                                                                                      |
+| githubAuth                   | object   | No       | CICD (`AutoscalingRunnerSet`) only: GitHub credentials. `type`=`pat` with `token`, or `type`=`github_app` with `appId`, `installationId`, `privateKey`. Preferred over `GITHUB_PAT` in `env`.                |
+| specifiedNodes               | []string | No       | List of nodes to run on                                                                                                                                                                                   |
+| nodesAffinity                | string   | No       | How strictly scheduling follows `specifiedNodes`: `required` (hard: must run on listed nodes) or `preferred` (soft: prefer listed nodes but may use others). If omitted and `specifiedNodes` is non-empty, defaults to `required`. Ignored when `specifiedNodes` is empty. |
+| excludedNodes                | []string | No       | List of nodes to avoid running on. If `specifiedNodes` is provided, this field will be ignored.                                                                                                           |                                                                                                  
+| isSupervised                 | bool     | No       | When enabled, it performs operations like hang detection                                                                                                                                                  |
+| ttlSecondsAfterFinished      | int      | No       | The lifecycle of the workload after completion, in seconds. Default is 60                                                                                                                                 |
+| customerLabels               | object   | No       | The workload will run on nodes with the user-specified labels                                                                                                                                             |
+| liveness.path                | string   | No       | Liveness probe HTTP path. liveness is only for Deployment/StatefulSet                                                                                                                                     |
+| liveness.port                | int      | No       | Liveness probe port                                                                                                                                                                                       |
+| liveness.initialDelaySeconds | int      | No       | Liveness initial delay seconds, default 600                                                                                                                                                               |
+| liveness.periodSeconds       | int      | No       | Liveness check period seconds, default 3                                                                                                                                                                  |
+| liveness.failureThreshold    | int      | No       | Liveness failure threshold, default 3                                                                                                                                                                     |
+| service.protocol             | string   | No       | Service protocol, e.g. TCP/UDP, default TCP                                                                                                                                                               |
+| service.port                 | int      | No       | Service port for external access                                                                                                                                                                          |
+| service.nodePort             | int      | No       | Service NodePort (for NodePort type)                                                                                                                                                                      |
+| service.targetPort           | int      | No       | Target container port                                                                                                                                                                                     |
+| service.serviceType          | string   | No       | Service type, e.g. ClusterIP/NodePort                                                                                                                                                                     |
+| service.extends              | object   | No       | Additional service fields (advanced)                                                                                                                                                                      |
+| dependencies                 | []string | No       | Dependent workload IDs that must complete first                                                                                                                                                           |
+| cronJobs[].schedule          | string   | No       | Scheduled trigger time (RFC3339 Milli timestamp)                                                                                                                                                          |
+| cronJobs[].action            | string   | No       | Action to perform, e.g. start                                                                                                                                                                             |
+| secrets                      | []object | No       | Secrets automatically use all image secrets bound to the workspace.  You can also define your own Secret, such as a token used for CI/CD                                                                  |
+| secrets[].id                 | string   | Yes      | Secret ID                                                                                                                                                                                                 |
+| isTolerateAll                | bool     | No       | Whether to tolerate all node taints                                                                                                                                                                       |
+| labels                       | object   | No       | User-defined labels (key-value pairs). Keys cannot start with "primus-safe"                                                                                                                               |
+| annotations                  | object   | No       | User-defined annotations (key-value pairs). Keys cannot start with "primus-safe"                                                                                                                          |
+| preheat                      | bool     | No       | Whether to preheat the workload to prepare image in advance                                                                                                                                               |
+| workloadId                   | string   | NO       | If a workload ID is specified, use that ID directly instead of generating one from the display name.                                                                                                      |
+| userEntry.id                 | string   | NO       | The workload will be created using that specific user ID. This field is only accessible to administrators.                                                                                                |
+| userEntry.name               | string   | NO       | The workload will be created using that specific user name. This field is only accessible to administrators.                                                                                              |
+| privileged                   | bool     | No       | Whether to run the workload in privileged mode, only accessible to administrators                                                                                                                         |
+| useWorkspaceStorage          | bool     | No       | Whether to use the workspace storage for workload. Default true.                                                                                                                                          |
+| forceHostNetwork             | bool     | No       | Whether to use host network forcibly. Default logic relies on task size: it triggers only for multi-node tasks using full HCU allocation.                                                   |
+
+**Replica Rules when `specifiedNodes` is provided**:
+
+| Kind | resources[0].replica | resources[1].replica |
+|------|---------------------|---------------------|
+| PyTorchJob | Fixed to `1` (master) | `len(specifiedNodes) - 1` (workers) |
+| TorchFT | Fixed to `1` (lighthouse) | `len(specifiedNodes)` (workers) |
+| RayJob | Fixed to `1` (head) | `len(specifiedNodes) - 1` (workers) |
+| Other types | `len(specifiedNodes)` | N/A |
+
+**Response Example**:
+
+```json
+{
+  "workloadId": "my-training-job-abc12"
+}
+```
+
+**Field Description**:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| workloadId | string | Generated workload ID |
+
+---
+
+### 2. List Workloads
+
+Get workload list with filtering and pagination support.
+
+**Endpoint**: `GET /api/v1/workloads`
+
+**Authentication Required**: Yes
+
+**Query Parameters**:
+
+| Parameter | Type | Required | Description                                                                                                                    |
+|-----------|------|----------|--------------------------------------------------------------------------------------------------------------------------------|
+| workspaceId | string | No | Filter by workspace ID                                                                                                         |
+| clusterId | string | No | Filter by cluster ID                                                                                                           |
+| userId | string | No | Filter by user ID                                                                                                              |
+| userName | string | No | Filter by username (fuzzy match)                                                                                               |
+| phase | string | No | Filter by status: Succeeded/Failed/Pending/Running/Stopped/Updating/NotReady (comma-separated)                                 |
+| kind | string | No | Filter by type: Deployment/PyTorchJob/StatefulSet/Authoring/AutoscalingRunnerSet/TorchFT (comma-separated)                     |
+| description | string | No | Filter by description (fuzzy match)                                                                                            |
+| workloadId | string | No | Filter by workload ID (fuzzy match)                                                                                            |
+| since | string | No | Start time, RFC3339 Milli format: 2006-01-02T15:04:05.000Z                                                                     |
+| until | string | No | End time, similar to since                                                                                                     |
+| offset | int | No | Pagination offset, default 0                                                                                                   |
+| limit | int | No | Records per page, default 100                                                                                                  |
+| sortBy | string | No | Sort field, default creationTime                                                                                               |
+| order | string | No | Sort order: desc/asc, default desc                                                                                             |
+| scaleRunnerSet | string | No | Filter by Scale Runner Set ID. This is the ID of the CICD-created AutoscalingRunnerSet; lists all workloads associated with it |
+| scaleRunnerId | string | No | Filter by Github Action Runner ID.                                                                                             |
+| envKey | string | No | Filter by environment variable key. When provided without `envValue`, returns workloads that contain this env key. Applies to historical workloads stored in the database. |
+| envValue | string | No | Filter by environment variable value (exact match). Only effective together with `envKey`; matches workloads whose `envKey` equals this value. |
+
+
+**Response Example**:
+
+```json
+{
+  "totalCount": 100,
+  "items": [
+    {
+      "workloadId": "my-training-job-abc123",
+      "displayName": "my-training-job",
+      "description": "Training job description",
+      "workspaceId": "cluster-workspace",
+      "clusterId": "cluster-001",
+      "userId": "user-001",
+      "userName": "zhangsan",
+      "phase": "Running",
+      "priority": 0, 
+      "maxRetry": 0,
+      "resources": [{
+        "cpu": "128",
+        "gpu": "8",
+        "memory": "256Gi",
+        "ephemeralStorage": "256Gi",
+        "sharedMemory": "64Gi",
+        "replica": 1
+      }],
+      "groupVersionKind": {
+        "kind": "PyTorchJob",
+        "version": "v1"
+      },
+      "creationTime": "2025-01-15T10:30:00",
+      "startTime": "2025-01-15T10:31:00",
+      "endTime": "",
+      "deletionTime": "",
+      "duration": "1h30m45s",
+      "queuePosition": 0,
+      "dispatchCount": 1,
+      "isTolerateAll": false,
+      "timeout": 3600,
+      "secondsUntilTimeout": 1800,
+      "message": "",
+      "avgGpuUsage": 22.13
+    }
+  ]
+}
+```
+**Field Description**:
+
+| Field                        | Type | Description                                                                              |
+|------------------------------|-----|------------------------------------------------------------------------------------------|
+| totalCount                   | int | Total number of workloads matching the query (not limited by pagination)                 |
+| workloadId                   | string | Workload ID                                                                              |
+| displayName                  | string | Workload display name                                                                    |
+| description                  | string | Workload description                                                                     |
+| workspaceId                  | string | Workspace the workload belongs to                                                        |
+| clusterId                    | string | Cluster the workload belongs to                                                          |
+| userId                       | string | ID of the user who submitted the workload                                                |
+| userName                     | string | Username of the submitter                                                                |
+| phase                        | string | Status: Pending/Running/Succeeded/Failed/Stopped/Updating/NotReady                       |
+| message                      | string | Pending reason (shown when applicable)                                                   |
+| priority                     | int | Scheduling priority (0-2), default 0                                                     |
+| maxRetry                     | int | Failure retry limit. default 0                                                           |
+| creationTime                 | string | Creation time (RFC3339), e.g. "2025-01-15T10:30:00"                                      |
+| startTime                    | string | Start time (RFC3339)                                                                     |
+| endTime                      | string | End time (RFC3339), empty if not finished                                                |
+| deletionTime                 | string | Deletion time (RFC3339), empty if not deleted                                            |
+| duration                     | string | Human-readable duration from start to end (or now), e.g. "1h30m45s"                      |
+| secondsUntilTimeout          | int | Seconds until timeout from start; -1 if not started                                      |
+| queuePosition                | int | Queue position when workload is pending                                                  |
+| dispatchCount                | int | Number of dispatch attempts                                                              |
+| isTolerateAll                | bool | Whether to tolerate all node taints                                                      |
+| groupVersionKind.kind        | string | Workload type: PyTorchJob/Deployment/StatefulSet/Authoring/AutoscalingRunnerSet/TorchFT  |
+| groupVersionKind.version     | string | API version (usually v1)                                                                 |
+| timeout                      | int | Timeout seconds (0 means no timeout)                                                     |
+| workloadUid                  | string | Workload UID                                                                             |
+| avgGpuUsage                  | float | Average HCU utilization in the last 3 hours; field name retained for API compatibility; -1 if unavailable |
+| scaleRunnerSet               | string | Associated Scale Runner Set ID for CI/CD workloads (if any)                              |
+| scaleRunnerId                | string | Associated Github Action Runner ID for CI/CD workloads (if any)                          |
+| resources[].cpu              | string | CPU cores, e.g. "128"                                                                    |
+| resources[].gpu              | string | HCU devices, e.g. "8"; field name retained for API compatibility                         |
+| resources[].memory           | string | Memory size, e.g. "256Gi"                                                                |
+| resources[].ephemeralStorage | string | Ephemeral storage size, e.g. "256Gi"                                                     |
+| resources[].sharedMemory     | string | Shared memory size, e.g. "64Gi"                                                          |
+| resources[].replica          | int | Replica count                                                                            |
+
+---
+
+### 3. Get Workload Details
+
+Get detailed information about a specific workload.
+
+**Endpoint**: `GET /api/v1/workloads/{WorkloadId}`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+
+**Response Example**:
+
+```json
+{
+  "workloadId": "my-training-job-abc123",
+  "displayName": "my-training-job",
+  "description": "Training job description",
+  "workspaceId": "cluster-workspace",
+  "clusterId": "cluster-001",
+  "userId": "user-001",
+  "userName": "zhangsan",
+  "phase": "Running",
+  "priority": 0,
+  "resources": [{
+    "cpu": "128",
+    "gpu": "8",
+    "memory": "256Gi",
+    "replica": 1
+  }],
+  "images": ["harbor.example.com/ai/pytorch:2.0"],
+  "entryPoints": ["python train.py"],
+  "isSupervised": false,
+  "maxRetry": 0,
+  "timeout": 3600,
+  "ttlSecondsAfterFinished": 60,
+  "groupVersionKind": {
+    "kind": "PyTorchJob",
+    "version": "v1"
+  },
+  "creationTime": "2025-01-15T10:30:00",
+  "startTime": "2025-01-15T10:31:00",
+  "endTime": "",
+  "duration": "1h30m45s",
+  "secondsUntilTimeout": 1800,
+  "env": {
+    "NCCL_DEBUG": "INFO"
+  },
+  "conditions": [
+    {
+      "type": "Dispatched",
+      "status": "True",
+      "lastTransitionTime": "2025-01-15T10:31:00.000Z",
+      "reason": "Dispatch0",
+      "message": "workload dispatched"
+    }
+  ],
+  "pods": [
+    {
+      "podId": "my-training-job-abc123-worker-0",
+      "phase": "Running",
+      "nodeName": "node-001",
+      "sshCommand": "ssh user-001.my-training-job-abc123-worker-0.cluster-workspace@10.0.0.1"
+    }
+  ],
+  "nodes": [["node-001"]],
+  "ranks": [["0"]],
+  "customerLabels": {},
+  "specifiedNodes": [],
+  "excludedNodes": [],
+  "cronJobs": [
+    {
+      "schedule": "2025-10-26T10:41:00.000Z",
+      "action": "start"
+    }
+  ],
+  "secrets": [
+    {
+      "id": "test-secret-id1",
+      "type": "image"
+    }, {
+      "id": "test-secret-id2",
+      "type": "general"
+    }
+  ],
+  "workloadUid": "a8e357ad-f73d-43ac-99fe-118886d5e193",
+  "nodesAffinity": "required",
+  "privileged": false,
+  "useWorkspaceStorage": true,
+  "forceHostNetwork": false
+}
+```
+
+**Field Description**:
+
+Only fields not already covered by "List Workloads" are listed below. Other fields share the same meaning as in the list response.
+
+| Field                           | Type       | Description                                                                                                                             |
+|---------------------------------|------------|-----------------------------------------------------------------------------------------------------------------------------------------|
+| images                          | []string   | Image address used by the workload                                                                                                      |
+| entryPoints                     | []string   | Startup command/script (in base64 encoding)                                                                                             |
+| isSupervised                    | bool       | When enabled, it performs operations like hang detection                                                                                |
+| ttlSecondsAfterFinished         | int        | The lifecycle after completion, in seconds, default 60.                                                                                 |
+| env                             | object     | Environment variables key-value pairs                                                                                                   |
+| conditions[].type               | string     | Condition type, e.g. AdminScheduled/AdminDispatched/K8sPending/K8sSucceeded/K8sFailed/K8sRunning/AdminFailover/AdminFailed/AdminStopped |
+| conditions[].status             | string     | Condition status: True/False/Unknown                                                                                                    |
+| conditions[].lastTransitionTime | string     | Last transition time of the condition                                                                                                   |
+| conditions[].reason             | string     | Dispatch count                                                                                                                          |
+| conditions[].message            | string     | Human-readable message for the condition                                                                                                |
+| pods[].podId                    | string     | Pod ID of a workload pod                                                                                                                |
+| pods[].phase                    | string     | Pod phase, e.g. Pending/Running/Succeeded/Failed                                                                                        |
+| pods[].k8sNodeName              | string     | The Kubernetes node that the Pod is scheduled on                                                                                        |
+| pods[].adminNodeName            | string     | The Admin Node name where the pod is scheduled on                                                                                       |
+| pods[].sshCommand               | string     | SSH command for direct login into the container                                                                                         |
+| pods[].startTime                | string     | Pod start time                                                                                                                          |
+| pods[].endTime                  | string     | Pod end time                                                                                                                            |
+| pods[].hostIP                   | string     | The node IP address where the Pod is running                                                                                            |
+| pods[].podIP                    | string     | The pod IP address where the Pod is running                                                                                             |
+| pods[].rank                     | string     | The rank of pod, only for pytorch-job                                                                                                   |
+| pods[].groupId                  | int        | The group id of pod, only for TorchFT job                                                                                               
+| pods[].containers[].name        | string     | Container name                                                                                                                          |
+| pods[].containers[].reason      | string     | (brief) reason from the last termination of the container                                                                               |
+| pods[].containers[].message     | string     | Message regarding the last termination of the container                                                                                 |
+| pods[].containers[].exitCode    | int32      | Exit status from the last termination of the container                                                                                  |
+| nodes                           | [][]string | The node used for each workload execution, e.g. [["node-001"]]                                                                          |
+| ranks                           | [][]string | The rank is only valid for the PyTorch job and corresponds one-to-one with the nodes listed above, e.g. [["0"]]                         |
+| customerLabels                  | object     | Custom labels associated with the workload                                                                                              |
+| specifiedNodes                  | []string   | The nodes explicitly specified to run on                                                                                                |
+| nodesAffinity                   | string     | Node affinity mode for `specifiedNodes`: `required`, `preferred`, or empty when not applicable. Same semantics as create request.       |
+| liveness                        | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| readiness                       | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| service                         | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| dependencies                    | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| cronJobs                        | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| secrets                         | object     | Refer to the CreateWorkload parameter                                                                                                   |
+| workloadUid                     | string     | UID of the workload                                                                                                                     |
+| privileged                      | bool       | Whether to run the workload in privileged mode.                                                                                         |
+| useWorkspaceStorage             | bool       | Whether to use the workspace storage for workload. Default true.                                                                        |
+| forceHostNetwork                | bool       | Whether to use the Host Network  forcibly                                                                                                       |
+
+> Other fields not listed here are identical to those in the "List Workloads" Field Description.
+
+---
+
+### 4. Update Workload
+
+Partially update workload configuration (only when running).
+
+**Endpoint**: `PATCH /api/v1/workloads/{WorkloadId}`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+
+**Request Parameters**:
+
+***Example 1: General Workload Update***
+
+```json
+{
+   "resources": [{
+      "cpu": "128",
+      "gpu": "8",
+      "memory": "1024Gi",
+      "ephemeralStorage": "300Gi",
+      "sharedMemory": "64Gi",
+      "replica": 1
+   },{
+      "cpu": "128",
+      "gpu": "8",
+      "memory": "1024Gi",
+      "ephemeralStorage": "300Gi",
+      "sharedMemory": "64Gi",
+      "replica": 31
+   }],
+  "images": ["harbor.example.com/ai/pytorch:2.1","harbor.example.com/ai/pytorch:2.1"],
+  "entryPoints": ["YmFzaCBydW4uc2gK","YmFzaCBydW4uc2gK"],
+  "priority": 1,
+  "description": "New description",
+  "timeout": 7200,
+  "maxRetry": 3,
+  "env": {
+    "NEW_VAR": "value",
+    "EXISTING_VAR": "keep_this_value"
+  },
+  "cronJobs": [
+    {
+      "schedule": "2025-09-30T16:04:00.000Z",
+      "action": "start"
+    }
+  ], 
+  "service": {
+    "protocol": "TCP",
+    "port": 8080,
+    "nodePort": 12345,
+    "targetPort": 8088,
+    "serviceType": "NodePort",
+    "extends": {}
+  }
+}
+```
+
+***Example 2: CICD Workload - Update GitHub PAT***
+
+```json
+{
+  "env": {
+    "ENTRYPOINT": "ZXhlYyAvaG9tZS9ydW5uZXIvYWN0aW9ucy1ydW5uZXIvcnVuLnNo",
+    "IMAGE": "primussafe/buildah-runner:v2.329.0-3",
+    "RESOURCES": "{\"replica\":1,\"cpu\":\"2\",\"gpu\":\"0\",\"memory\":\"8Gi\",\"sharedMemory\":\"4Gi\",\"ephemeralStorage\":\"100Gi\"}",
+    "UNIFIED_JOB_ENABLE": "false",
+    "GITHUB_CONFIG_URL": "https://github.com/AMD-AGI/Primus-SaFE",
+    "GITHUB_PAT": "your token"
+  }
+}
+```
+
+**Important Notes**:
+
+1. **Full Field Update Required**: When updating object or array fields (such as `env`, `cronJobs`, `service`), you must provide the **complete** updated value for that field, not just the changed parts. The system will replace the entire field with your provided value.
+   - Example: If updating `env`, include all environment variables you want to keep, not just new/changed ones
+   - Example: If updating `cronJobs`, include all cron jobs you want, not just new ones
+
+2. **Updating CICD GitHub PAT**: For CICD (AutoscalingRunnerSet) workloads, to update GitHub credentials:
+   - **Preferred**: send `githubAuth` on `PATCH` with the new PAT or GitHub App fields. The server creates a new Kubernetes secret, updates the workload annotation, and deletes the old secret when appropriate.
+   - **Alternative**: include `GITHUB_PAT` with the new token inside the **full** `env` object you are patching (same rules as any full-field `env` update).
+
+**Field Description**: All fields are optional; only provided fields will be updated
+
+| Field               | Type      | Required | Description                                                      |
+|---------------------|-----------|----|------------------------------------------------------------------|
+| priority            | int       | No | Scheduling priority (0-2); unchanged if omitted                  |
+| resources           | []obeject | No | A complete list of resources requirements for a workload.        |
+| images              | []string  | No | Image address             |
+| entryPoints         | []string  | No | Startup command/script (Base64 encoded)                          |
+| description         | string    | No | Workload description                                             |
+| timeout             | int       | No | Timeout in seconds; 0 means no timeout                           |
+| maxRetry            | int       | No | Failure retry limit                                              |
+| env                 | object    | No | Environment variable key-value pairs                             |
+| githubAuth          | object    | No | CICD (`AutoscalingRunnerSet`) only: new PAT (`type`/`token`) or GitHub App credentials; preferred over embedding `GITHUB_PAT` in `env` when rotating tokens |
+| cronJobs[].schedule | string    | No | Scheduled trigger time (RFC3339), e.g. "2025-09-30T16:04:00.000Z" |
+| cronJobs[].action   | string    | No | Action to perform, e.g. "start"                                  |
+| service.protocol    | string    | No | Service protocol, e.g. TCP/UDP, default TCP                      |
+| service.port        | int       | No | Service port for external access                                 |
+| service.nodePort    | int       | No | Service NodePort (for NodePort type)                             |
+| service.targetPort  | int       | No | Target container port                                            |
+| service.serviceType | string    | No | Service type, e.g. ClusterIP/NodePort                            |
+
+**Response**: 200 OK with no response body
+
+---
+
+### 5. Delete Workload
+
+Delete a specific workload.
+
+**Endpoint**: `DELETE /api/v1/workloads/{WorkloadId}`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+
+**Response**: 200 OK with no response body
+
+---
+
+### 6. Stop Workload
+
+Stop a running workload.
+
+**Endpoint**: `POST /api/custom/workloads/{WorkloadId}/stop`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+
+**Response**: 200 OK with no response body
+
+---
+
+### 7. Batch Delete Workloads
+
+Delete multiple workloads in batch.
+
+**Endpoint**: `POST /api/v1/workloads/delete`
+
+**Authentication Required**: Yes
+
+**Request Parameters**:
+
+```json
+{
+  "workloadIds": [
+    "workload-001",
+    "workload-002",
+    "workload-003"
+  ]
+}
+```
+
+**Response**: 200 OK with no response body
+
+---
+
+### 8. Batch Stop Workloads
+
+Stop multiple workloads in batch.
+
+**Endpoint**: `POST /api/v1/workloads/stop`
+
+**Authentication Required**: Yes
+
+**Request Parameters**:
+
+```json
+{
+  "workloadIds": [
+    "workload-001",
+    "workload-002"
+  ]
+}
+```
+
+**Response**: 200 OK with no response body
+
+---
+
+### 9. Clone Workloads
+
+Clone existing workloads in batch.
+
+**Endpoint**: `POST /api/v1/workloads/clone`
+
+**Authentication Required**: Yes
+
+**Request Parameters**:
+
+```json
+{
+  "workloadIds": [
+    "workload-001"
+  ]
+}
+```
+
+**Response**: 200 OK with no response body
+
+---
+
+### 10. Get Workload Pod Logs
+
+Get logs from a specific pod of the workload.
+
+**Endpoint**: `GET /api/custom/workloads/{WorkloadId}/pods/{PodId}/logs`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+| PodId | Pod ID |
+
+**Query Parameters**:
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| tailLines | int | No | Return last N lines of logs, default 1000 |
+| container | string | No | Container name, default main container |
+| sinceSeconds | int | No | Return logs from last N seconds |
+
+**Response Example**:
+
+```json
+{
+  "workloadId": "my-training-job-abc123",
+  "podId": "my-training-job-abc123-worker-0",
+  "namespace": "cluster-workspace",
+  "logs": [
+    "2025-01-15 10:31:00 INFO Starting training...",
+    "2025-01-15 10:31:05 INFO Epoch 1/100",
+    "2025-01-15 10:32:00 INFO Loss: 0.5432"
+  ]
+}
+```
+
+---
+
+### 11. Get Workload Pod Containers
+
+Get container list and available shells for a workload pod.
+
+**Endpoint**: `GET /api/custom/workloads/{WorkloadId}/pods/{PodId}/containers`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| WorkloadId | Workload ID |
+| PodId | Pod ID |
+
+**Response Example**:
+
+```json
+{
+  "containers": [
+    {
+      "name": "pytorch"
+    },
+    {
+      "name": "sidecar"
+    }
+  ],
+  "shells": ["bash", "sh", "zsh"]
+}
+```
+**Field Description**:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| containers[].name | string | Container name in the Pod |
+| shells | []string | Supported interactive shells for exec |
+
+---
+
+### 12. Get Workload Service
+
+Get Service information associated with the workload.
+
+**Endpoint**: `GET /api/custom/workloads/:name/service`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| name | Workload ID |
+
+**Response Example**:
+
+```json
+{
+    "port": {
+        "protocol": "TCP",
+        "port": 8080,
+        "targetPort": 8080,
+        "nodePort": 12345
+    },
+    "externalDomain": "http://tas.primus-safe.amd.com/safe-cluster/safe-cluster-dev/test-infer-htmqc",
+    "internalDomain": "test-infer-htmqc.safe-cluster-dev.svc.cluster.local:8080",
+    "clusterIp": "10.254.205.115",
+    "type": "ClusterIP"
+}
+```
+
+**Field Description**:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| port | object | Kubernetes Service port info (protocol, port, targetPort). |
+| externalDomain | string | Public URL via Higress when enabled and system host is set; empty otherwise. |
+| internalDomain | string | In-cluster DNS address of the Service with port (service.namespace.svc.cluster.local:port). |
+| clusterIp | string | ClusterIP assigned to the Service; empty for headless/None. |
+| type | string | Service type: ClusterIP, NodePort. |
+
+Port fields:
+| Field | Type | Description |
+|-------|------|-------------|
+| protocol | string | Protocol of the service port (e.g., TCP/UDP). |
+| port | integer | Service port exposed by the Service. |
+| targetPort | integer | Container port targeted by the Service. |
+| nodePort | integer | Node port allocated when Service type is NodePort; 0 or omitted otherwise. |
+
+---
+
+## Workload Status
+
+| Status | Description                                                     |
+|--------|-----------------------------------------------------------------|
+| Pending | Waiting for scheduling                                          |
+| Running | Currently running                                               |
+| Succeeded | Completed successfully                                          |
+| Failed | Execution failed                                                |
+| Stopped | Stopped                                                         |
+| Updating | Being updated, only for Deployment/StatefulSet                                                 |
+| NotReady | not ready, only for Deployment/StatefulSet/AutoscalingRunnerSet |
+
+
+## Workload Types
+
+| Type                 | Description                           | Use Case |
+|----------------------|---------------------------------------|----------|
+| PyTorchJob           | PyTorch distributed training          | Deep learning training |
+| Deployment           | K8s stateless deployment              | Inference service |
+| StatefulSet          | K8s stateful deployment               | Stateful service |
+| Authoring            | Development environment               | Interactive development |
+| AutoscalingRunnerSet | GitHub Actions autoscaling runner set | CI/CD runners |
+| TorchFT              | Fault-tolerant distributed training   | Deep learning training |
+
+## Notes
+
+1. **EntryPoint Encoding**: `entryPoint` field must be Base64 encoded
+2. **Node Specification**: When `specifiedNodes` is set, `replica` will be automatically set to the number of nodes. Use `nodesAffinity` (`required` / `preferred`) to control whether those nodes are a hard or soft constraint; if omitted with non-empty `specifiedNodes`, the API defaults to `required`.
+3. **Resource Units**: CPU is in cores, memory format like "256Gi"
+4. **Priority**: 0 is low, 1 is med, 2 is high (requires appropriate permissions)
+5. **Timeout Setting**: timeout of 0 means no timeout, otherwise in seconds
+6. **Secrets**: User-defined secrets: image-type secrets are added to k8s imagePullSecrets, and default-type secrets are mounted under /etc/secrets/{secret.id}.

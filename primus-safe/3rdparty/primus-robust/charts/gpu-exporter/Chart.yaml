@@ -1,0 +1,14 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Accelerator metrics exporter for Prometheus
+keywords:
+- gpu
+- hcu
+- prometheus
+- exporter
+- metrics
+maintainers:
+- name: AMD AGI
+name: gpu-exporter
+type: application
+version: 0.1.0

@@ -1,0 +1,38 @@
+#
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+global:
+  helm_registry: "registry-1.docker.io"
+  # Registry that fronts the container images (addon image pulls use
+  # {{ .Values.global.proxy_image_registry }}/primussafe/...). Defaults to
+  # Docker Hub; the bootstrap scripts (install.sh / upgrade.sh) override it to
+  # the Harbor proxy-cache (<harbor>/proxy) when deploying against Harbor.
+  proxy_image_registry: "registry-1.docker.io"
+  # Must match primus-safe global.domain when CR chart is installed with the same release values.
+  domain: "primus-safe.hygon.com"
+  sub_domain: ""
+  # StorageClass for addon PVCs (e.g. nats JetStream fileStore). The bootstrap
+  # scripts (install.sh / upgrade.sh) override it from $storage_class; the cluster
+  # here has no default StorageClass so a concrete class must be set.
+  storage_class: "local-path"
+
+# NodeFlavor examples are opt-in because their CPU, memory, disk, and device
+# topology must match the real cluster. The upstream AMD hardware examples are
+# retained for compatibility but are not rendered by default.
+nodeFlavors:
+  amdExamples:
+    enabled: false
+  hygonHcu:
+    enabled: false
+    name: ""
+    cpu:
+      product: ""
+      quantity: ""
+    memory: ""
+    hcu:
+      product: ""
+      quantity: ""
+      resourceName: "hygon.com/hcu"
+    extendedResources: {}

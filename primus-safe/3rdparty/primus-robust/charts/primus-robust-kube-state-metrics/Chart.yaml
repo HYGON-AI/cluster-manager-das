@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 5.27.0
+dependencies:
+- name: kube-state-metrics
+  repository: https://prometheus-community.github.io/helm-charts
+  version: 5.27.0
+description: Kube State Metrics wrapper chart
+name: primus-robust-kube-state-metrics
+type: application
+version: 0.1.0

@@ -1,0 +1,238 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+{{- $primusbench := default dict .Values.primusbench }}
+{{- $primusbenchResults := default dict $primusbench.results }}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-apiserver
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe-app-name: apiserver
+    app: {{ .Release.Name }}-apiserver
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.apiserver.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-apiserver
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-apiserver
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ default 8000 (default .Values.job_manager).metrics_port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: {{ .Release.Name }}-apiserver
+                topologyKey: kubernetes.io/hostname
+        {{ if .Values.scheduling.accelerator_node_label }}
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: {{ .Values.scheduling.accelerator_node_label | quote }}
+                    operator: NotIn
+                    values:
+                      - "true"
+        {{ end }}
+      serviceAccountName: {{ .Release.Name }}
+      containers:
+        - name: {{ .Release.Name }}-apiserver
+          # Registry mode: {{ .Values.global.image_registry }}/primussafe/apiserver:<tag>
+          image: {{ .Values.apiserver.image | quote }}
+          imagePullPolicy: {{ .Values.global.image_pull_policy }}
+          command: ["/bin/sh", "/opt/primus-safe/apiserver/run.sh"]
+          env:
+            - name: PRIMUSBENCH_HCU_IMAGE
+              value: {{ .Values.primusbench.image | quote }}
+            - name: PRIMUSBENCH_MODEL_CATALOG_FILE
+              value: /etc/primusbench/catalog.json
+            - name: PRIMUSBENCH_MODEL_CATALOG_SHA256
+              value: {{ .Values.primusbench.catalogSha256 | quote }}
+            - name: PRIMUSBENCH_V2_CREATE_ENABLED
+              value: {{ default false .Values.primusbench.v2CreateEnabled | quote }}
+            {{- if (default false $primusbenchResults.enabled) }}
+            - name: PRIMUSBENCH_RESULT_ROOT
+              value: {{ $primusbenchResults.hostPath | quote }}
+            {{- end }}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - name: crypto-secret
+              mountPath: {{ default "/etc/secrets/crypto" (default .Values.crypto).secret_path }}
+              readOnly: true
+            - name: server-config
+              mountPath: /opt/primus-safe/apiserver/config
+              readOnly: true
+            - name: primusbench-catalog
+              mountPath: /etc/primusbench
+              readOnly: true
+            {{- if (default false $primusbenchResults.enabled) }}
+            - name: primusbench-results
+              mountPath: {{ $primusbenchResults.hostPath | quote }}
+              readOnly: true
+            {{- end }}
+            {{- if (default false (default dict .Values.tensorboard).enabled) }}
+            - name: tensorboard-viewer-secret
+              mountPath: /etc/secrets/tensorboard
+              readOnly: true
+            {{- end }}
+            {{- if .Values.db.enable }}
+            - name: db-secret
+              mountPath: {{ default "/etc/secrets/db" (default .Values.db).secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if and .Values.opensearch.enable (or (empty .Values.opensearch.username) (empty .Values.opensearch.password)) }}
+            - name: opensearch-secret
+              mountPath: {{ .Values.opensearch.secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.ssh.enable }}
+            - name: ssh-proxy
+              mountPath: {{ default "/etc/secrets/ssh" (default .Values.ssh).secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.s3.enable }}
+            - name: s3-secret
+              mountPath: {{ .Values.s3.secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.sso.enable }}
+            - name: sso-secret
+              mountPath: {{ .Values.sso.secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if or (and .Values.notification .Values.notification.email .Values.notification.email.smtp_host) (and .Values.notification .Values.notification.email_relay .Values.notification.email_relay.enable) }}
+            - name: notification-secret
+              mountPath: /etc/secrets/notification
+              readOnly: true
+            {{- end }}
+            {{- if and .Values.llm_gateway .Values.llm_gateway.enabled }}
+            - name: llm-gateway-secret
+              mountPath: {{ default "/etc/secrets/llm-gateway" (default dict .Values.llm_gateway).secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if and .Values.langfuse_proxy .Values.langfuse_proxy.enable .Values.langfuse_proxy.secret }}
+            - name: langfuse-proxy-secret
+              mountPath: {{ default "/etc/secrets/langfuse-proxy" .Values.langfuse_proxy.secret_path }}
+              readOnly: true
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: {{ default 8000 (default .Values.job_manager).metrics_port }}
+              protocol: TCP
+            - containerPort: {{ default 8088 (default .Values.apiserver).port }}
+              name: http-port
+            {{- if .Values.ssh.enable }}
+            - containerPort: {{ default 2222 (default .Values.ssh).port }}
+              name: ssh-port
+              protocol: TCP
+            {{- end }}
+          {{- if default true (default .Values.k8s).enable_health_check }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ default 8082 (default .Values.apiserver).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ default 8082 (default .Values.apiserver).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          {{- end }}
+          resources:
+            limits:
+              cpu: {{ .Values.apiserver.cpu }}
+              memory: {{ .Values.apiserver.memory }}
+            requests:
+              cpu: {{ .Values.apiserver.cpu }}
+              memory: {{ .Values.apiserver.memory }}
+      volumes:
+        - name: crypto-secret
+          secret:
+            secretName: {{ .Release.Name }}-crypto
+        {{- if .Values.db.enable }}
+        - name: db-secret
+          secret:
+            secretName: {{ .Release.Name }}-pguser-{{ .Release.Name }}
+        {{- end }}
+        {{- if and .Values.opensearch.enable (or (empty .Values.opensearch.username) (empty .Values.opensearch.password)) }}
+        - name: opensearch-secret
+          secret:
+            secretName: {{ .Values.opensearch.secret }}
+        {{- end }}
+        {{- if .Values.ssh.enable }}
+        - name: ssh-proxy
+          secret:
+            secretName: {{ .Release.Name }}-ssh-proxy
+        {{- end }}
+        {{- if .Values.s3.enable }}
+        - name: s3-secret
+          secret:
+            secretName: {{ .Values.s3.secret }}
+        {{- end }}
+        - name: server-config
+          configMap:
+            name: {{ .Release.Name }}-apiserver
+        - name: primusbench-catalog
+          configMap:
+            name: {{ .Release.Name }}-primusbench-catalog
+        {{- if (default false $primusbenchResults.enabled) }}
+        - name: primusbench-results
+          hostPath:
+            path: {{ $primusbenchResults.hostPath | quote }}
+            type: Directory
+        {{- end }}
+        {{- if (default false (default dict .Values.tensorboard).enabled) }}
+        - name: tensorboard-viewer-secret
+          secret:
+            secretName: {{ .Release.Name }}-tensorboard-viewer
+        {{- end }}
+        {{- if .Values.sso.enable }}
+        - name: sso-secret
+          secret:
+            secretName: {{ .Values.sso.secret }}
+        {{- end }}
+        {{- if or (and .Values.notification .Values.notification.email .Values.notification.email.smtp_host) (and .Values.notification .Values.notification.email_relay .Values.notification.email_relay.enable) }}
+        - name: notification-secret
+          secret:
+            secretName: {{ .Release.Name }}-notification
+        {{- end }}
+        {{- if and .Values.llm_gateway .Values.llm_gateway.enabled }}
+        - name: llm-gateway-secret
+          secret:
+            secretName: {{ .Release.Name }}-llm-gateway
+        {{- end }}
+        {{- if and .Values.langfuse_proxy .Values.langfuse_proxy.enable .Values.langfuse_proxy.secret }}
+        - name: langfuse-proxy-secret
+          secret:
+            secretName: {{ .Values.langfuse_proxy.secret }}
+        {{- end }}
+      {{- if .Values.global.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.global.image_pull_secret }}
+      {{- end }}
+      terminationGracePeriodSeconds: 10
+      priorityClassName: system-cluster-critical
+      restartPolicy: Always
