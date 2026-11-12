@@ -200,18 +200,8 @@ const router = createRouter({
           component: () => import('../pages/UserManage/index.vue'),
           meta: { requiresWorkspaceAdmin: true },
         },
-        {
-          path: '/preflight',
-          name: 'Diagnoser',
-          component: () => import('../pages/Diagnoser/index.vue'),
-          meta: { requiresSystemAdmin: true },
-        },
-        {
-          path: '/preflight/detail',
-          name: 'DiagnoserDetail',
-          component: () => import('../pages/Diagnoser/PreflightDetail.vue'),
-          meta: { requiresWorkspaceAdmin: true },
-        },
+        { path: '/preflight', redirect: '/preflight/ws' },
+        { path: '/preflight/detail', redirect: '/preflight/ws/detail' },
         {
           path: '/preflight/ws',
           name: 'WorkspacePreflight',

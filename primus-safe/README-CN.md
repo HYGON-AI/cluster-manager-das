@@ -26,7 +26,7 @@ Modified by Hygon Information Technology Co., Ltd., 2026.
 | PyTorch 训练容错 | 创建 PyTorch 任务，开启自动重启并设置重启次数；训练脚本配置 checkpoint 保存与恢复 | **训练 → PyTorch**（`/training`）→ 任务详情的状态、时间线、Pod 和日志 |
 | RayJob 训练容错 | 以 RayJob 提交 Slime 或 verl 启动命令，配置统一重启预算和持久化训练输出 | **训练 → RayJob**（`/rayjob`）→ 任务详情的状态、时间线、Pod 和日志 |
 | cluster_manager 日志监控、解析与飞书通知集成 | 接入既有日志链路，部署 `training-analysis`、`training-notification`，为任务开启通知 | 任务详情的**日志**、PyTorch 日志旁的故障时间线、**训练通知**卡片，以及飞书机器人消息 |
-| 训练前节点筛选（基准测试） | 在 **Bench / 基准测试**选择候选节点和检测套件，按结果选择训练节点或排除异常节点 | `/preflight`（系统管理）或 `/preflight/ws`（工作空间）→ 测试详情、逐节点结果、报告和日志 |
+| 训练前节点筛选（基准测试） | 在 **Bench / 基准测试**选择候选节点和检测套件，按结果选择训练节点或排除异常节点 | `/preflight/ws` |
 | PyTorch TensorBoard | 开启 TensorBoard，填写训练实际写入的事件文件目录 | PyTorch 任务详情 → **TensorBoard** |
 | HCU、CPU 等资源曲线 | 运行任务后选择训练节点和时间范围 | PyTorch / RayJob 任务详情 → **资源监控** |
 | 集群节点后台实时监测 | 为目标集群部署 integrated 模式的 `node-agent`，持续检查节点健康 | **Nodes / 节点**（`/nodes`）、节点详情、**Faults / 故障**（`/fault`） |
@@ -152,16 +152,16 @@ kubectl apply -f /tmp/my-pytorch-safe.yaml
 ### 从页面创建
 
 1. 选择已授权且启用 `Ray` 的工作空间，进入 **训练 → RayJob**（`/rayjob`），点击创建。
-2. 配置 Head、按需配置 Worker 的镜像、资源和副本数。使用包含 Slime 及其依赖的镜像，并确认模型、数据和输出目录已挂载。
+2. 配置 Header、按需配置 Worker 的镜像、资源和副本数。使用包含 Slime 及其依赖的镜像，并确认模型、数据和输出目录已挂载。
 3. 配置容器环境初始化命令，以及 **Ray Job Entrypoint** 中真正执行训练的 Slime 启动命令。前者准备环境，后者是提交给 Ray 的应用入口。
 4. 在高级选项中开启自动重启并设置次数；在 Slime 启动脚本中配置 checkpoint 的持久化与恢复，按需开启通知。
-5. 提交后在任务详情查看 Head / Worker / Submitter Pod、训练日志、时间线及资源监控。业务报错优先结合 Submitter 和相关训练 Pod 日志定位。
+5. 提交后在任务详情查看 Header / Worker / Submitter Pod、训练日志、时间线及资源监控。业务报错优先结合 Submitter 和相关训练 Pod 日志定位。
 
 页面字段参考：**[rayjob-entrypoint](docs/examples/rayjob/slime/rayjob-entrypoint)**。该文件是带标签的填写说明，不是一段可以整体执行的脚本，应分别填写：
 
 - **“顶部”命令** → **Ray Job Entrypoint**：填写其中的 `bash .../run_safe_rayjob_qwen3_4b.sh` 命令。页面中填写普通命令文本，无需自行转为 Base64。
-- **`head:` 部分** → **Head 的 Entrypoint／启动脚本**：填写环境初始化内容。
-- **“镜像”** → Head 镜像输入框：示例为 `zhougf_safe_slime:20251020`。
+- **`header / worker:` 部分** → **Header / worker 的 Entrypoint／启动脚本**：填写环境初始化内容。
+- **“镜像”** → Header 镜像输入框：示例为 `<Image>:<Image tag>`。
 
 使用前查看配套的 [Slime 启动脚本](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh)，按任务修改工作目录、模型、数据、输出路径和设备分配。脚本还依赖实际 Slime 环境中的 `common_env.sh` 和 `run_qwen3_4b.sh`；在页面中填写脚本路径不会将这些文件上传到容器。
 
@@ -178,7 +178,7 @@ ${EDITOR:-vi} /tmp/my-ray-safe.yaml
 
 除用户、空间、资源和镜像外，需同时检查两处入口：
 
-- `spec.entryPoints`：Head 环境初始化脚本。示例加载 `spec.env.RAY_FRAMEWORK_ENV_FILE` 指定的文件，并检查模型文件。
+- `spec.entryPoints`：Header 环境初始化脚本。示例加载 `spec.env.RAY_FRAMEWORK_ENV_FILE` 指定的文件，并检查模型文件。
 - `spec.env.RAY_FRAMEWORK_ENV_FILE`：将 `/absolute/path/to/framework/common_env.sh` 替换为容器内实际可见的框架环境脚本。
 - `spec.env.RAY_TRAINING_SCRIPT`：将 `/absolute/path/to/framework/train.sh` 替换为实际 Slime 启动脚本路径；可调整配套的 [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) 后放入已挂载的共享目录。
 - `spec.env.RAY_JOB_ENTRYPOINT`：实际 Ray 应用命令的 **Base64 字符串**。示例中的编码命令会读取 `RAY_TRAINING_SCRIPT` 环境变量，仅修改该脚本路径无需重新编码；修改命令本身时才需重新编码。
@@ -201,7 +201,7 @@ kubectl apply -f /tmp/my-ray-safe.yaml
 
 ## 创建 verl / RayJob 训练任务
 
-在 **训练 → RayJob** 创建任务，按 [页面填写示例](docs/examples/rayjob/verl/rayjob-entrypoint) 设置顶部的 **Ray Job Entrypoint** 和 Head 初始化命令。有 Worker 时也填写初始化命令。启动脚本使用 `--rayjob` 连接 KubeRay 创建的集群。
+在 **训练 → RayJob** 创建任务，按 [页面填写示例](docs/examples/rayjob/verl/rayjob-entrypoint) 设置顶部的 **Ray Job Entrypoint** 和 Header 初始化命令。有 Worker 时也填写初始化命令。启动脚本使用 `--rayjob` 连接 KubeRay 创建的集群。
 
 也可以提交 [verl YAML](docs/examples/rayjob/verl/rayjob-safe.yaml)。示例使用单节点 8 张 HCU。提交前检查工作空间、账号和镜像，并确认容器能访问 verl 脚本、模型与数据。
 
@@ -239,7 +239,7 @@ kubectl logs -n "$WORKSPACE" "$POD" -c "$CONTAINER" --tail=200 -f
 
 `训练 Pod 标准输出 → Fluent Bit / OpenSearch → Robust Analyzer → training-analysis → training-notification → 飞书`
 
-1. 管理员按安装手册完成日志链路和分析、通知组件部署，确认日志功能已启用。分析覆盖 PyTorch 的 Master / Worker，以及 RayJob 的 Head / Worker / Submitter。
+1. 管理员按安装手册完成日志链路和分析、通知组件部署，确认日志功能已启用。分析覆盖 PyTorch 的 Master / Worker，以及 RayJob 的 Header / Worker / Submitter。
 2. 训练日志输出到 stdout/stderr；仅写入容器内部文件的内容不会因此自动进入日志采集链路。解析结果取决于当前规则和日志格式，Megatron、Slime 等训练指标应保留可识别的输出格式。
 3. 在创建任务时开启**训练通知**，填写自己的飞书自定义机器人 Webhook，设置进度通知间隔并发送测试消息。现有任务可在详情的通知卡片中按权限配置；不要把真实 Webhook 提交到仓库。
 4. 在详情的**日志**查看输出，在 PyTorch 日志旁查看已识别故障及日志定位；在**训练通知**卡片查看订阅和投递状态，在飞书查看进度、可识别的 checkpoint、故障、重启和终态消息。

@@ -29,7 +29,7 @@ provenance or redistribution reviews are recorded in
 | PyTorch training fault tolerance | Create a PyTorch task, enable automatic restart, set the retry count, and configure checkpoint save/load in the training script | **Training → PyTorch** (`/training`) → task status, Timeline, Pods, and Logs |
 | RayJob training fault tolerance | Submit a Slime or verl command through RayJob, configure the shared restart budget, and persist training output | **Training → RayJob** (`/rayjob`) → task status, Timeline, Pods, and Logs |
 | Integration with existing cluster_manager log monitoring, parsing, and Feishu notifications | Connect the existing log pipeline, deploy `training-analysis` and `training-notification`, and enable task notifications | Task **Logs**, the fault timeline beside PyTorch logs, the **Training notifications** card, and Feishu messages |
-| Node screening before training, called Bench / benchmark testing in SaFE | Select candidate nodes and test suites, then use the results to select training nodes or exclude unhealthy ones | `/preflight` for system management or `/preflight/ws` for the workspace → test details, per-node results, reports, and logs |
+| Node screening before training, called Bench / benchmark testing in SaFE | Select candidate nodes and test suites, then use the results to select training nodes or exclude unhealthy ones | `/preflight/ws` |
 | TensorBoard for PyTorch | Enable TensorBoard and specify the actual training event directory | PyTorch task details → **TensorBoard** |
 | HCU, CPU, and other resource charts | Select training nodes and a time range while the task runs | PyTorch / RayJob task details → **Resource monitoring** |
 | Continuous background monitoring of cluster nodes | Deploy integrated-mode `node-agent` for the target cluster | **Nodes** (`/nodes`), node details, and **Faults** (`/fault`) |
@@ -155,16 +155,16 @@ The manifest creates a cluster-scoped `hygon.com/v1 Workload`. SaFE creates the 
 ### Using the console
 
 1. Select an authorized workspace with the `Ray` scope, open **Training → RayJob** (`/rayjob`), and create a task.
-2. Configure the Head and optional Workers: images, resources, and replica counts. Use an image containing Slime and its dependencies, and mount the model, dataset, and output directories.
+2. Configure the Header and optional Workers: images, resources, and replica counts. Use an image containing Slime and its dependencies, and mount the model, dataset, and output directories.
 3. Configure container environment initialization and the actual Slime command in **Ray Job Entrypoint**. Initialization prepares the environment; the job entrypoint is the application submitted to Ray.
 4. Enable automatic restart and set the count in advanced options. Configure persistent checkpoint storage and loading in the Slime script, and optionally enable notifications.
-5. Open task details to inspect Head / Worker / Submitter Pods, training logs, Timeline, and Resource monitoring. Investigate application errors using Submitter and relevant training Pod logs.
+5. Open task details to inspect Header / Worker / Submitter Pods, training logs, Timeline, and Resource monitoring. Investigate application errors using Submitter and relevant training Pod logs.
 
 Console field reference: **[rayjob-entrypoint](docs/examples/rayjob/slime/rayjob-entrypoint)**. This file contains labeled notes, not one executable script. Fill the fields separately:
 
 - **Top command (`顶部`)** → **Ray Job Entrypoint**: the `bash .../run_safe_rayjob_qwen3_4b.sh` command. Enter the plain command in the console; do not Base64-encode it yourself.
-- **`head:` section** → the **Head Entrypoint / startup script** field for environment initialization.
-- **Image (`镜像`)** → the Head image field; the example uses `zhougf_safe_slime:20251020`.
+- **`header / worker:` section** → the **Header / Worker Entrypoint / startup script** field for environment initialization.
+- **Image (`镜像`)** → the Header image field; the example uses `<Image>:<Image tag>`.
 
 Review the linked [Slime launcher](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) before use. Adjust its working directory, model, dataset, output paths, and device allocation to match your task. It also needs `common_env.sh` and `run_qwen3_4b.sh` from the actual Slime environment. Copying a path into the console does not upload those files to the container.
 
@@ -181,7 +181,7 @@ ${EDITOR:-vi} /tmp/my-ray-safe.yaml
 
 Besides user identity, workspace, resources, and image, check both entrypoints:
 
-- `spec.entryPoints`: Head environment initialization. The example sources the file set by `spec.env.RAY_FRAMEWORK_ENV_FILE` and checks a model file.
+- `spec.entryPoints`: Header environment initialization. The example sources the file set by `spec.env.RAY_FRAMEWORK_ENV_FILE` and checks a model file.
 - `spec.env.RAY_FRAMEWORK_ENV_FILE`: replace `/absolute/path/to/framework/common_env.sh` with the actual framework environment file visible inside the container.
 - `spec.env.RAY_TRAINING_SCRIPT`: replace `/absolute/path/to/framework/train.sh` with the actual Slime launcher path. You can adapt the bundled [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) and place it on the mounted shared volume.
 - `spec.env.RAY_JOB_ENTRYPOINT`: the actual Ray command, encoded as a **Base64 string**. The bundled encoded command reads the `RAY_TRAINING_SCRIPT` environment variable; changing only that script path does not require re-encoding it. Re-encode this field if you change the command itself.
@@ -204,7 +204,7 @@ SaFE generates the RayJob from this Workload. RayJob uses a **shared application
 
 ## Create a verl / RayJob training task
 
-In **Training → RayJob**, use the [console example](docs/examples/rayjob/verl/rayjob-entrypoint) for the top-level **Ray Job Entrypoint** and Head initialization. Use the same initialization command for Workers when present. The launcher uses `--rayjob` to connect to the cluster created by KubeRay.
+In **Training → RayJob**, use the [console example](docs/examples/rayjob/verl/rayjob-entrypoint) for the top-level **Ray Job Entrypoint** and Header initialization. Use the same initialization command for Workers when present. The launcher uses `--rayjob` to connect to the cluster created by KubeRay.
 
 You can also submit the [verl YAML](docs/examples/rayjob/verl/rayjob-safe.yaml). The example uses one node with eight HCUs. Before submitting, check the workspace, account, and image, and make sure the container can access the verl scripts, model, and dataset.
 
@@ -242,7 +242,7 @@ The platform integrates existing cluster_manager log monitoring, parsing, and Fe
 
 `Training Pod stdout → Fluent Bit / OpenSearch → Robust Analyzer → training-analysis → training-notification → Feishu`
 
-1. An administrator installs and verifies the logging, analysis, and notification components using the installation guide, and enables log access. Analysis covers PyTorch Master / Worker and RayJob Head / Worker / Submitter Pods.
+1. An administrator installs and verifies the logging, analysis, and notification components using the installation guide, and enables log access. Analysis covers PyTorch Master / Worker and RayJob Header / Worker / Submitter Pods.
 2. Write training logs to stdout/stderr. Content written only to files inside the container does not automatically enter this pipeline. Parsing depends on enabled rules and log format; retain recognizable metric output for Megatron, Slime, and other supported formats.
 3. Enable **training notifications** when creating a task. Enter your Feishu custom bot Webhook, set the progress interval, and send a test message. Authorized users can also configure existing tasks through the notification card. Keep real Webhooks out of the repository.
 4. View output in **Logs**, recognized failures and log locations beside PyTorch logs, and subscription/delivery status in the **Training notifications** card. Feishu receives progress, recognizable checkpoint events, faults, restarts, and terminal summaries.

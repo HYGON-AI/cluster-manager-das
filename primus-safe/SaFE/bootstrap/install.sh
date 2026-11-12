@@ -87,7 +87,7 @@ APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:primusbench-groups-resu
 RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:imported-fault-taints-20261112-v1}
 JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:pending-node-reason-20261112-v1}
 WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
-WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:primusbench-model-report-20261111-v1}
+WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:preflight-workspace-only-20261112-v1}
 ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 # node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。

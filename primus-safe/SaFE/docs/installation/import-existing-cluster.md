@@ -61,7 +61,7 @@ Validation only:
 ```bash
 SAFE_PASSWORD='<password>' bash bootstrap/import-existing-cluster.sh \
   --cluster-id validation \
-  --kubeconfig /public/home/zhaoyu/.kube/config \
+  --kubeconfig /path/to/.kube/config \
   --node-flavor hygon-bw-8x64g
 ```
 
@@ -70,7 +70,7 @@ Create the imported Cluster after review:
 ```bash
 SAFE_PASSWORD='<password>' bash bootstrap/import-existing-cluster.sh \
   --cluster-id validation \
-  --kubeconfig /public/home/zhaoyu/.kube/config \
+  --kubeconfig /path/to/.kube/config \
   --node-flavor hygon-bw-8x64g \
   --apply
 ```

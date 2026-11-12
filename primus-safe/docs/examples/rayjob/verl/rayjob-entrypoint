@@ -1,12 +1,12 @@
 顶部 Ray Job Entrypoint
 
-VERL_RAY_NNODES=1 bash /public/home/zhaoyu/zhougf/code/verl-das/examples/grpo_trainer/run.sh \
+VERL_RAY_NNODES=1 bash /path/to/verl-das/examples/grpo_trainer/run.sh \
   --rayjob --model_name=qwen2_5_0.5b_fsdp_vllm
 
-Head / Worker Entrypoint（单节点示例只填 Head）
+Header / Worker Entrypoint（单节点示例只填 Head）
 
 set -e
-source /public/home/zhaoyu/zhougf/code/verl-das/examples/grpo_trainer/safe_rayjob_env.sh
+source /path/to/verl-das/examples/grpo_trainer/safe_rayjob_env.sh
 ulimit -n 65536 || true
 
 镜像

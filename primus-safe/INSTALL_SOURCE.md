@@ -2,7 +2,7 @@
 
 适用于已具备 Kubernetes、Hygon 设备驱动和共享存储的环境。将源码与镜像包复制到现场后，按本手册各节依次执行，可完成与当前 `SaFE/bootstrap/install.sh` 相同的平台安装与验收，并注册页面部署模板。
 
-直接运行 `install.sh` 时，镜像包目录默认为 `/public/home/zhaoyu/zhougf/safe-images`。脚本会检查各目标节点的镜像，并按需导入。目录不存在或不可读时会停止。若节点镜像已准备好，可显式传入空的 `IMAGE_ARCHIVE_DIR=` 跳过镜像处理。
+直接运行 `install.sh` 时，镜像包目录默认为 `/path/to/safe-images`。脚本会检查各目标节点的镜像，并按需导入。目录不存在或不可读时会停止。若节点镜像已准备好，可显式传入空的 `IMAGE_ARCHIVE_DIR=` 跳过镜像处理。
 
 ```bash
 # 节点镜像已准备好：跳过镜像检查和加载
@@ -10,7 +10,7 @@ IMAGE_ARCHIVE_DIR= SHARED_ROOT=/public/primus-safe-runtime NODE_FILE=/path/to/ho
 bash /path/to/code/primus-safe/SaFE/bootstrap/install.sh
 
 # 需要检查并按需导入离线镜像：显式指定共享目录
-IMAGE_ARCHIVE_DIR=/public/home/zhaoyu/zhougf/safe-images \
+IMAGE_ARCHIVE_DIR=/path/to/safe-images \
 SHARED_ROOT=/public/primus-safe-runtime NODE_FILE=/path/to/hostfile STORAGE_CLASS=your-storage-class \
 bash /path/to/code/primus-safe/SaFE/bootstrap/install.sh
 ```
@@ -163,7 +163,7 @@ export APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:primusbench-grou
 export RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:imported-fault-taints-20261112-v1}
 export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:pending-node-reason-20261112-v1}
 export WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
-export WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:primusbench-model-report-20261111-v1}
+export WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:preflight-workspace-only-20261112-v1}
 export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 export AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:sha256-828dda4836c9}
@@ -1176,7 +1176,7 @@ bash uninstall.sh
 
 ### Imported 集群故障 taint
 
-Resource Manager 镜像为 `primus-safe/resource-manager:imported-fault-taints-20261112-v1`。镜像包 `primus-safe-resource-manager-imported-fault-taints-20261112-v1.tar` 与同名 `.sha256` 文件保存在 `/public/home/zhaoyu/zhougf/safe-images`。首次安装使用上文的 `RESOURCE_MANAGER_IMAGE`；已有部署更新时使用同一镜像引用。
+Resource Manager 镜像为 `primus-safe/resource-manager:imported-fault-taints-20261112-v1`。镜像包 `primus-safe-resource-manager-imported-fault-taints-20261112-v1.tar` 与同名 `.sha256` 文件保存在 `/path/to/safe-images`。首次安装使用上文的 `RESOURCE_MANAGER_IMAGE`；已有部署更新时使用同一镜像引用。
 
 当 `spec.importPolicy.allowClusterResourceMutation` 为 `true` 时，Resource Manager 将平台 Node 上的故障 `NoSchedule` taint 同步到 Kubernetes Node，并在故障恢复后清除自己写入的条目。故障是否需要 taint 由各监控项的 `action` 决定。系统和人工 taint 会保留。
 
@@ -1184,9 +1184,15 @@ Resource Manager 镜像为 `primus-safe/resource-manager:imported-fault-taints-2
 
 ### Pending 任务的节点阻塞提示
 
-Job Manager 镜像为 `primus-safe/job-manager:pending-node-reason-20261112-v1`。离线包 `primus-safe-job-manager-pending-node-reason-20261112-v1.tar` 及同名 `.sha256` 文件保存在 `/public/home/zhaoyu/zhougf/safe-images`。首次安装使用上文的 `JOB_MANAGER_IMAGE`，已有部署可单独滚动更新 Job Manager。
+Job Manager 镜像为 `primus-safe/job-manager:pending-node-reason-20261112-v1`。离线包 `primus-safe-job-manager-pending-node-reason-20261112-v1.tar` 及同名 `.sha256` 文件保存在 `/path/to/safe-images`。首次安装使用上文的 `JOB_MANAGER_IMAGE`，已有部署可单独滚动更新 Job Manager。
 
 当工作空间内符合任务约束的节点均不可调度时，任务详情的 Pending 提示会列出节点和阻塞原因，包含任务未容忍的 taint。有候选节点但资源不足时，提示仍显示缺少的资源。
+
+### 基准测试入口
+
+首次安装使用上文的 `WEB_IMAGE`。将离线包 `primus-safe-web-preflight-workspace-only-20261112-v1.tar` 和同名 `.sha256` 文件放入 `IMAGE_ARCHIVE_DIR`。安装脚本会从该目录按需导入镜像。
+
+菜单中的基准测试入口为 `/preflight/ws`。旧地址 `/preflight` 会跳转到工作空间页面，旧详情链接也会跳转到对应的工作空间详情，并保留查询参数。
 
 ## 18. 与统一入口的步骤对应
 
@@ -1427,7 +1433,7 @@ bash "$SRC/SaFE/bootstrap/install.sh" --check-primusbench-paths
 
 基准结果目录由安装脚本的 RESULTS_DIR 设置。未填写时，安装器会创建 $PRIMUSBENCH_SRC/result。这个目录必须在所有目标节点用相同路径可读写。升级已有部署时，显式填写原来的 RESULTS_DIR 可继续读取之前的结果。任务容器启动后才会生成各组的训练日志。
 
-本次升级保留已有结果目录 /public/home/zhaoyu/zhougf/primusbench-results。API Server、Resource Manager、Job Manager 和基准任务统一使用该路径。zz-p2jfv 已重新生成执行资源并完成执行，目录挂载和日志生成正常。网络、算力和存储通过，健康检查报告版本和设备异常，模型组因用户脚本未设置 NPROC_PER_NODE 而退出，最终任务为 Failed。模型日志位于结果目录的 k8s-zzz/f3aa1846-6f56-4cbb-93b9-fb42cc8d1f98 下面，按执行批次保存在 logs/rank-0/model/model-training.log。
+本次升级保留已有结果目录 /path/to/primusbench-results。API Server、Resource Manager、Job Manager 和基准任务统一使用该路径。zz-p2jfv 已重新生成执行资源并完成执行，目录挂载和日志生成正常。网络、算力和存储通过，健康检查报告版本和设备异常，模型组因用户脚本未设置 NPROC_PER_NODE 而退出，最终任务为 Failed。模型日志位于结果目录的 k8s-zzz/f3aa1846-6f56-4cbb-93b9-fb42cc8d1f98 下面，按执行批次保存在 logs/rank-0/model/model-training.log。
 
 09 节点的 Helm revision 5 已验证自动分组分配 1 张 HCU、手动分组分配 2 张 HCU，NPROC_PER_NODE 与容器内可见设备数相同，两项短测试均完成。zz-p2jfv 原脚本的 8 卡验证已启动 8 个训练进程并进入训练阶段，在 240 秒验证窗口内未完成首个迭代。已修正报告解析使用旧目录前缀的问题，并恢复 zz-p2jfv 的历史报告引用。前端 30 项测试和相关 Go 测试已通过。
 

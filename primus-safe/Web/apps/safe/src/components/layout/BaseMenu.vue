@@ -492,12 +492,6 @@ watchEffect(() => {
       canAccess: hasManagerAccess.value, // Admin only
     },
     {
-      index: '/preflight',
-      name: 'Bench',
-      icon: menuIcons.diagnoser,
-      canAccess: hasManagerAccess.value, // Admin only
-    },
-    {
       index: '/registries',
       name: 'Registries',
       icon: menuIcons.registry,

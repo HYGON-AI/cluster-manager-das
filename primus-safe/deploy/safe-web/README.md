@@ -24,9 +24,9 @@ The build runs both `vue-tsc` and the Vite production build.
 The current test environment uses shared storage:
 
 ```bash
-mkdir -p /public/home/zhaoyu/zy/images
+mkdir -p /path/to/images
 docker save \
-  -o /public/home/zhaoyu/zy/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar \
+  -o /path/to/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar \
   primus-safe/safe-web:main-hygon-hcu-dev1
 ```
 
@@ -35,7 +35,7 @@ Load that tar file into the container runtime on the node selected by
 
 ```bash
 docker load \
-  -i /public/home/zhaoyu/zy/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar
+  -i /path/to/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar
 kubectl apply -f deploy/safe-web/safe-web.yaml
 kubectl -n safe-web rollout status deployment/safe-web --timeout=180s
 ```
@@ -85,7 +85,7 @@ unprivileged login account. Until the infrastructure administrator adds it,
 users can access the page through an SSH local tunnel:
 
 ```bash
-ssh -N -L 18080:127.0.0.1:18080 -p 40501 zhaoyu@42.228.13.157
+ssh -N -L 18080:127.0.0.1:18080 -p 40501 user@42.228.13.157
 ```
 
 Then open `http://127.0.0.1:18080/`.
