@@ -26,7 +26,7 @@
           {{ formatTimeStr(reportState.report.finishedAt, TIME_ZONE) || '无' }}
         </el-descriptions-item>
         <el-descriptions-item label="Trust">{{ reportState.report.trust }}</el-descriptions-item>
-        <el-descriptions-item label="report.json 路径" :span="2">
+        <el-descriptions-item v-if="reportState.report.reportPath" label="report.json 路径" :span="2">
           <code class="break-all">{{ reportState.report.reportPath }}</code>
         </el-descriptions-item>
       </el-descriptions>
@@ -61,12 +61,8 @@
     <el-card v-if="showModelConfig" class="mt-4" shadow="never">
       <template #header><b>Model 用户提交配置</b></template>
       <el-descriptions :column="2" border>
-        <el-descriptions-item label="模型 Case">{{ envValue('MODEL_CASE') }}</el-descriptions-item>
-        <el-descriptions-item label="Dataset 路径">{{ envValue('MODEL_DATASET_PATH') }}</el-descriptions-item>
-        <el-descriptions-item label="Tokenizer 路径">{{ envValue('MODEL_TOKENIZER_PATH') }}</el-descriptions-item>
-        <el-descriptions-item label="Checkpoint 路径">{{ envValue('MODEL_CHECKPOINT_PATH') }}</el-descriptions-item>
-        <el-descriptions-item label="是否 Load">{{ boolValue('MODEL_ENABLE_CHECKPOINT') }}</el-descriptions-item>
-        <el-descriptions-item label="是否 Save">{{ boolValue('MODEL_ENABLE_SAVE') }}</el-descriptions-item>
+        <el-descriptions-item label="模型脚本路径">{{ envValue('MODEL_SCRIPT_PATH') }}</el-descriptions-item>
+        <el-descriptions-item label="使用的镜像">{{ envValue('PRIMUSBENCH_MODEL_IMAGE') }}</el-descriptions-item>
       </el-descriptions>
     </el-card>
 
@@ -261,14 +257,9 @@ const statusTag = (status?: string) => {
   return 'info'
 }
 
-const showModelConfig = computed(() => reportState.value?.requestedSuites.includes('model') || Boolean(props.detail?.env?.MODEL_CASE))
+const showModelConfig = computed(() => reportState.value?.requestedSuites.includes('model') || Boolean(props.detail?.env?.MODEL_SCRIPT_PATH))
 const envValue = (name: string) => String(props.detail?.env?.[name] || '无')
-const boolValue = (name: string) => {
-  const value = String(props.detail?.env?.[name] ?? '').trim().toLowerCase()
-  if (['true', '1', 'yes', 'on'].includes(value)) return '是'
-  if (['false', '0', 'no', 'off'].includes(value)) return '否'
-  return '无'
-}
+
 const legacyValue = (name: string) => String(reportState.value?.legacyOutput?.[name] || '')
 const metricValue = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value)
 const modelGroupTflops = (group: PrimusBenchModelGroupResult) => {

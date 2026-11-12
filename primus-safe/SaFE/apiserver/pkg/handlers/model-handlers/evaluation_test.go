@@ -431,7 +431,7 @@ func TestGetEvaluationReportEmptyID(t *testing.T) {
 
 // --- merged from evaluation_types_test.go ---
 
-func TestIsValidCustomEvalType(t *testing.T) {
+func TestIsSupportedEvalType(t *testing.T) {
 	tests := []struct {
 		name     string
 		evalType string
@@ -466,7 +466,7 @@ func TestIsValidCustomEvalType(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := IsValidCustomEvalType(tt.evalType)
+			result := IsSupportedEvalType(tt.evalType)
 			assert.Equal(t, result, tt.expected)
 		})
 	}
@@ -478,11 +478,11 @@ func TestCustomEvalTypeConstants(t *testing.T) {
 	assert.Equal(t, string(GeneralMCQ), "general_mcq")
 }
 
-func TestValidCustomEvalTypes(t *testing.T) {
-	// Test that ValidCustomEvalTypes contains expected values
-	assert.Equal(t, len(ValidCustomEvalTypes), 2)
-	assert.Equal(t, ValidCustomEvalTypes[0], GeneralQA)
-	assert.Equal(t, ValidCustomEvalTypes[1], GeneralMCQ)
+func TestSupportedEvalTypes(t *testing.T) {
+	// Test that SupportedEvalTypes contains expected values
+	assert.Equal(t, len(SupportedEvalTypes), 2)
+	assert.Equal(t, SupportedEvalTypes[0], GeneralQA)
+	assert.Equal(t, SupportedEvalTypes[1], GeneralMCQ)
 }
 
 func TestEvalServiceTypeConstants(t *testing.T) {

@@ -224,7 +224,7 @@ spec:
                       type: string
                     gpuName:
                       description: This field is set internally, e.g. hygon.com/hcu
-                        (preferred) or amd.com/gpu (legacy).
+                        (preferred) or legacy plugin resource (legacy).
                       type: string
                     memory:
                       description: Requested Memory size (e.g., 128Gi)

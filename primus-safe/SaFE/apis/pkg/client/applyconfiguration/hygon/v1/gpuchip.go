@@ -16,7 +16,7 @@ import (
 type GpuChipApplyConfiguration struct {
 	// Accelerator product name; the gpu API name is retained for compatibility, e.g. a Hygon HCU model.
 	Product *hygonv1.GpuProduct `json:"product,omitempty"`
-	// K8s accelerator resource name, e.g. "hygon.com/hcu" (preferred) or "amd.com/gpu" (legacy).
+	// K8s accelerator resource name, e.g. "hygon.com/hcu" (preferred) or "legacy plugin resource" (legacy).
 	ResourceName *string `json:"resourceName,omitempty"`
 	// Accelerator count (resource.Quantity) when gpu is set, e.g. "8".
 	Quantity *resource.Quantity `json:"quantity,omitempty"`

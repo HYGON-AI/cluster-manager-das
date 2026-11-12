@@ -4,6 +4,8 @@
 #
 
 global:
+  # Set to legacy for legacy display text and namespace defaults.
+  platform: hcu
   helm_registry: "registry-1.docker.io"
   # Registry that fronts the container images (addon image pulls use
   # {{ .Values.global.proxy_image_registry }}/primussafe/...). Defaults to
@@ -19,10 +21,10 @@ global:
   storage_class: "local-path"
 
 # NodeFlavor examples are opt-in because their CPU, memory, disk, and device
-# topology must match the real cluster. The upstream AMD hardware examples are
+# topology must match the real cluster. The upstream upstream hardware examples are
 # retained for compatibility but are not rendered by default.
 nodeFlavors:
-  amdExamples:
+  legacyExamples:
     enabled: false
   hygonHcu:
     enabled: false

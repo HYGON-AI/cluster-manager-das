@@ -60,7 +60,7 @@ class CleanupStateContractTest(unittest.TestCase):
         self.assertIn("mode_lock_anchor_records", script)
         self.assertIn("mode_lock_local_records", script)
         self.assertIn("fault_ownership_guard.py", script)
-        self.assertIn("faults.amd.com", script)
+        self.assertIn("hack/fault_api.py", script)
         self.assertIn("--mode migration", script)
         self.assertIn("resource-manager", script)
         self.assertIn("is_resource_manager_container", script)

@@ -2,14 +2,16 @@
 
 适用于已具备 Kubernetes、Hygon 设备驱动和共享存储的环境。将源码与镜像包复制到现场后，按本手册各节依次执行，可完成与当前 `SaFE/bootstrap/install.sh` 相同的平台安装与验收，并注册页面部署模板。
 
-**脚本镜像处理为可选项**：直接运行 `install.sh` 时，`IMAGE_ARCHIVE_DIR` 默认留空，不检查镜像目录、Operator 镜像包或节点镜像缓存，也不加载镜像，直接使用节点已有镜像。只有填写该参数，才检查目录和各目标节点的镜像，并按需加载镜像包；此时目录不存在或不可读仍会报错。`IMAGE_ARCHIVES` 和独立 Operator 归档参数仅在目录非空时生效。
+直接运行 `install.sh` 时，镜像包目录默认为 `/public/home/zhaoyu/zhougf/safe-images`。脚本会检查各目标节点的镜像，并按需导入。目录不存在或不可读时会停止。若节点镜像已准备好，可显式传入空的 `IMAGE_ARCHIVE_DIR=` 跳过镜像处理。
 
 ```bash
 # 节点镜像已准备好：跳过镜像检查和加载
+IMAGE_ARCHIVE_DIR= SHARED_ROOT=/public/primus-safe-runtime NODE_FILE=/path/to/hostfile STORAGE_CLASS=your-storage-class \
 bash /path/to/code/primus-safe/SaFE/bootstrap/install.sh
 
 # 需要检查并按需导入离线镜像：显式指定共享目录
-IMAGE_ARCHIVE_DIR=/path/to/image-staging \
+IMAGE_ARCHIVE_DIR=/public/home/zhaoyu/zhougf/safe-images \
+SHARED_ROOT=/public/primus-safe-runtime NODE_FILE=/path/to/hostfile STORAGE_CLASS=your-storage-class \
 bash /path/to/code/primus-safe/SaFE/bootstrap/install.sh
 ```
 
@@ -31,130 +33,160 @@ bash /path/to/code/primus-safe/SaFE/bootstrap/install.sh
 
 本流程不安装 Kubernetes、不重配存储或主机驱动、不从历史备份恢复数据库和密钥。已有健康的训练控制器和已 deployed 的平台 Release 复用；发现半安装或 pending 状态时先处理，不强行接管。默认不重新安装设备插件，也不自动部署 node-agent、training-analysis、training-notification。
 
-历史交付包 `/path/to/image-staging/primus-safe-hcu-remediation-20261102-v1.tar.gz` 包含 2026-11-02 的六个整改镜像，不包含本次新镜像。此前的镜像 ID 和验证记录保存在 `/path/to/code/job_record/hcu-migration-20261102/`。历史章节中的标签仅对应当次交付，当前默认值以本节说明及第 1 节参数区为准。
+历史交付包 `/path/to/image-staging/primus-safe-hcu-remediation-20261102-v1.tar.gz` 包含 2026-11-02 的六个整改镜像，不包含本次新镜像。此前的镜像 ID 和验证记录保存在 `/path/to/code/job_record/hcu-migration-20261102/`。历史章节中的标签仅对应当次交付，当前默认值见第 1 节“高级配置与默认值”。
 
 本手册主体用于首次安装。`install.sh` 复用已部署的 Helm Release，不会因为默认镜像变化就自动升级已有 Release；已有集群按第 19 节升级。
 
 
-**2026-11-09 更新：** `APISERVER_IMAGE`、`WEB_IMAGE`、`AGENT_IMAGE` 默认使用 `naming-validation-20261109-v1`，分别对应 API Server、Web 和 node-agent。其他组件沿用 `install.sh` 中的原有默认版本；Job Manager 和 training-analysis 仍为 `ray-analysis-recovery-20261106-v1`，本次未切换现有演示环境。新镜像包、改名清单和验证结果见第 30 节。实际 PyTorchJob、RayJob、PrimusBench 任务由用户安装后验证，目前不能据此认定完整训练流程已通过。
+**2026-11-11 更新。** 开源版的 PrimusBench 提供健康、算力、网络和存储检查。在“创建基准测试”中选择 model，填写训练脚本路径和训练镜像。安装前按第 22 节准备本版镜像。
 
-## 安装前：下载源码与子模块
+## 安装前下载源码
 
-本仓库通过 Git 子模块引用以下项目：
-
-| 本地路径 | 下载地址 | 跟踪分支 | 本次固定提交 |
-| --- | --- | --- | --- |
-| `3rdparty/Megatron-LM-das` | [HYGON-AI/Megatron-LM-das](https://github.com/HYGON-AI/Megatron-LM-das) | `core_v0.18.2` | `52b4450c3ea3031615aa1e324334c5268a2ee6a7` |
-| `3rdparty/train-cookbook-das` | [HYGON-AI/train-cookbook-das](https://github.com/HYGON-AI/train-cookbook-das) | 默认分支 `main` | `1559d27dd701b62f59383321e2a68257769724ee` |
-
-首次下载时，把 `<primus-safe-url>` 换成实际使用的 primus-safe 仓库地址：
-
-```bash
-git clone --recurse-submodules <primus-safe-url> primus-safe
-cd primus-safe
-```
-
-已经下载 primus-safe 的用户，在仓库根目录执行：
-
-```bash
-git submodule sync --recursive
-git submodule update --init --recursive -- 3rdparty/Megatron-LM-das 3rdparty/train-cookbook-das
-```
-
-普通 `update --init` 下载 primus-safe 记录的提交，不会自动追踪最新代码。需要主动更新训练手册到 `main` 最新提交时，先确认该目录没有本地修改，再执行：
-
-```bash
-git submodule update --remote -- 3rdparty/train-cookbook-das
-```
-
-更新后，主仓库的子模块指针会变化；由维护者将新指针提交到 primus-safe，其他用户才会下载到这一版本。下载和初始化不需要向两个子模块仓库提交代码。
-
-如果这两个目录已经有现场修改，先检查 `git -C <目录> status` 并备份，避免直接使用 `--force` 覆盖。未提交到子模块上游的现场修改不会随子模块下载分发。
-
-如本次安装直接使用这两个子模块，第 1 节及 `SaFE/bootstrap/install.sh` 中的 `MEGATRON_SRC`、`COOKBOOK_SRC` 分别填写 `$SRC/3rdparty/Megatron-LM-das`、`$SRC/3rdparty/train-cookbook-das`。`PRIMUSBENCH_SRC` 单独配置；现有 `bench_check` 目录及已部署服务不会因新增子模块声明而自动切换。
+克隆发布仓库。脚本入口会根据脚本位置定位源码；逐步手动安装先进入包含 `SaFE`、`Web` 和 `3rdparty` 的 Primus-SaFE 源码根目录。安装无需初始化 `Megatron-LM-das` 或 `train-cookbook-das`。训练代码、模型、数据和框架依赖由用户随镜像或工作空间提供。
 
 ## 1. 填写现场参数
 
-当前 `hostfile` 选择 `m09r2n09`。先确认目标节点没有磁盘压力；真实 8 卡训练及硬件探针需要确认显卡测试窗口，不能把 Kubernetes 的可分配数量当成物理显卡空闲的证明。
+脚本入口通常只需填写前三项。其余参数按现场情况设置，源码路径由脚本位置自动定位。
+可修改 `install.sh` 顶部，或通过同名环境变量传入；`--help` 可查看用法。
 
-先修改路径、节点文件、入口 IP、StorageClass 和镜像标签。下面按当前 `3rdparty` 交付布局填写；若源码分开存放，只改相应变量。`MEGATRON_SRC` 指向训练代码，`COOKBOOK_SRC` 指向训练手册，`PRIMUSBENCH_SRC` 指向基准工具；三个目录独立配置。`MODEL_CODE` 仅作为旧环境变量别名。
+| 参数 | 何时填写 | 填写内容与默认行为 |
+| --- | --- | --- |
+| `SHARED_ROOT` | 必填 | 已挂载、安装账户可写的共享运行目录，各安装节点须以相同路径访问 |
+| `NODE_FILE` | 必填 | 安装机上的节点清单文件，每行一个 Kubernetes Node 名，支持空行和 `#` 注释 |
+| `STORAGE_CLASS` | 必填 | 集群中已有的 StorageClass 名称 |
+| `PUBLIC_IP` | 可选，建议确认 | 浏览器可访问的入口 IPv4 或主机名，不含协议和端口；留空取首个节点的 InternalIP |
+| `CLUSTER_ID` | 可选 | 平台内的集群标识，默认 `k8s` |
+| `IMAGE_ARCHIVE_DIR` | 可选 | 离线镜像包目录；脚本入口留空跳过镜像检查和导入 |
+| `SSH_USER` | 可选 | 安装机连接目标节点的账户，默认当前用户 |
+| `CRI_ENDPOINT` | 条件必填 | 启用镜像检查/导入且节点使用 containerd 时填写真实 endpoint |
+
+路径使用绝对路径，不含空白、引号、逗号或反斜线。默认 `AGENT_RUNTIME_ROOT` 为
+`$SHARED_ROOT/node-agent`，须位于 `/public`、`/mnt` 或 `/srv` 下；若共享目录位于其他位置，
+需在高级配置中指定符合此条件、各节点共享可写且以 `/node-agent` 结尾的目录。
+节点清单只填写本次安装的节点，不直接沿用源码附带的现场示例。
+
+以下配置块用于**逐步手动安装**：先进入包含 `SaFE`、`Web` 和 `3rdparty` 的源码根目录，
+填写参数，再在同一个 Bash 会话中按顺序执行。手动流程包含镜像验收，因此这里显式填写镜像目录；
+若要跳过镜像处理，使用脚本入口并将该参数留空。
 
 ```bash
 set -euo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
-SRC=${SRC:-/path/to/code/primus-safe}
-ROBUST_SRC=${ROBUST_SRC:-$SRC/3rdparty/primus-robust}
-ANALYSIS_SRC=${ANALYSIS_SRC:-$SRC/3rdparty/training-analysis}
-NOTIFICATION_SRC=${NOTIFICATION_SRC:-$SRC/3rdparty/training-notification}
-BENCH_CHECK_ROOT=${BENCH_CHECK_ROOT:-/path/to/code/bench_check}
-MEGATRON_SRC=${MEGATRON_SRC:-${MODEL_CODE:-$BENCH_CHECK_ROOT/Megatron-LM-das}}
-MODEL_CODE=$MEGATRON_SRC
-COOKBOOK_SRC=${COOKBOOK_SRC:-$BENCH_CHECK_ROOT/train-cookbook-das}
-PRIMUSBENCH_SRC=${PRIMUSBENCH_SRC:-$BENCH_CHECK_ROOT/primusbench}
-PRIMUSBENCH_CATALOG=${PRIMUSBENCH_CATALOG:-$PRIMUSBENCH_SRC/generated/model_cases.json}
-SHARED_ROOT=${SHARED_ROOT:-/path/to}
-IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR:-/path/to/image-staging}
-NODE_FILE=${NODE_FILE:-/path/to/code/primus-safe/hostfile}
+# 填写实际值，或在执行本段前 export 同名变量。
+export SHARED_ROOT=${SHARED_ROOT-}        # 例如 /public/primus-safe-runtime，目录须预先挂载
+export NODE_FILE=${NODE_FILE-}            # 节点清单的绝对路径
+export STORAGE_CLASS=${STORAGE_CLASS-}    # 已有 StorageClass
+export PUBLIC_IP=${PUBLIC_IP-}
+export CLUSTER_ID=${CLUSTER_ID:-k8s}
+export IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-}
+export SSH_USER=${SSH_USER:-${USER:-}}
+export CRI_ENDPOINT=${CRI_ENDPOINT-}
+: "${SHARED_ROOT:?请填写共享运行目录}"
+: "${NODE_FILE:?请填写节点清单路径}"
+: "${STORAGE_CLASS:?请填写已有 StorageClass}"
+: "${IMAGE_ARCHIVE_DIR:?逐步安装需填写镜像目录；跳过镜像处理请使用脚本入口}"
+```
 
-TRAINING_OPERATOR_SRC=${TRAINING_OPERATOR_SRC:-$SRC/3rdparty/training-operator}
-TRAINING_OPERATOR_OVERLAY=${TRAINING_OPERATOR_OVERLAY:-$TRAINING_OPERATOR_SRC/manifests/overlays/standalone}
-TRAINING_OPERATOR_IMAGE=${TRAINING_OPERATOR_IMAGE:-ghcr.io/kubeflow/training-v1/training-operator:v1-3f15cb8}
-TRAINING_OPERATOR_IMAGE_ARCHIVE=${TRAINING_OPERATOR_IMAGE_ARCHIVE-$TRAINING_OPERATOR_SRC/training-operator-v1.9.2-image.tar}
-TRAINING_OPERATOR_NAMESPACE=${TRAINING_OPERATOR_NAMESPACE:-kubeflow}
-TRAINING_OPERATOR_DEPLOYMENT=${TRAINING_OPERATOR_DEPLOYMENT:-training-operator}
-KUBERAY_CHART=${KUBERAY_CHART:-$SRC/SaFE/charts/kuberay-operator-1.4.2.tgz}
-KUBERAY_IMAGE=${KUBERAY_IMAGE:-primus-safe/kuberay-operator:v1.4.2-head-recovery-20261030-v1}
-KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-$IMAGE_ARCHIVE_DIR/kuberay-operator-v1.4.2-head-recovery-20261030-v1.tar}
-KUBERAY_NAMESPACE=${KUBERAY_NAMESPACE:-ray-system}
-KUBERAY_RELEASE=${KUBERAY_RELEASE:-kuberay-operator}
-KUBERAY_DEPLOYMENT=${KUBERAY_DEPLOYMENT:-kuberay-operator}
-KUBERAY_CPU=${KUBERAY_CPU:-1000m}
-KUBERAY_MEMORY=${KUBERAY_MEMORY:-4Gi}
-OPERATOR_WAIT_SECONDS=${OPERATOR_WAIT_SECONDS:-600}
-PUBLIC_IP=${PUBLIC_IP:-10.211.9.29}
-STORAGE_CLASS=${STORAGE_CLASS:-managed-nfs-storage}
-CLUSTER_ID=${CLUSTER_ID:-k8s}
-RESULTS_DIR=${RESULTS_DIR:-${SHARED_ROOT:+$SHARED_ROOT/primusbench-results}}
-AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+$SHARED_ROOT/node-agent}}
+### 高级配置与默认值
 
-SSH_USER=${SSH_USER:-${USER:-}}
-SSH_PORT=${SSH_PORT:-22}
-SSH_IDENTITY_FILE=${SSH_IDENTITY_FILE:-}
-SSH_BATCH_MODE=${SSH_BATCH_MODE:-no}
-NODE_SSH_HOSTS=${NODE_SSH_HOSTS:-}
-CRI_ENDPOINT=${CRI_ENDPOINT:-}
-DOCKER_BIN=${DOCKER_BIN:-docker}
-CTR_BIN=${CTR_BIN:-ctr}
-CRICTL_BIN=${CRICTL_BIN:-crictl}
+常规安装使用以下默认值。调整组件路径、镜像、SSH 或资源规格时再覆盖对应参数：
+
+- `SRC`：脚本入口自动定位；下方手动配置块使用当前目录。各组件路径由 `SRC` 推导。
+- `RESULTS_DIR`：默认 `$PRIMUSBENCH_SRC/result`，用于基准结果和训练日志；已有环境继续使用原目录。
+- `SSH_PORT`、`SSH_IDENTITY_FILE`、`SSH_BATCH_MODE`、`NODE_SSH_HOSTS`：默认端口 22，使用本机 SSH 认证配置，允许交互密码；地址默认取 Node InternalIP。
+- `TRAINING_OPERATOR_IMAGE_ARCHIVE`、`KUBERAY_IMAGE_ARCHIVE`：默认留空，使用通用归档或节点缓存。仅镜像包位于其他共享路径时填写；镜像目录非空且对应控制器缺失时才检查。
+- `PRIMUSBENCH_IMAGE`：未设置时使用交付版本；显式设为 `""` 时读取源码 Chart 的 `primusbench.image`。
+- `IMAGE_ARCHIVES`、`EXTRA_IMAGES`：Bash 数组，不能通过普通环境变量传给子脚本。脚本入口需修改脚本高级配置；手动流程直接修改下方数组。
+- 其余镜像版本、Chart、控制器名称、超时、数据库名称和节点选择标签通常无需改动。镜像标签须与交付归档一致，不从文件名推断。
+
+<details>
+<summary>逐步手动安装：展开并执行默认参数初始化</summary>
+
+这一段是后续手动命令所需的变量初始化。使用 `install.sh` 时无需执行本段。
+标量使用 `export`，确保后续本地检查脚本能读取同一配置。
+
+```bash
+# ============================ 高级配置 =================================
+# 通常无需修改；标量参数可用同名环境变量覆盖。
+# 手动流程使用当前源码根目录，组件路径由 SRC 推导。源码须在各安装节点以相同路径可读。
+export SRC=${SRC:-$(pwd -P)}
+export ROBUST_SRC=${ROBUST_SRC:-$SRC/3rdparty/primus-robust}
+export ANALYSIS_SRC=${ANALYSIS_SRC:-$SRC/3rdparty/training-analysis}
+export NOTIFICATION_SRC=${NOTIFICATION_SRC:-$SRC/3rdparty/training-notification}
+export PRIMUSBENCH_SRC=${PRIMUSBENCH_SRC:-$SRC/3rdparty/primusbench}
+
+# 运行目录沿用现有布局；覆盖时需保证所有安装节点共享可见且安装账户可写。
+export RESULTS_DIR=${RESULTS_DIR:-$PRIMUSBENCH_SRC/result}
+export AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+$SHARED_ROOT/node-agent}}
+export OPENSEARCH_AUDIT_ROOT=${OPENSEARCH_AUDIT_ROOT:-$SHARED_ROOT/write}
+export SELECTOR=${SELECTOR:-primus-safe.install.cluster=$CLUSTER_ID}
+
+# SSH：默认连接 Node InternalIP；地址不同才填写 NODE_SSH_HOSTS。
+export SSH_PORT=${SSH_PORT:-22}
+export SSH_IDENTITY_FILE=${SSH_IDENTITY_FILE:-}  # 安装机已有私钥路径；留空使用 SSH 默认认证。
+export SSH_BATCH_MODE=${SSH_BATCH_MODE:-no}     # yes=仅免密认证；no=允许交互密码。
+export NODE_SSH_HOSTS=${NODE_SSH_HOSTS:-}        # 例如 node-a=10.0.0.1 node-b=10.0.0.2。
+export DOCKER_BIN=${DOCKER_BIN:-docker}
+export CTR_BIN=${CTR_BIN:-ctr}
+export CRICTL_BIN=${CRICTL_BIN:-crictl}
+
+# 以下为 Bash 数组，需在脚本内填写，不能通过普通环境变量传入。
+# IMAGE_ARCHIVES 留空时自动扫描 IMAGE_ARCHIVE_DIR；仅目录非空时生效。
+# 示例：IMAGE_ARCHIVES=(/public/images/core.tar /public/images/operators.tar)
 IMAGE_ARCHIVES=()
-APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:naming-validation-20261109-v1}
-RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:model-hcu-20261103-v1}
-JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:ray-analysis-recovery-20261106-v1}
-WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
-WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:naming-validation-20261109-v1}
-ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:sha256-6a7b33f62f4c}
-AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:naming-validation-20261109-v1}
-ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-training-analysis:ray-analysis-recovery-20261106-v1}
-NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe/training-notification:analysis-pending-20261105-v1}
-PRIMUSBENCH_MODEL_IMAGE=${PRIMUSBENCH_MODEL_IMAGE:-primus-safe/primusbench-model:py312-hcu-20261103-v1}
-PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE:-}
+# 补充清单未列出、运行时动态使用的镜像，填写完整镜像名和版本。
+# 示例：EXTRA_IMAGES=(registry.example.com/team/worker:v1)
 EXTRA_IMAGES=()
-OPENSEARCH_WAIT_SECONDS=${OPENSEARCH_WAIT_SECONDS:-900}
-OPENSEARCH_AUDIT_ROOT=${OPENSEARCH_AUDIT_ROOT:-$SHARED_ROOT/write}
-ROBUST_DB_CLUSTER=${ROBUST_DB_CLUSTER:-robust-db}
-ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
-ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
-OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
-SELECTOR=${SELECTOR:-primus-safe.install.cluster=$CLUSTER_ID}
-CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
-INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
-SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
-INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-42.228.13.241:5000}
-INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-kubernetes/ingress-nginx-controller}
-INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
-SCHEDULER_IMAGE=${SCHEDULER_IMAGE:-primussafe/kube-scheduler:202509051543}
-SCHEDULER_CONTROLLER_IMAGE=${SCHEDULER_CONTROLLER_IMAGE:-registry.k8s.io/scheduler-plugins/controller:v0.31.8}
+
+# 训练控制器：健康实例复用；仅缺失时需要本地源码/Chart 和相应镜像。
+export TRAINING_OPERATOR_SRC=${TRAINING_OPERATOR_SRC:-$SRC/3rdparty/training-operator}
+export TRAINING_OPERATOR_OVERLAY=${TRAINING_OPERATOR_OVERLAY:-$TRAINING_OPERATOR_SRC/manifests/overlays/standalone}
+export TRAINING_OPERATOR_IMAGE=${TRAINING_OPERATOR_IMAGE:-ghcr.io/kubeflow/training-v1/training-operator:v1-3f15cb8}
+export TRAINING_OPERATOR_NAMESPACE=${TRAINING_OPERATOR_NAMESPACE:-kubeflow}
+export TRAINING_OPERATOR_DEPLOYMENT=${TRAINING_OPERATOR_DEPLOYMENT:-training-operator}
+export KUBERAY_CHART=${KUBERAY_CHART:-$SRC/SaFE/charts/kuberay-operator-1.4.2.tgz}
+export KUBERAY_IMAGE=${KUBERAY_IMAGE:-primus-safe/kuberay-operator:v1.4.2-head-recovery-20261030-v1}
+export KUBERAY_NAMESPACE=${KUBERAY_NAMESPACE:-ray-system}
+export KUBERAY_RELEASE=${KUBERAY_RELEASE:-kuberay-operator}
+export KUBERAY_DEPLOYMENT=${KUBERAY_DEPLOYMENT:-kuberay-operator}
+export KUBERAY_CPU=${KUBERAY_CPU:-1000m}
+export KUBERAY_MEMORY=${KUBERAY_MEMORY:-4Gi}
+export OPERATOR_WAIT_SECONDS=${OPERATOR_WAIT_SECONDS:-600}
+# 归档默认来自通用镜像目录或节点缓存；仅镜像包放在其他共享路径时填写。
+# 两项均仅在 IMAGE_ARCHIVE_DIR 非空且对应控制器缺失时生效。
+export TRAINING_OPERATOR_IMAGE_ARCHIVE=${TRAINING_OPERATOR_IMAGE_ARCHIVE-}
+export KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
+
+# 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
+export APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:primusbench-groups-results-20261111-v1}
+export RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:imported-fault-taints-20261112-v1}
+export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:pending-node-reason-20261112-v1}
+export WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
+export WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:primusbench-model-report-20261111-v1}
+export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1}
+# AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
+export AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:sha256-828dda4836c9}
+export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-training-analysis:ray-analysis-recovery-20261106-v1}
+export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe/training-notification:analysis-pending-20261105-v1}
+# 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
+export PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe/primusbench-runtime:primusbench-script-20261111-v1}
+
+# 日志与数据库默认值。OpenSearch auto=min(3,节点清单中的节点数)。
+export OPENSEARCH_WAIT_SECONDS=${OPENSEARCH_WAIT_SECONDS:-900}
+export ROBUST_DB_CLUSTER=${ROBUST_DB_CLUSTER:-robust-db}
+export ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
+export ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
+export OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
+# 基础 Chart 可覆盖为本地目录/归档；使用仓库引用时需要相应网络访问。
+export CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
+export INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
+export SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
+export INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-42.228.13.241:5000}
+export INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-kubernetes/ingress-nginx-controller}
+export INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
+export SCHEDULER_IMAGE=${SCHEDULER_IMAGE:-primussafe/kube-scheduler:202509051543}
+export SCHEDULER_CONTROLLER_IMAGE=${SCHEDULER_CONTROLLER_IMAGE:-registry.k8s.io/scheduler-plugins/controller:v0.31.8}
 SKIP_DEVICES=true
 RENDERER="$SRC/SaFE/bootstrap/install-manifests.py"
 IMAGE_HELPER="$SRC/SaFE/bootstrap/install-images.py"
@@ -168,13 +200,9 @@ CLUSTER_UID=$("${K[@]}" get namespace kube-system -o jsonpath='{.metadata.uid}')
 SSH_ARGS=(-p "$SSH_PORT" -o "BatchMode=$SSH_BATCH_MODE")
 [[ -z "$SSH_IDENTITY_FILE" ]] || SSH_ARGS+=(-i "$SSH_IDENTITY_FILE")
 declare -A SSH_HOSTS NODE_RUNTIMES SELECTED_NODES
-export SRC ROBUST_SRC ANALYSIS_SRC NOTIFICATION_SRC BENCH_CHECK_ROOT MEGATRON_SRC MODEL_CODE COOKBOOK_SRC PRIMUSBENCH_SRC PRIMUSBENCH_CATALOG
-export TRAINING_OPERATOR_SRC TRAINING_OPERATOR_OVERLAY
 ```
 
-镜像标签以本节变量为准，不从 `.tar` 文件名推断。若独立 Operator 镜像归档未单独交付，而镜像已经位于通用归档或节点缓存，将 `TRAINING_OPERATOR_IMAGE_ARCHIVE` / `KUBERAY_IMAGE_ARCHIVE` 明确设置为空。
-
-当前脚本的部分源码默认路径仍在项目外。本手册导出上述源码路径后，在同一会话选择使用脚本时会沿用这些路径；不能仅复制 `3rdparty` 而不配置路径。节点文件一行一个 Kubernetes Node 名，只填写本次安装的节点。`AGENT_RUNTIME_ROOT` 必须是 `/public`、`/mnt` 或 `/srv` 下专用、以 `/node-agent` 结尾的绝对路径。
+</details>
 
 ## 2. 检查工具、集群、源码和节点
 
@@ -206,14 +234,11 @@ for path in "$SRC/SaFE/charts/primus-safe" "$SRC/SaFE/charts/primus-safe-cr" "$R
   "$SRC/SaFE/addons/catalog" "$SRC/SaFE/node-agent/charts/node-agent" "$PRIMUSBENCH_SRC"; do
   test -d "$path"
 done
-test -r "$MEGATRON_SRC/pretrain_gpt.py"
-test -r "$MEGATRON_SRC/requirements/env.sh"
-test -d "$COOKBOOK_SRC/docs/model-framework/megatron/BW1000"
-PRIMUSBENCH_CATALOG_SHA256=$(python3 "$SRC/SaFE/bootstrap/install-primusbench.py" "$MEGATRON_SRC" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG")
+bash "$SRC/SaFE/bootstrap/install.sh" --check-primusbench-paths
 test -x "$RENDERER"
 test -d "$IMAGE_ARCHIVE_DIR"
 test -w "$SHARED_ROOT"
-for path in "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$MODEL_CODE" \
+for path in "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" \
   "$PRIMUSBENCH_SRC" "$SHARED_ROOT" "$IMAGE_ARCHIVE_DIR" "$RESULTS_DIR" "$AGENT_RUNTIME_ROOT"; do
   [[ "$path" == /* && "$path" != *[[:space:]]* && "$path" != *"'"* && "$path" != *','* && "$path" != *'\'* ]]
 done
@@ -229,6 +254,8 @@ done
 node_names=$(python3 "$RENDERER" nodes-file "$NODE_FILE")
 mapfile -t INSTALL_NODES <<< "$node_names"
 ((${#INSTALL_NODES[@]} > 0))
+PUBLIC_IP=${PUBLIC_IP:-$("${K[@]}" get node "${INSTALL_NODES[0]}" -o json | jq -er '[.status.addresses[]|select(.type=="InternalIP")|.address][0]')}
+[[ "$PUBLIC_IP" =~ ^[a-zA-Z0-9.-]+$ ]]
 for node in "${INSTALL_NODES[@]}"; do
   SELECTED_NODES[$node]=1
   "${K[@]}" get node "$node" -o json | jq -e 'any(.status.conditions[]; .type=="Ready" and .status=="True")' >/dev/null
@@ -279,10 +306,7 @@ OPENSEARCH_POOLS=$(jq -cer .pools <<< "$os_settings")
     --set-string "job_manager.image=$JOB_MANAGER_IMAGE" --set-string "webhooks.image=$WEBHOOKS_IMAGE"
     --set-string "resource_manager.addon_runner_image=$ADDON_RUNNER_IMAGE" --set-string "web.image=$WEB_IMAGE"
     --set-json "resource_manager.addon_canary_nodes=$canary_nodes"
-    --set-string "primusbench.image=$PRIMUSBENCH_IMAGE" --set-string "primusbench.modelImage=$PRIMUSBENCH_MODEL_IMAGE"
-    --set-string "primusbench.modelCode.hostPath=$MEGATRON_SRC"
-    --set-string "primusbench.source.hostPath=$PRIMUSBENCH_SRC" --set-string "primusbench.cookbook.hostPath=$COOKBOOK_SRC"
-    --set-file "primusbench.catalogJSON=$PRIMUSBENCH_CATALOG" --set-string "primusbench.catalogSha256=$PRIMUSBENCH_CATALOG_SHA256"
+    --set-string "primusbench.image=$PRIMUSBENCH_IMAGE"
     --set-string "primusbench.results.hostPath=$RESULTS_DIR"
     --set ssh.enable=true --set ssh.generate_secret=true
   )
@@ -373,7 +397,7 @@ for component in training kuberay; do
 done
 IMAGE_PLAN=$(python3 "$IMAGE_HELPER" inventory "${IMAGE_ARCHIVES[@]}")
 REQUIRED_IMAGES=("$APISERVER_IMAGE" "$RESOURCE_MANAGER_IMAGE" "$JOB_MANAGER_IMAGE" "$WEBHOOKS_IMAGE" "$WEB_IMAGE" "$ADDON_RUNNER_IMAGE" \
-  "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$PRIMUSBENCH_MODEL_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}")
+  "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}")
 for manifest in "$TRAINING_OPERATOR_MANIFEST" "$KUBERAY_MANIFEST"; do
   [[ -n "$manifest" ]] || continue
   image_refs=$(printf '%s\n' "$manifest" | python3 "$RENDERER" images)
@@ -396,7 +420,7 @@ for component in primus-safe primus-pgo grafana-operator primus-robust; do
 done
 for node in "${INSTALL_NODES[@]}"; do
   printf -v remote_args '%q ' "${NODE_RUNTIMES[$node]}" "$CRI_ENDPOINT" "$DOCKER_BIN" "$CTR_BIN" "$CRICTL_BIN" \
-    "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$MEGATRON_SRC" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG" "$SHARED_ROOT" "${IMAGE_ARCHIVES[@]}"
+    "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$SHARED_ROOT" "${IMAGE_ARCHIVES[@]}"
   ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" "bash -s -- $remote_args" <<'REMOTE'
 set -euo pipefail
 runtime=$1; endpoint=$2; docker=$3; ctr=$4; crictl=$5; shift 5
@@ -618,10 +642,7 @@ esac
 ```bash
 "${K[@]}" get daemonsets -n kube-system
 if [[ "$SKIP_DEVICES" != true ]]; then
-  for legacy in dcu-device-plugin dcu-exporter dcu-label-node; do
-    [[ -z "$("${K[@]}" get daemonset "$legacy" -n kube-system --ignore-not-found -o name)" ]] ||
-      python3 -c 'import sys; sys.exit(sys.argv[1])' "Legacy $legacy still exists in kube-system; migrate HCU device components before installing HCU components (exporter host port 16080 is shared)."
-  done
+  KUBE_CONTEXT="$CONTEXT" bash "$SRC/SaFE/bootstrap/install.sh" --check-legacy-devices
   python3 "$RENDERER" < "$ROBUST_SRC/deploy/hygon-devices.yaml" | "${K[@]}" apply -f -
   "${K[@]}" rollout status daemonset/hcu-device-plugin -n kube-system --timeout=10m
   "${K[@]}" rollout status daemonset/hcu-exporter -n kube-system --timeout=10m
@@ -876,7 +897,7 @@ YAML
 key=$("${K[@]}" get secret primus-safe-ssh-proxy -n primus-safe -o jsonpath='{.data.id_rsa\.pub}' | base64 -d)
   for node in "${INSTALL_NODES[@]}"; do
     printf '%s\n' "$key" | ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" 'umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; IFS= read -r key; grep -Fqx -- "$key" ~/.ssh/authorized_keys || printf "%s\n" "$key" >> ~/.ssh/authorized_keys; chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys'
-    ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" "test -r '$MEGATRON_SRC/pretrain_gpt.py' && test -d '$PRIMUSBENCH_SRC/examples' && test -w '$RESULTS_DIR'"
+    ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" "test -w '$RESULTS_DIR'"
   done
   (
     eval "$(ssh-agent -s)" >/dev/null
@@ -1059,6 +1080,36 @@ REFRESH_BUILTIN_VALUES
 
 ## 16. 在页面安装可选组件并验证训练
 
+安装或升级 Node Agent 时，请使用同一发布版本的主 Chart、`addon-runner` 和 Node Agent Chart。安装器会核对线上 `primus-safe-fault` 中的策略摘要和内容，确保节点上报的故障能按控制面使用的规则处理。
+
+出现 `live policy annotation mismatch` 时，比较 Runner 内置策略与线上 `primus-safe-fault`。主 Chart 的故障策略、Addon Runner 和 node-agent 镜像应使用本节列出的配套版本。
+
+| 参数 | 当前镜像 | 离线归档 |
+| --- | --- | --- |
+| `ADDON_RUNNER_IMAGE` | `primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1` | `primus-safe-addon-runner-node-agent-nhc-policy-20261112-v1.tar` |
+| `AGENT_IMAGE` | `primus-safe/node-agent:sha256-828dda4836c9` | `primus-node-agent-828dda4836c9.tar` |
+
+将两个归档和同名 `.sha256` 文件放入 `IMAGE_ARCHIVE_DIR`，或提前将镜像加载到目标节点。在归档目录核对校验和。
+
+```bash
+sha256sum -c primus-safe-addon-runner-node-agent-nhc-policy-20261112-v1.tar.sha256
+sha256sum -c primus-node-agent-828dda4836c9.tar.sha256
+```
+
+安装前可在已加载安装镜像的节点比较两个摘要，命令使用前文设置的 K 和 ADDON_RUNNER_IMAGE。
+
+```bash
+live_policy=$("${K[@]}" -n primus-safe get configmap primus-safe-fault \
+  -o jsonpath='{.metadata.annotations.primus-safe\.hygon\.com/script-policy-digest}')
+image_policy=$(docker run --rm --pull=never --read-only --network none --entrypoint jq \
+  "$ADDON_RUNNER_IMAGE" -er '.scriptPolicyDigest' \
+  /opt/primus-safe/addons/node-agent/config/fault-policy.yaml)
+printf 'ConfigMap  %s\n镜像       %s\n' "$live_policy" "$image_policy"
+test -n "$live_policy" && test "$live_policy" = "$image_policy"
+```
+
+
+
 
 打开第 15 节输出的页面地址，进入 `/addontemplate?type=helm`（使用本次 `PUBLIC_IP`），选择已导入集群，检查 Values 后按顺序部署：
 
@@ -1069,6 +1120,20 @@ REFRESH_BUILTIN_VALUES
 | 3 | training-notification.0.1.0 | training-notification | training-notification-system |
 
 node-agent 依赖 resource-manager，使用 integrated 安装器生成锁和 canary 并验收；不要用缺少集群身份参数的裸 Helm install 替代。training-analysis 依赖 Robust/OpenSearch 的真实日志链路，分析组件正常后再部署通知。机器人地址由用户配置，不交付旧 token。当前通知版本持久化 Running 历史，首次进入通知“已开始运行”，真实再次进入才通知“已重新进入运行状态”。
+
+node-agent 启动后执行首轮 `run_nhc`，之后默认每 20 分钟执行。目标节点需预装 `/usr/local/bin/run_nhc`。页面部署时无需填写该程序的 SHA-256。
+
+- `sys_run_nhc_211`：筛选后仍有故障时，添加 `NoSchedule` 污点。
+- `gpu_topology_005`、`gpu_kfd_008`、`sys_pcie_bus_error_206`：继续检测和上报故障，取消加污点。
+
+在 `node-agent.0.2.0` 的 Values 中修改原有 `node_agent` 下的分钟数，例如：
+
+```yaml
+node_agent:
+  nhc_interval_minutes: 20
+```
+
+过滤规则在 `SaFE/node-agent/pkg/monitors/nhc_result.py` 的 `filter_findings()` 中维护。最近一次采集的原始输出保留在 `$AGENT_RUNTIME_ROOT/state/<节点名>/nhc/run_nhc.log`。
 
 已有同名有效 Release 时，页面关联并验收现有安装，不自动升级。删除内置 Addon 页面记录不等于卸载底层组件。完成后检查：
 
@@ -1085,7 +1150,7 @@ node-agent 依赖 resource-manager，使用 integrated 安装器生成锁和 can
 
 中断后保留本次 context、现场变量和失败现场。重新检查镜像及两个训练控制器的状态，再从失败章节继续。不要重复生成已有密码或 SSH 密钥，不要通过删除 CRD/PVC 或强制移除 finalizer 来跳过失败。
 
-若改用统一入口续作，先将本手册现场变量同步至脚本的 SITE CONFIG（本节不是手动安装的必经步骤）：
+若改用脚本入口继续安装，确认已导出本手册的标量参数；自定义的 `IMAGE_ARCHIVES`、`EXTRA_IMAGES` 数组需另行填写到脚本高级配置区：
 
 ```bash
 # 只读预检，不执行安装。
@@ -1098,15 +1163,30 @@ bash "$SRC/SaFE/bootstrap/install.sh" --list-steps
 
 页面里的内置组件已有 Release 时只关联，不自动升级。修改 analysis/notification 业务代码后需构建新业务镜像并更新模板默认镜像；已安装组件按其现有配置执行明确的 Helm upgrade。Chart 模板变更还需更新 addon-runner 与 Resource Manager 中的内置 Chart 副本。
 
-卸载先检查范围，再由操作者交互确认：
+在安装所用源码的 `SaFE/bootstrap` 目录执行卸载，按提示选择 `y` 或 `n`。
 
 ```bash
-bash "$SRC/SaFE/bootstrap/uninstall.sh" --dry-run
-# 确认计划后执行：
-# bash "$SRC/SaFE/bootstrap/uninstall.sh"
+cd "$SRC/SaFE/bootstrap"
+bash uninstall.sh
 ```
 
+卸载使用同目录 `install.sh` 的 `SHARED_ROOT` 查找运行文件和保存卸载记录。选择卸载 Training Operator 时，使用安装脚本配置的 `TRAINING_OPERATOR_OVERLAY`。需要先查看 SaFE 卸载范围时，可运行 `bash uninstall.sh --dry-run`。若安装时通过环境变量覆盖过路径，卸载时沿用这些值。
+
 卸载的两个训练控制器选项相互独立，默认 n。选择 y 将删除对应 CR 实例（包含跨命名空间对象）、控制器、CRD、专用命名空间及相关资源；选择 n 则保留。共享资源、确认后新建的资源或阻塞 finalizer 会使卸载停止。源码、镜像和 Kubernetes 基础设施保留；PVC/PV 数据及运行文件是否删除由各自选项决定。
+
+### Imported 集群故障 taint
+
+Resource Manager 镜像为 `primus-safe/resource-manager:imported-fault-taints-20261112-v1`。镜像包 `primus-safe-resource-manager-imported-fault-taints-20261112-v1.tar` 与同名 `.sha256` 文件保存在 `/public/home/zhaoyu/zhougf/safe-images`。首次安装使用上文的 `RESOURCE_MANAGER_IMAGE`；已有部署更新时使用同一镜像引用。
+
+当 `spec.importPolicy.allowClusterResourceMutation` 为 `true` 时，Resource Manager 将平台 Node 上的故障 `NoSchedule` taint 同步到 Kubernetes Node，并在故障恢复后清除自己写入的条目。故障是否需要 taint 由各监控项的 `action` 决定。系统和人工 taint 会保留。
+
+验收时检查实际节点的 `spec.taints`。故障期间，未配置对应 toleration 的新 Pod 应收到 `FailedScheduling`，事件中应有对应的 `untolerated taint`。确认故障恢复后，检查该条目消失，并核对其他 taint。
+
+### Pending 任务的节点阻塞提示
+
+Job Manager 镜像为 `primus-safe/job-manager:pending-node-reason-20261112-v1`。离线包 `primus-safe-job-manager-pending-node-reason-20261112-v1.tar` 及同名 `.sha256` 文件保存在 `/public/home/zhaoyu/zhougf/safe-images`。首次安装使用上文的 `JOB_MANAGER_IMAGE`，已有部署可单独滚动更新 Job Manager。
+
+当工作空间内符合任务约束的节点均不可调度时，任务详情的 Pending 提示会列出节点和阻塞原因，包含任务未容忍的 taint。有候选节点但资源不足时，提示仍显示缺少的资源。
 
 ## 18. 与统一入口的步骤对应
 
@@ -1241,7 +1321,7 @@ REFRESH_BUILTIN_VALUES
 
 当前配套镜像是本节开头 `JOB_MANAGER_IMAGE` 的统一预算版本和 `KUBERAY_IMAGE` 的原生恢复版本。KubeRay 上游固定提交与构建补丁位于 `SaFE/charts/kuberay-operator-patches/v1.4.2/`，不能用未打补丁的原版 `v1.4.2` 替代并声称已修复 head 丢失链路。
 
-离线交付需包含真实镜像归档，并在全部目标调度节点核对镜像 ID。job-manager 归档通过第 1 节 `IMAGE_ARCHIVES` 或目录扫描导入；KubeRay 使用 `KUBERAY_IMAGE_ARCHIVE`。镜像只在 m09r2n09 缓存时不能调度到其他未加载节点。
+离线交付需包含真实镜像归档，并在全部目标调度节点核对镜像 ID。job-manager 归档通过第 1 节 `IMAGE_ARCHIVES` 或目录扫描导入；KubeRay 镜像也可放入通用归档目录，或通过 `KUBERAY_IMAGE_ARCHIVE` 指定其他共享路径。镜像只在 m09r2n09 缓存时不能调度到其他未加载节点。
 
 `install.sh` 仍复用已有健康控制器和 deployed 平台 Release，不自动升级。已有集群在维护窗口按第 19 节升级 job-manager；KubeRay 单独使用原 Helm release 升级。先保存原 Helm values 和现场 Deployment，比较并将手工修改的 nodeSelector、resources、env 等纳入升级 values；`--reuse-values` 无法保留只存在于 Deployment 的手工修改。已有任务仍运行时，不通过重跑首次安装来升级或重置任务预算。
 
@@ -1329,104 +1409,31 @@ helm upgrade primus-safe ./SaFE/charts/primus-safe -n primus-safe --reuse-values
   -f ./SaFE/bootstrap/node-agent-scope-images.yaml --no-hooks --wait --timeout 5m
 ```
 
-本次发现源码目录数据与在线数据不一致，已使用 Chart 原有 `primusbench.catalogJSON` 覆盖字段将当前在线目录写入 Helm values，避免改变训练输入；Job Manager 两个未配置的新路径变量保持不注入，未触发其重启。将来升级 PrimusBench 目录应单独审阅后再清除此覆盖值。完整安装脚本新增可选 `PRIMUSBENCH_CATALOG_JSON_FILE`：指定时校验JSON并通过 --set-file 传入，不指定则沿用 Chart/复用发布的默认行为。
 
 执行记录、发布前后值、渲染差异、归档镜像ID和校验日志：`/path/to/code/job_record/helm-release-20261103/`。
 
 
-## 22. PrimusBench 独立目录升级与 checksum 验证
+## 22. 硬件基准与用户模型任务
 
-在 `SaFE/bootstrap/install.sh` 顶部填写 `BENCH_CHECK_ROOT`，或分别填写 `MEGATRON_SRC`、
-`COOKBOOK_SRC`、`PRIMUSBENCH_SRC`。默认使用同级 `Megatron-LM-das`、`train-cookbook-das`、
-`primusbench`；运行目录和用户数据路径仍按各自参数配置。
-
-训练脚本由 `examples/**/train_*.sh` 自动发现。当前现场有 48 个训练脚本，数量只是当前观察结果，
-增加或删除脚本后不需要修改安装器中的固定数量。
-
-脚本内容或训练手册更新后，先重新生成目录：
+在基准页面选择“创建基准测试”运行 health、compute、network 或 storage。安装器通过 `PRIMUSBENCH_IMAGE` 选择硬件基准镜像。以下检查只读取本地硬件基准源码，可以在安装前单独执行。
 
 ```bash
-BENCH_CHECK_ROOT=/path/to/code/bench_check
-MEGATRON_SRC="$BENCH_CHECK_ROOT/Megatron-LM-das"
-COOKBOOK_SRC="$BENCH_CHECK_ROOT/train-cookbook-das"
-PRIMUSBENCH_SRC="$BENCH_CHECK_ROOT/primusbench"
-python3 "$PRIMUSBENCH_SRC/tools/generate_metadata.py" "$PRIMUSBENCH_SRC" \
-  --cookbook-root "$COOKBOOK_SRC" --output-dir "$PRIMUSBENCH_SRC/generated"
-```
-
-已有发布默认复用；修改文件后再次运行普通安装入口不会自动升级已部署的 SaFE。执行专项升级：
-
-```bash
-SRC=/path/to/code/primus-safe
-bash "$SRC/SaFE/bootstrap/install.sh" --upgrade-primusbench --dry-run
-bash "$SRC/SaFE/bootstrap/install.sh" --upgrade-primusbench
-```
-
-专项升级读取当前 Helm values，保留现场其他组件配置，并预览资源差异；只允许更新
-apiserver、Job Manager、Resource Manager 三个 Deployment 和 PrimusBench catalog ConfigMap。
-出现无关资源差异时停止。升级前备份当前 values 和 manifest，使用 `--no-hooks` 避免重跑初始化任务，
-等待滚动更新；失败时由 Helm 原子升级回滚。不要并发执行两个 Helm 升级。
-
-目录 JSON 原始字节与 SHA256 同次写入发布。ConfigMap 使用 JSON 字符串编码保留原始换行，
-避免格式转换造成校验值变化。旧参数 `PRIMUSBENCH_CATALOG_JSON_FILE` 作为目录文件路径别名保留；
-选定文件须与共享 `primusbench/generated/model_cases.json` 一致，避免页面目录与模型 Pod 使用不同案例。
-
-验证运行配置：
-
-```bash
-kubectl -n primus-safe rollout status deployment/primus-safe-apiserver
-kubectl -n primus-safe rollout status deployment/primus-safe-job-manager
-kubectl -n primus-safe exec deploy/primus-safe-apiserver -- sh -c '
-  printenv PRIMUSBENCH_MODEL_CATALOG_SHA256
-  sha256sum "$PRIMUSBENCH_MODEL_CATALOG_FILE"
-'
-kubectl -n primus-safe exec deploy/primus-safe-job-manager -- sh -c '
-  printenv PRIMUSBENCH_MODEL_CODE_HOST_PATH
-  printenv PRIMUSBENCH_SOURCE_HOST_PATH
-  printenv PRIMUSBENCH_COOKBOOK_HOST_PATH
-'
-```
-
-Job Manager 应分别指向 `Megatron-LM-das`、`primusbench`、`train-cookbook-das`。
-新建模型任务的 Pod 分别只读挂载到 `/opt/Megatron-LM-das`、`/opt/primusbench-source`、
-`/opt/train-cookbook-das`，训练脚本读取 `/opt/primusbench-source/examples`；数据集扩展在 Pod 私有目录编译。
-已有任务的 Pod 挂载不会随控制器升级自动改变。
-
-在已登录页面刷新 `/preflight/ws`，选择工作空间，确认模型目录正常加载。
-页面模型接口为 `/api/v1/opsjobs/primusbench/models?workspaceId=<工作空间ID>`，成功应返回 HTTP 200；
-接口需要正常登录凭据，未登录返回 401，不能将 401 当作 checksum 修复验证通过。
-
-新镜像归档与校验文件：
-
-```text
-/path/to/image-staging/primus-safe_job-manager_ray-analysis-recovery-20261106-v1.tar
-/path/to/image-staging/primus-safe_job-manager_ray-analysis-recovery-20261106-v1.tar.sha256
-```
-
-专项升级只验证页面所需目录和配置，不启动训练。实际训练前，还需初始化训练代码的固定版本子模块：
-
-```bash
-git -C "$MEGATRON_SRC" submodule update --init --recursive
 bash "$SRC/SaFE/bootstrap/install.sh" --check-primusbench-paths
 ```
 
-节点 `DiskPressure=True` 时应先恢复磁盘容量；该节点不适合接收新训练任务。
-新手册未提供旧版性能数值表时，目录不会虚构吞吐量基线，部分模型可能只有运行结果而没有性能评分。
+在“创建基准测试”中选择 model，填写工作空间挂载路径下的 .sh 文件和训练镜像。选择每组节点数（1、2、4 或 all）。留空手动分组框时按节点名自动分组，剩余不足一组的节点会跳过。手动分组时每行写一组，节点名用逗号分隔，提交前可以预览。提交后在基准测试详情查看各组状态和日志。
 
+模型任务按每个 Pod 分配的 HCU 数量设置 NPROC_PER_NODE。Master 和 Worker 各自使用所在节点的分配数，自动和手动分组的脚本都可直接读取这个变量。脚本成功退出但没有内置评分时，报告为 UNRATED，任务仍正常完成。详情页的 Model 用户提交配置显示脚本路径和镜像。
 
-### 2026-11-03 现场升级验收
+基准结果目录由安装脚本的 RESULTS_DIR 设置。未填写时，安装器会创建 $PRIMUSBENCH_SRC/result。这个目录必须在所有目标节点用相同路径可读写。升级已有部署时，显式填写原来的 RESULTS_DIR 可继续读取之前的结果。任务容器启动后才会生成各组的训练日志。
 
-- Helm `primus-safe` 已由 revision 4 升级为 revision 5，状态 `deployed`；apiserver 和 Job Manager 滚动更新完成。
-- 实际发布差异仅包含 PrimusBench catalog ConfigMap、apiserver Deployment、Job Manager Deployment。
-- 运行中的 Job Manager 镜像为 `primus-safe/job-manager:ray-analysis-recovery-20261106-v1`，二进制 SHA256 已与本次构建产物核对一致。
-- `PRIMUSBENCH_MODEL_CODE_HOST_PATH` 指向 `bench_check/Megatron-LM-das`，`PRIMUSBENCH_SOURCE_HOST_PATH` 指向 `bench_check/primusbench`，`PRIMUSBENCH_COOKBOOK_HOST_PATH` 指向 `bench_check/train-cookbook-das`；两个安装节点均可读取相同共享目录。
-- 当前自动发现 48 个训练脚本；Chart/共享目录、Helm values、ConfigMap 和 apiserver 容器内目录文件的 SHA256 均为 `d71b770b97d08c42a543fc7a9f83e456aecd676fee751f090db5bda9056be62a`。
-- 已登录页面刷新后模型列表正常，用户确认无 checksum 错误；apiserver 日志记录模型列表接口返回 HTTP 200。
-- 重复运行 `--upgrade-primusbench` 检测到配置一致后直接退出，Helm revision 保持不变。
-- 离线归档 `primus-safe_job-manager_ray-analysis-recovery-20261106-v1.tar` 已保存在 `image-staging`，SHA256 为 `45595ad348827a4beccf9f6d3d295f28bd0331d5cda7d31678621401db9e3fe6`，同目录附有 `.tar.sha256` 文件。
+本次升级保留已有结果目录 /public/home/zhaoyu/zhougf/primusbench-results。API Server、Resource Manager、Job Manager 和基准任务统一使用该路径。zz-p2jfv 已重新生成执行资源并完成执行，目录挂载和日志生成正常。网络、算力和存储通过，健康检查报告版本和设备异常，模型组因用户脚本未设置 NPROC_PER_NODE 而退出，最终任务为 Failed。模型日志位于结果目录的 k8s-zzz/f3aa1846-6f56-4cbb-93b9-fb42cc8d1f98 下面，按执行批次保存在 logs/rank-0/model/model-training.log。
 
-上述目录升级阶段未启动 GPU 训练；当时缺少的 Megatron-Bridge、Megatron-Energon 已在后续模型环境修复中补齐。DiskPressure 节点仍需恢复后再接收训练任务。
+09 节点的 Helm revision 5 已验证自动分组分配 1 张 HCU、手动分组分配 2 张 HCU，NPROC_PER_NODE 与容器内可见设备数相同，两项短测试均完成。zz-p2jfv 原脚本的 8 卡验证已启动 8 个训练进程并进入训练阶段，在 240 秒验证窗口内未完成首个迭代。已修正报告解析使用旧目录前缀的问题，并恢复 zz-p2jfv 的历史报告引用。前端 30 项测试和相关 Go 测试已通过。
 
+模型测试使用用户提供的脚本和镜像，安装预检和模型运行无需生成或校验内置模型目录。升级时使用本版 API Server、Web、Resource Manager、Job Manager 和硬件基准镜像。
+
+硬件基准运行镜像沿用 `primus-safe-primusbench-script-20261111-v1.tar` 中的版本。分组和结果路径更新使用本版 API Server、Web、Resource Manager 和 Job Manager 镜像。四个更新镜像在 `primus-safe-primusbench-groups-results-20261111-v1.tar` 中，附同名 `.sha256` 文件，安装时与原硬件基准镜像包一起放入 IMAGE_ARCHIVE_DIR。离线安装将镜像包放到 `IMAGE_ARCHIVE_DIR`，按第 4 节准备镜像。本次 Job Manager、Resource Manager 和 Web 更新镜像保存在 `primus-safe-primusbench-model-report-20261111-v2.tar`，附同名 SHA-256 文件。升级时导入该包。训练镜像需包含 Bash、Python 3 和脚本所需的框架及库，并使用明确的版本标签或镜像摘要。自行构建硬件基准镜像时，基础镜像需提供 SHCA 工具和与当前通信栈匹配的 `all_reduce_perf`。
 
 ### 2026-11-03 帮助页面 403 权限修复
 
@@ -1435,76 +1442,6 @@ Web 镜像使用 `primus-safe/safe-web:help-permissions-20261103-v1`。两份源
 镜像增量包：`/path/to/image-staging/primus-safe-web-help-permissions-20261103.tar.gz`，同名`.sha256`校验文件及`.images.json`镜像清单。目标Web节点预加载该包。后续Helm升级保留 `--set-string web.image=primus-safe/safe-web:help-permissions-20261103-v1`；本次已通过正式Helm发布持久化该标签。
 
 验收同时检查外层 `/help/user`、`/help/operations` 和实际内嵌 `/manuals/user/index.html`、`/manuals/operations/index.html`，避免仅外层SPA返回200而误认为正常。过程与验证记录在 `/path/to/code/job_record/help-403-20261103/`。未修改训练、Agent配置或帮助文档正文。
-
-
-### 2026-11-03 模型训练环境修复
-
-训练脚本及两份重写生成工具统一使用 `PRIMUSBENCH_ASSIGNED_HCU_COUNT`、
-`PRIMUSBENCH_REQUESTED_HCU_COUNT` 等 HCU 变量。当前自动发现的全部脚本均经过分配证明、
-进程数超配拒绝和缺失证明拒绝回归；脚本数量由扫描结果确定，不在生成器中固定。
-用户保留的 `examples-00` 历史目录不参与此次修改或模型目录生成。
-
-安装器顶部新增 `PRIMUSBENCH_MODEL_IMAGE`，Chart 对应 `primusbench.modelImage`。
-Resource Manager 通过 `PRIMUSBENCH_DEFAULT_MODEL_IMAGE` 使用该默认值，仅模型任务采用此镜像；
-页面明确填写的模型镜像优先。检查任务仍使用原 PrimusBench runtime 镜像。
-本现场默认模型镜像为 `primus-safe/primusbench-model:py312-hcu-20261103-v1`，
-来自现场已有 DTK 2610 / Python 3.12 镜像。当前固定版本 Megatron core 要求 Python >= 3.12，
-不能直接使用旧 runtime 内的 Python 3.10 运行模型训练。
-
-固定版本的 Megatron-Bridge 和 Megatron-Energon 子模块已补齐；离线缓存位于
-`/path/to/primusbench-dependency-cache-20261103`，不更改上游子模块 URL 或版本。
-模型与 Resource Manager 新镜像归档保存在 `image-staging`，文件分别为：
-
-```text
-primus-safe_primusbench-model_py312-hcu-20261103-v1.tar
-primus-safe_resource-manager_model-hcu-20261103-v1.tar
-```
-
-每份归档附 `.tar.sha256` 校验文件。目标调度节点需要预加载默认模型镜像，
-控制器节点需要预加载 Resource Manager 镜像。修改默认镜像后使用本节专项升级命令并检查 dry-run 差异。
-
-运行中还需区分两类内存不足：`torch.OutOfMemoryError` 是 HCU 显存不足；Pod `OOMKilled`
-且进程收到 SIGKILL 是容器主机内存超限。当前 GPT 案例在现场其他进程占用显存时无法分配 8 GiB 梯度缓冲，
-不要停止无关进程来完成验收。Mixtral 验证案例会超过原 100 GiB 容器内存上限，验证任务改为 256 GiB；
-这只是验收任务配置，不擅自提高所有用户任务的默认资源。性能基线缺失时允许 UNRATED，不能据此声称性能达标。
-
-
-本轮模型环境修复已正式发布为 Helm revision 8，Resource Manager 使用
-`primus-safe/resource-manager:model-hcu-20261103-v1`，默认模型镜像为上述 Python 3.12 标签。
-运行中 Resource Manager 二进制 SHA256 为
-`cc5bed438444ebfd2b47091048b726ea42d087610ff65bc593f7b14eea522841`，与本次构建一致。
-模型目录 SHA256 已更新为 `fc33b0f73e1f5b28d6fb4b5d0d07dc7b9fa158b17ecdf7ece5d7dfb0c487ad77`。
-离线镜像 ID、大小和归档 SHA256 清单见 `image-staging/primusbench-model-hcu-20261103.images.json`。
-按用户最新要求，本轮只验证训练能够执行，不等待完整基准或性能数据，不将单步训练作为性能验收。
-
-
-### 模型训练执行验收最终结果（Helm revision 9）
-
-后续训练还发现 Qwen 脚本使用过时的 `--use-qk-norm`，已改为当前框架支持的
-`--qk-layernorm`，保留 Q/K 归一化语义。部分脚本原有固定 `--load/--save` 会绕过
-checkpoint 开关，现已移除固定参数，只由显式开关控制。两份生成工具同步修复，
-生成工具统一使用 `rewrite_hcu_megatron.py`，支持迁移带旧 marker 的训练脚本；当前脚本均通过重复运行幂等检查。
-
-当前全部 48 个脚本重新通过 144 项 HCU 分配场景回归，另通过 checkpoint 开关检查：
-关闭时不加载、不保存，开启时只使用指定路径。数量随实际脚本自动发现。
-
-模型目录最终 SHA256 为 `383a521d4e179d1159a4e4a3f2f254d1eae156d13ff6170a6c779dcec339dcfa`，
-已发布到 Helm revision 9。安装器路径检查通过，重复专项升级预览差异为空。
-
-执行验收任务 `model-hcu-fix-174916` 在 m09r2n09 使用 8 个 HCU 进程，
-页面模型镜像字段留空时自动选择 Python 3.12 默认镜像；三个独立源码目录挂载生效。
-选用原有 `qwen3/train_qwen3_0.6B` 案例，保持模型结构及全局 batch 配置，
-为兼容其 1 步学习率 warmup，最短验证设为 2 个训练步。
-现场已有 Qwen tokenizer 与独立重编码验证数据匹配，原始数据集未修改。
-
-2/2 训练步均完成，loss 为有限值，跳过与 NaN 次数均为 0。
-按用户“能执行训练即可、不需要训练跑出数据”的要求，在进入后续评估后主动停止此验收任务，
-未等待完整基准报告，不据此认定性能达标。平台历史若显示 stopped/failed，应结合主动停止记录判断，
-不能将主动停止状态当作这两步训练失败。
-
-验收证据：`/path/to/primusbench-model-hcu-fix-20261103-165734/acceptance`。
-原 GPT/Mixtral 大案例仍受现场其他进程占用显存限制，未宣称其完整训练通过；
-未停止或改动其他用户容器。256 GiB 是本次验收任务的内存配置，不是所有任务默认值。
 
 
 ### 2026-11-03 中英文用户手册更新
@@ -1543,7 +1480,7 @@ python3 Web/scripts/user-manual/generate.py
 
 ### 2026-11-03 缓存修复的源码、构建与安装固化（v3）
 
-该次交付的 Web 镜像为 `primus-safe/safe-web:user-guide-build-20261103-v3`，当时已同步安装脚本与 Chart 默认值。镜像包为 `/path/to/image-staging/primus-safe-web-user-guide-build-20261103-v3.tar.gz`，附 `.sha256` 与同前缀 `.images.json`。当前安装脚本使用第 30 节的新镜像，并通过 Helm 参数覆盖 Chart 中的历史默认值。
+该次交付的 Web 镜像为 `primus-safe/safe-web:user-guide-build-20261103-v3`，当时已同步安装脚本与 Chart 默认值。镜像包为 `/path/to/image-staging/primus-safe-web-user-guide-build-20261103-v3.tar.gz`，附 `.sha256` 与同前缀 `.images.json`。当前安装脚本使用第 1 节的镜像，并通过 Helm 参数覆盖 Chart 中的历史默认值。
 
 **唯一版本来源。** 修改`Web/scripts/user-manual/guide-data.json`后执行：
 
@@ -1615,9 +1552,9 @@ Job Manager 新增对 `traininganalysissessions.analysis.primus-safe.io` 的 get
 
 ## 30. 本次安装镜像、改名和验证结果（2026-11-09）
 
-### 默认镜像
+### 当时的镜像
 
-`SaFE/bootstrap/install.sh` 和本文第 1 节已同步以下默认值。同名环境变量仍可覆盖，其他组件的脚本默认值保持不变。
+下表为 2026-11-09 的历史镜像，当前安装以第 1 节和第 22 节为准。
 
 | 参数 | 默认镜像 | 用途 |
 |---|---|---|
@@ -1659,7 +1596,7 @@ docker load -i primus-safe-naming-validation-20261109-093109.tar
 | 加载设备模块的模板 | `SaFE/charts/primus-safe-cr/templates/addon_template/load_accelerator_module.yaml` |
 | 三个节点示例 | `SaFE/charts/primus-safe-cr/templates/nodes/mi300x-example.yaml`、`mi325x-example.yaml`、`mi355x-example.yaml`（同目录） |
 | node-agent HSL 链路检测 | `SaFE/node-agent/pkg/monitors/scripts/gpu_hsl_link_010.sh` |
-| 两个证书文件 | `Scripts/setup-certs/enterprise-issuing-ca.crt`、`Scripts/setup-certs/enterprise-root-ca.crt` |
+| 两个证书文件 | `Web/apps/safe/public/setup-certs/enterprise-issuing-ca.crt`、`Web/apps/safe/public/setup-certs/enterprise-root-ca.crt` |
 
 node-agent 的检测编号仍为 `010`，59 个检测项及策略、Chart 配置摘要已同步；证书内容和签名没有变化。运行所需的架构名、驱动名、库名、API/CRD 标识、原始驱动日志匹配和真实外部地址保留原值，避免影响调用。
 
@@ -1680,6 +1617,27 @@ node-agent 的检测编号仍为 `010`，59 个检测项及策略、Chart 配置
 | 本次安装文件更新 | Shell 语法、默认镜像与归档对应关系、环境变量覆盖及离线模板渲染检查通过 |
 | PyTorchJob、RayJob、PrimusBench 实际任务 | 未提交，待用户安装后验证 |
 
-安装后请分别确认：PyTorchJob 和 RayJob 能创建、启动并产生训练日志；PrimusBench 模型列表正常，基准及模型测试能启动，日志和任务状态可查看。本次目标是能执行，不要求训练效果或产出数据。
+当前版的安装验证按第 22 节执行。分别选择硬件检测和 model，检查任务启动、状态和日志。
 
 改名明细、修改前备份及检查日志保存在仓库外：`/public/home/zhaoyu/.hygon-governance/platform-compliance/remediations/primus-safe/naming-20261109T093109Z/`。其中 `final-change-manifest.json` 记录逐文件变化，`整改结果.md` 记录验证详情和 8 项既有测试失败。
+
+
+### ANP 和证书打包
+
+新版本的预处理镜像把 ANP 资料放在 /preprocess/apps/anp，容器内的 ANP 库使用 /opt/anp/build。升级 AINIC 任务时，使用同一版本的调度组件、入口脚本和预处理镜像。已有缓存可通过 ANP_SOURCE_CACHE 指定。
+
+证书和安装脚本打包在 Web 的 setup-certs 目录。Authoring 从预处理镜像附带的文件安装证书。需要重新构建预处理镜像后，Authoring 才会使用新流程。
+
+## 安装预检耗时与 SSH 排查
+
+自动化预检使用已有免密配置，避免等待密码输入：
+
+    SSH_BATCH_MODE=yes bash SaFE/bootstrap/install.sh --dry-run
+
+看到 SSH/shared files check passed 后，脚本继续检查 Helm Release 和渲染安装清单。
+这一步可能超过几十秒；不要仅凭上一条 SSH 提示认定连接超时。
+如预检确实失败，先用同一用户和节点地址执行：
+
+    ssh -o BatchMode=yes -o ConnectTimeout=10 <用户>@<节点地址> hostname
+
+预检不安装组件。镜像构建还需要构建机能够访问基础镜像仓库及包仓库。

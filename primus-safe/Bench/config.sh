@@ -70,7 +70,7 @@ export NCCL_IB_RETRY_CNT=11
 if [[ "$ENABLE_AINIC" == "true" ]]; then
     export NCCL_IB_GID_INDEX=1
     export NCCL_NET_PLUGIN="${NCCL_NET_PLUGIN:-anp}"
-    export LD_LIBRARY_PATH="/opt/amd-anp/build:${LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH="/opt/anp/build:${LD_LIBRARY_PATH}"
 fi
 
 # ==============================================================================
@@ -87,7 +87,7 @@ export GPU_MAX_HW_QUEUES="${GPU_MAX_HW_QUEUES:-2}"
 export ENGINE="${ENGINE:-psync}"
 export RUNTIME="${RUNTIME:-30}"
 export BNIC="${BNIC:-50}"
-export BXGMI="${BXGMI:-315}"
+export BHSL="${BHSL:-315}"
 
 # ==============================================================================
 # Path Configuration (must precede sections that reference PRIMUSBENCH_PATH)
@@ -119,7 +119,7 @@ fi
 # ==============================================================================
 # Model Benchmark Configuration (requires ENABLE_MODEL_BENCHMARK=true)
 # ==============================================================================
-export MODEL_BENCHMARK_PRIMUS_REPO="${MODEL_BENCHMARK_PRIMUS_REPO:-https://github.com/AMD-AGI/Primus.git}"
+export MODEL_BENCHMARK_PRIMUS_REPO="${MODEL_BENCHMARK_PRIMUS_REPO:-${PRIMUS_REPOSITORY:-}}"
 export MODEL_BENCHMARK_PRIMUS_BRANCH="${MODEL_BENCHMARK_PRIMUS_BRANCH:-v0.7.0}"
 export MODEL_BENCHMARK_CONFIG="${MODEL_BENCHMARK_CONFIG:-${PRIMUSBENCH_PATH}/benchmarks/model_benchmark/configs/qwen3_8B-BF16-bench.yaml}"
 export MODEL_BENCHMARK_TRAIN_ITERS="${MODEL_BENCHMARK_TRAIN_ITERS:-50}"
@@ -152,6 +152,16 @@ export SPEEDTEST_ROUNDS="${SPEEDTEST_ROUNDS:-10}"
 # ==============================================================================
 # Helper function to print configuration
 # ==============================================================================
+_primus_hcu_display() {
+    case "${PRIMUS_SAFE_PLATFORM:-auto}" in
+        hcu|HCU|hygon) return 0 ;;
+        legacy|LEGACY) return 1 ;;
+    esac
+    if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
+    return 0
+}
+
 print_config() {
     echo "================================================================================"
     echo "                    PrimusBench Configuration"
@@ -193,7 +203,9 @@ print_config() {
     echo ""
     if [ "$ENABLE_MODEL_BENCHMARK" = "true" ]; then
     echo "Model Benchmark:"
-    echo "  PRIMUS_REPO:            $MODEL_BENCHMARK_PRIMUS_REPO"
+    if ! _primus_hcu_display; then
+        echo "  PRIMUS_REPO:            $MODEL_BENCHMARK_PRIMUS_REPO"
+    fi
     echo "  PRIMUS_BRANCH:          $MODEL_BENCHMARK_PRIMUS_BRANCH"
     echo "  CONFIG:                 ${MODEL_BENCHMARK_CONFIG:-<auto-detect>}"
     echo "  TRAIN_ITERS:            $MODEL_BENCHMARK_TRAIN_ITERS"

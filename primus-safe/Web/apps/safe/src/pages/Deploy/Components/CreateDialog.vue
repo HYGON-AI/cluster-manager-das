@@ -63,7 +63,7 @@
       <el-form-item :label="$t('deploy.pages_deploy_components_createdialog.environment_config_693557c9')">
         <div class="w-full flex flex-col gap-2">
           <div class="flex gap-2">
-            <el-button size="small" @click="loadCurrentEnv" :loading="loadingEnv"> {{ $t('deploy.pages_deploy_components_createdialog.load_current_e2c1d49d') }} </el-button>
+            <el-button size="small" @click="loadExistingEnv" :loading="loadingEnv"> {{ $t('deploy.pages_deploy_components_createdialog.load_current_e2c1d49d') }} </el-button>
             <el-button size="small" @click="clearEnvConfig"> {{ $t('deploy.pages_deploy_components_createdialog.clear_719ea396') }} </el-button>
           </div>
           <el-input
@@ -84,7 +84,7 @@
         <el-form-item :label="$t('deploy.pages_deploy_components_createdialog.control_plane_config_37348c2b')" prop="controlPlaneConfig">
           <div class="w-full flex flex-col gap-2">
             <div class="flex gap-2">
-              <el-button size="small" @click="loadCurrentEnv" :loading="loadingEnv"> {{ $t('deploy.pages_deploy_components_createdialog.load_current_e2c1d49d') }} </el-button>
+              <el-button size="small" @click="loadExistingEnv" :loading="loadingEnv"> {{ $t('deploy.pages_deploy_components_createdialog.load_current_e2c1d49d') }} </el-button>
               <el-button size="small" @click="clearLensConfigs"> {{ $t('deploy.pages_deploy_components_createdialog.clear_719ea396') }} </el-button>
             </div>
             <el-input
@@ -262,7 +262,7 @@ const removeImageVersion = (index: number) => {
   }
 }
 
-const loadCurrentEnv = async () => {
+const loadExistingEnv = async () => {
   try {
     loadingEnv.value = true
     const res: EnvConfigResponse = await getEnvConfig(form.type)
@@ -426,7 +426,7 @@ watch(
         currentImageVersions.value = {}
         showVersions.value = false
         loadComponents()
-        loadCurrentEnv()
+        loadExistingEnv()
       }
     }
   },

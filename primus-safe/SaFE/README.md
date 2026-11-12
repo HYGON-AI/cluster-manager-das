@@ -25,7 +25,7 @@ Requirements:
 - Run on a Kubernetes control-plane node
 - Kubernetes 1.21+, kubectl, Helm 3+
 
-If you need to bootstrap a Kubernetes cluster first, see: [Primus-SaFE-Bootstrap](https://github.com/AMD-AGI/Primus-SaFE/tree/main/Bootstrap)
+If you need to bootstrap a Kubernetes cluster first, see: [Primus-SaFE-Bootstrap](../Bootstrap)
 
 ### 🔄 Upgrade
 
@@ -112,5 +112,5 @@ All API references live under `docs/apis`. Start here:
 
 ## 📄 License
 
-This project is licensed under the Apache License 2.0. See the [LICENSE](https://github.com/AMD-AGI/Primus-SaFE/blob/main/LICENSE) file for details.
+This project is licensed under the Apache License 2.0. See the [LICENSE](../LICENSE) file for details.
 Third-party software and their licenses are listed in the LICENSE file. Users must comply with the respective licenses of these third-party projects when using or distributing Primus-SaFE.

@@ -21,7 +21,7 @@ if [[ "$ENABLE_AINIC" == "true" ]]; then
   echo "ANP enabled, using NCCL_NET_PLUGIN=anp"
   export NCCL_NET_PLUGIN=anp
   export UCX_TLS=tcp,self,sm
-  export LD_LIBRARY_PATH="/opt/amd-anp/build:$LD_LIBRARY_PATH"
+  export LD_LIBRARY_PATH="/opt/anp/build:$LD_LIBRARY_PATH"
 else
   echo "ANP disabled, using default network plugin"
 fi

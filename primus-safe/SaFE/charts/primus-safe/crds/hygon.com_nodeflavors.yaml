@@ -108,7 +108,7 @@ spec:
                     x-kubernetes-int-or-string: true
                   resourceName:
                     description: K8s accelerator resource name, e.g. "hygon.com/hcu"
-                      (preferred) or "amd.com/gpu" (legacy).
+                      (preferred) or "legacy plugin resource" (legacy).
                     type: string
                 required:
                 - quantity

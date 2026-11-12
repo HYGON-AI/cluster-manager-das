@@ -132,7 +132,7 @@ Response:
 
 ### Tab 1: Dashboard（总览）
 
-参考：https://tw325.primus-safe.amd.com/a2a-dashboard/dashboard
+参考：https://safe.example.com/a2a-dashboard/dashboard
 
 **顶部 4 个指标卡片：**
 - Calls Today：从 call-logs 按今天日期过滤计数
@@ -159,7 +159,7 @@ Response:
 
 ### Tab 2: Agent Registry（Agent 列表）
 
-参考：https://tw325.primus-safe.amd.com/a2a-dashboard/agents
+参考：https://safe.example.com/a2a-dashboard/agents
 
 **每个 Agent 一个卡片：**
 - 名称 + 版本（从 a2aAgentCard 解析）
@@ -176,7 +176,7 @@ Response:
 
 ### Tab 3: Invocations（调用历史）
 
-参考：https://tw325.primus-safe.amd.com/a2a-dashboard/invocations
+参考：https://safe.example.com/a2a-dashboard/invocations
 
 **表格：**
 - 列：Time, Caller, Target, Skill, Latency, Status, Error

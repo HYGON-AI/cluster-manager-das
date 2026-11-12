@@ -53,7 +53,7 @@ func TestRayLostCleanupGuardsAndUIDPrecondition(t *testing.T) {
 		attempt               int
 		oldReason, wantDelete bool
 	}{
-		{"failedCurrent", v1.WorkloadFailed, 1, false, true},
+		{"currentFailed", v1.WorkloadFailed, 1, false, true},
 		{"running", v1.WorkloadRunning, 1, false, false},
 		{"succeeded", v1.WorkloadSucceeded, 1, false, false},
 		{"staleDispatch", v1.WorkloadFailed, 2, false, false},

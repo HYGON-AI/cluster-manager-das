@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/amd-agi/container-event-exporter
+  repository: docker.io/primussafe/container-event-exporter
   pullPolicy: IfNotPresent
   tag: ""
 

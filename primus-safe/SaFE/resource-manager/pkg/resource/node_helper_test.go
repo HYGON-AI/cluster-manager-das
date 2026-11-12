@@ -29,7 +29,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 			name: "standard node",
 			node: &v1.Node{
 				TypeMeta: metav1.TypeMeta{
-					APIVersion: "amd.io/v1",
+					APIVersion: "example.org/v1",
 					Kind:       "Node",
 				},
 				ObjectMeta: metav1.ObjectMeta{
@@ -38,7 +38,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 				},
 			},
 			validate: func(t *testing.T, ref metav1.OwnerReference) {
-				assert.Equal(t, "amd.io/v1", ref.APIVersion)
+				assert.Equal(t, "example.org/v1", ref.APIVersion)
 				assert.Equal(t, "Node", ref.Kind)
 				assert.Equal(t, "test-node-1", ref.Name)
 				assert.Equal(t, types.UID("node-uid-123"), ref.UID)
@@ -52,7 +52,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 			name: "node with different API version",
 			node: &v1.Node{
 				TypeMeta: metav1.TypeMeta{
-					APIVersion: "amd.io/v2",
+					APIVersion: "example.org/v2",
 					Kind:       "Node",
 				},
 				ObjectMeta: metav1.ObjectMeta{
@@ -61,7 +61,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 				},
 			},
 			validate: func(t *testing.T, ref metav1.OwnerReference) {
-				assert.Equal(t, "amd.io/v2", ref.APIVersion)
+				assert.Equal(t, "example.org/v2", ref.APIVersion)
 				assert.Equal(t, "test-node-2", ref.Name)
 				assert.Equal(t, types.UID("node-uid-456"), ref.UID)
 			},
@@ -70,7 +70,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 			name: "node with long name",
 			node: &v1.Node{
 				TypeMeta: metav1.TypeMeta{
-					APIVersion: "amd.io/v1",
+					APIVersion: "example.org/v1",
 					Kind:       "Node",
 				},
 				ObjectMeta: metav1.ObjectMeta{
@@ -97,7 +97,7 @@ func TestGenNodeOwnerReference(t *testing.T) {
 func TestGenNodeOwnerReferenceFields(t *testing.T) {
 	node := &v1.Node{
 		TypeMeta: metav1.TypeMeta{
-			APIVersion: "amd.io/v1",
+			APIVersion: "example.org/v1",
 			Kind:       "Node",
 		},
 		ObjectMeta: metav1.ObjectMeta{

@@ -165,7 +165,7 @@ func TestGettersWithValues(t *testing.T) {
 	viper.Set(s3ExpireDay, 7)
 	viper.Set(rdmaResourcePrefixes, []string{"rdma/", "rdma/"})
 	viper.Set(imageSecret, "regcred")
-	viper.Set(domain, "amd.com")
+	viper.Set(domain, "example.com")
 	viper.Set(subDomain, "tw325")
 	viper.Set(ingress, "higress")
 	viper.Set(cicdEnable, true)
@@ -204,7 +204,7 @@ func TestGettersWithValues(t *testing.T) {
 	testifyassert.True(t, IsRdmaResourceName("rdma/hca_shared_devices_0"))
 	testifyassert.False(t, IsRdmaResourceName("example.com/not-rdma"))
 	testifyassert.Equal(t, "regcred", GetImageSecret())
-	testifyassert.Equal(t, "tw325.amd.com", GetSystemHost())
+	testifyassert.Equal(t, "tw325.example.com", GetSystemHost())
 	testifyassert.Equal(t, "higress", GetIngress())
 	testifyassert.True(t, IsCICDEnable())
 	testifyassert.Equal(t, "cicd", GetCICDRoleName())
@@ -318,10 +318,10 @@ func TestStringHelpers(t *testing.T) {
 // TestModelOptimizationClawBaseURLDerivation covers the domain-derived fallback.
 func TestModelOptimizationClawBaseURLDerivation(t *testing.T) {
 	viper.Reset()
-	viper.Set(domain, "amd.com")
-	testifyassert.Equal(t, "https://amd.com/claw-api/v1", GetModelOptimizationClawBaseURL())
+	viper.Set(domain, "example.com")
+	testifyassert.Equal(t, "https://example.com/claw-api/v1", GetModelOptimizationClawBaseURL())
 	viper.Set(subDomain, "tw325")
-	testifyassert.Equal(t, "https://tw325.amd.com/claw-api/v1", GetModelOptimizationClawBaseURL())
+	testifyassert.Equal(t, "https://tw325.example.com/claw-api/v1", GetModelOptimizationClawBaseURL())
 }
 
 // --- merged from proxy_test.go ---

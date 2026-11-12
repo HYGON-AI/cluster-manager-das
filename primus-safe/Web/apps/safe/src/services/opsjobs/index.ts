@@ -3,7 +3,6 @@
 import request from '@/services/request'
 import type { AxiosRequestConfig } from 'axios'
 import type {
-  PrimusBenchModelCatalog,
   PrimusBenchReportResponse,
   SubmitOpsjobsRequest,
   SubmitPrimusBenchRequest,
@@ -16,9 +15,6 @@ export const addOpsjobs = (data: SubmitOpsjobsRequest) => request.post('/opsjobs
 
 export const addPrimusBench = (data: SubmitPrimusBenchRequest): Promise<SubmitPrimusBenchResponse> =>
   request.post('/opsjobs/primusbench', data)
-
-export const getPrimusBenchModels = (workspaceId: string): Promise<PrimusBenchModelCatalog> =>
-  request.get('/opsjobs/primusbench/models', { params: { workspaceId } })
 
 export interface GetOpsjobsParams {
   type: string

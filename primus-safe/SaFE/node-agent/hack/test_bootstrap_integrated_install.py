@@ -5,39 +5,40 @@ import unittest
 NODE_AGENT_ROOT = Path(__file__).resolve().parents[1]
 SAFE_ROOT = NODE_AGENT_ROOT.parent
 BOOTSTRAP = SAFE_ROOT / "bootstrap" / "install.sh"
+PAGE_INSTALLER = SAFE_ROOT / "addons" / "install-builtin.sh"
 INTEGRATED_INSTALL = NODE_AGENT_ROOT / "deploy" / "integrated" / "install.sh"
 VALUES = NODE_AGENT_ROOT / "charts" / "node-agent" / "values.yaml"
 
 
 class BootstrapIntegratedInstallTest(unittest.TestCase):
     def test_bootstrap_uses_values_and_supported_integrated_entrypoint(self) -> None:
-        text = BOOTSTRAP.read_text(encoding="utf-8")
-        step = text[text.index('if should_run_step 7') :]
-
-        self.assertIn('load_integrated_node_agent_values "$NODE_AGENT_VALUES"', step)
-        self.assertIn('image_reference must be configured', text)
-        self.assertIn('yaml.safe_load', text)
-        self.assertNotIn('install_or_upgrade_helm_chart "node-agent"', step)
-        self.assertIn('deploy/integrated/install.sh', step)
-        self.assertIn('"${integrated_args[@]}"', step)
-        self.assertIn('--attempt-id "$NODE_AGENT_ATTEMPT"', step)
-        self.assertNotIn('--gate-attempt-id', step)
+        bootstrap = BOOTSTRAP.read_text(encoding="utf-8")
+        installer = PAGE_INSTALLER.read_text(encoding="utf-8")
+        self.assertIn("'nodeAgent':{'node_agent':", bootstrap)
+        self.assertIn("'image_reference':agent", bootstrap)
+        self.assertIn("'runtimeRoot':root", bootstrap)
+        self.assertNotIn('install_or_upgrade_helm_chart "node-agent"', bootstrap)
+        self.assertIn("AGENT_COMMAND=node-agent-only", installer)
+        self.assertIn("AGENT_COMMAND=verify-existing", installer)
+        self.assertIn('deploy/integrated/install.sh" "$AGENT_COMMAND"', installer)
+        self.assertIn('--values /input/values.yaml', installer)
+        self.assertNotIn('--gate-attempt-id', installer)
 
     def test_bootstrap_orders_policy_canary_before_integrated_install(self) -> None:
-        text = BOOTSTRAP.read_text(encoding="utf-8")
-        step = text[text.index('if should_run_step 7') :]
-
-        parent = step.index('deploy/integrated/prepare-parent-release.sh')
-        canary = step.index('deploy/integrated/prove-resource-manager.sh')
-        install = step.index('deploy/integrated/install.sh')
-        self.assertLess(parent, canary)
+        bootstrap = BOOTSTRAP.read_text(encoding="utf-8")
+        safe = bootstrap.index('ensure_release primus-safe primus-safe ')
+        rbac = bootstrap.index('  ensure_node_agent_canary_rbac', safe)
+        self.assertLess(safe, rbac)
+        installer = PAGE_INSTALLER.read_text(encoding="utf-8")
+        canary = installer.index('deploy/integrated/prove-resource-manager.sh')
+        install = installer.index('deploy/integrated/install.sh')
         self.assertLess(canary, install)
-        self.assertIn('--canary-receipt "$CANARY_RECEIPT"', step)
-        self.assertIn('--canary-receipt-digest "$CANARY_DIGEST"', step)
+        self.assertIn('--canary-receipt "$RECEIPT"', installer[install:])
+        self.assertIn('--canary-receipt-digest "$RECEIPT_SHA"', installer[install:])
 
     def test_runtime_identity_is_not_read_from_user_values(self) -> None:
-        text = BOOTSTRAP.read_text(encoding="utf-8")
-        parser = text[text.index('load_integrated_node_agent_values()') : text.index('ensure_opensearch_secret()')]
+        installer = PAGE_INSTALLER.read_text(encoding="utf-8")
+        parser = installer[installer.index("values=[a.get(") : installer.index("for value in values:")]
         for generated in (
             "deployment_mode",
             "expected_cluster_uid",
@@ -46,27 +47,20 @@ class BootstrapIntegratedInstallTest(unittest.TestCase):
             "anchor_uid",
             "script_policy_digest",
         ):
-            self.assertNotIn(f'value.get("{generated}")', parser)
+            self.assertNotIn(generated, parser)
+        self.assertIn("kubectl get namespace kube-system", installer)
+        self.assertIn('sha256sum "$RECEIPT"', installer)
 
     def test_generated_attempt_ids_remove_the_positive_timezone_sign(self) -> None:
-        bootstrap = BOOTSTRAP.read_text(encoding="utf-8")
-        step = bootstrap[bootstrap.index('if should_run_step 7') :]
         integrated = INTEGRATED_INSTALL.read_text(encoding="utf-8")
-
-        self.assertIn(
-            'NODE_AGENT_ATTEMPT_TIMESTAMP=${NODE_AGENT_ATTEMPT_TIMESTAMP/+/-}',
-            step,
-        )
-        self.assertIn(
-            'NODE_AGENT_ATTEMPT="bootstrap-integrated-${NODE_AGENT_ATTEMPT_TIMESTAMP}-$RANDOM"',
-            step,
-        )
-        self.assertIn('ATTEMPT_TIMESTAMP=${ATTEMPT_TIMESTAMP/+/-}', integrated)
-        self.assertIn('ATTEMPT_ID="integrated-${ATTEMPT_TIMESTAMP}-$RANDOM"', integrated)
-
-        generated = "bootstrap-integrated-20260813T203102+0800-31511".replace(
-            "+", "-", 1
-        )
+        start = integrated.index('if [[ -z "${ATTEMPT_ID}" ]]')
+        stop = integrated.index("|| die '--attempt-id is invalid'", start)
+        generation = integrated[start:stop]
+        self.assertIn('ATTEMPT_TIMESTAMP=${ATTEMPT_TIMESTAMP/+/-}', generation)
+        self.assertIn('ATTEMPT_ID="integrated-${ATTEMPT_TIMESTAMP}-$RANDOM"', generation)
+        installer = PAGE_INSTALLER.read_text(encoding="utf-8")
+        self.assertNotIn("--attempt-id", installer)
+        generated = "integrated-20260813T203102+0800-31511".replace("+", "-", 1)
         self.assertRegex(generated, r"^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$")
 
     def test_attempt_id_is_validated_before_runtime_image_proof(self) -> None:
@@ -88,7 +82,9 @@ class BootstrapIntegratedInstallTest(unittest.TestCase):
         ):
             self.assertIn(key, text)
         self.assertNotIn("\nmonitor:", text)
-        self.assertIn("historical `monitor:` values were not consumed", text)
+        self.assertIn("config_transition_id: ''", text)
+        self.assertNotIn("lock_token:", text)
+        self.assertNotIn("expected_cluster_uid:", text)
 
 
 if __name__ == "__main__":

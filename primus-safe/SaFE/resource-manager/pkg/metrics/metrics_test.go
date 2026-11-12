@@ -28,7 +28,7 @@ func TestMetricsRegisteredAndUsable(t *testing.T) {
 	ExporterSyncDuration.WithLabelValues("workload").Observe(0.05)
 	ExporterQueueDepth.WithLabelValues("fault").Set(2)
 	ExporterTTLDroppedTotal.WithLabelValues("model").Inc()
-	FaultCreatedTotal.WithLabelValues("gpu_xgmi").Inc()
+	FaultCreatedTotal.WithLabelValues("gpu_hsl").Inc()
 	FaultTaintTotal.WithLabelValues("add", "success").Inc()
 	FaultRetryExhaustedTotal.Inc()
 	OpsJobPhaseTotal.WithLabelValues("reboot", "Failed", "timeout").Inc()

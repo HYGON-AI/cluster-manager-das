@@ -1,6 +1,6 @@
 // Modified by Hygon Information Technology Co., Ltd., 2026.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   fillMissingKeys,
   toSnakeCase,
@@ -22,6 +22,7 @@ import {
   formatNodeInfo,
   calculateDefaultTime,
   isLogDownloadEnabledForHost,
+  isImagePasteBlocked,
 } from '../index'
 
 // ---------------------------------------------------------------------------
@@ -411,15 +412,33 @@ describe('calculateDefaultTime', () => {
 })
 
 describe('isLogDownloadEnabledForHost', () => {
-  it('disables log download on the Core42 public domain', () => {
-    expect(isLogDownloadEnabledForHost(true, 'core42.primus-safe.amd.com')).toBe(false)
+  afterEach(() => vi.unstubAllEnvs())
+  it('disables log download on an explicitly configured host', () => {
+    vi.stubEnv('VITE_LOG_DOWNLOAD_DISABLED_HOSTS', 'private.example.com')
+    expect(isLogDownloadEnabledForHost(true, 'PRIVATE.EXAMPLE.COM')).toBe(false)
   })
 
   it('keeps log download disabled when backend config is disabled', () => {
     expect(isLogDownloadEnabledForHost(false, 'safe.example.com')).toBe(false)
   })
 
-  it('keeps log download enabled for non-Core42 domains when backend config is enabled', () => {
+  it('keeps log download enabled for other domains when backend config is enabled', () => {
     expect(isLogDownloadEnabledForHost(true, 'safe.example.com')).toBe(true)
+  })
+})
+
+describe('isImagePasteBlocked', () => {
+  afterEach(() => vi.unstubAllEnvs())
+  it('blocks configured hosts and subdomains without matching unrelated suffixes', () => {
+    vi.stubEnv('VITE_IMAGE_PASTE_BLOCKED_HOSTS', 'private.example.com')
+    expect(isImagePasteBlocked('https://private.example.com/a.png')).toBe(true)
+    expect(isImagePasteBlocked('https://cdn.private.example.com/a.png')).toBe(true)
+    expect(isImagePasteBlocked('https://notprivate.example.com/a.png')).toBe(false)
+    expect(isImagePasteBlocked('https://example.org/private.example.com.png')).toBe(false)
+  })
+  it('allows public images when no restriction is configured', () => {
+    vi.stubEnv('VITE_IMAGE_PASTE_BLOCKED_HOSTS', '')
+    expect(isImagePasteBlocked('https://example.org/a.png')).toBe(false)
+    expect(isImagePasteBlocked('invalid-url')).toBe(true)
   })
 })

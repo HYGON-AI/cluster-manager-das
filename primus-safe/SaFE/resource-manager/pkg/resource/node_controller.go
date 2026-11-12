@@ -104,6 +104,8 @@ func (r *NodeReconciler) isNodeRelevantFieldChanged(oldNode, newNode *v1.Node) b
 		oldNode.GetSpecWorkspace() != newNode.GetSpecWorkspace() ||
 		oldNode.Status.MachineStatus.Phase != newNode.Status.MachineStatus.Phase ||
 		oldNode.Status.ClusterStatus.Phase != newNode.Status.ClusterStatus.Phase ||
+		(v1.GetAnnotation(newNode, v1.NodeImportedAnnotation) == v1.TrueStr &&
+			!commonfaults.IsTaintsEqualIgnoreOrder(oldNode.Status.Taints, newNode.Status.Taints)) ||
 		(v1.GetNodeLabelAction(oldNode) == "" && v1.GetNodeLabelAction(newNode) != "") ||
 		(v1.GetNodeAnnotationAction(oldNode) == "" && v1.GetNodeAnnotationAction(newNode) != "") ||
 		oldNode.GetDeletionTimestamp().IsZero() && !newNode.GetDeletionTimestamp().IsZero() {
@@ -218,7 +220,7 @@ func (r *NodeReconciler) getImportedClusterForNode(
 	return cluster, cluster.IsImported() || v1.GetAnnotation(adminNode, v1.NodeImportedAnnotation) == v1.TrueStr, nil
 }
 
-// reconcileImportedNode synchronizes inventory only. It deliberately bypasses
+// reconcileImportedNode synchronizes inventory and permitted scheduling changes. It bypasses
 // SSH probing, Kubespray scale-up/down, node reset/reboot and NodeTemplate jobs.
 func (r *NodeReconciler) reconcileImportedNode(
 	ctx context.Context, cluster *v1.Cluster, adminNode *v1.Node,
@@ -267,11 +269,19 @@ func (r *NodeReconciler) reconcileImportedNode(
 			return ctrlruntime.Result{}, err
 		}
 	}
-	if cluster.Spec.ImportPolicy != nil && cluster.Spec.ImportPolicy.AllowClusterResourceMutation &&
-		r.updateK8sNodeWorkspace(adminNode, k8sNode) {
-		k8sNode, err = k8sClients.ClientSet().CoreV1().Nodes().Update(ctx, k8sNode, metav1.UpdateOptions{})
+	if cluster.Spec.ImportPolicy != nil && cluster.Spec.ImportPolicy.AllowClusterResourceMutation {
+		taintsChanged, err := mergeImportedFaultTaints(adminNode, k8sNode)
 		if err != nil {
 			return ctrlruntime.Result{}, err
+		}
+		workspaceChanged := r.updateK8sNodeWorkspace(adminNode, k8sNode)
+		if taintsChanged || workspaceChanged {
+			// The resourceVersion guards concurrent changes. On conflict the
+			// controller retries with a fresh Node and recomputes the merge.
+			k8sNode, err = k8sClients.ClientSet().CoreV1().Nodes().Update(ctx, k8sNode, metav1.UpdateOptions{})
+			if err != nil {
+				return ctrlruntime.Result{}, err
+			}
 		}
 	}
 	if err = syncImportedAdminNode(ctx, r.Client, cluster, adminNode, k8sNode); err != nil {

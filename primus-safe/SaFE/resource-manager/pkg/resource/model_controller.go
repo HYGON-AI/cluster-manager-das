@@ -33,7 +33,8 @@ import (
 
 const (
 	// ModelFinalizer is the finalizer for Model resources
-	ModelFinalizer = "model.amd.com/finalizer"
+	ModelFinalizer       = "model.hygon.com/finalizer"
+	legacyModelFinalizer = "model.amd.com/finalizer"
 	// CleanupJobPrefix is the prefix for cleanup job names
 	CleanupJobPrefix = "cleanup-"
 	// DownloadJobPrefix is the prefix for download job names
@@ -43,7 +44,8 @@ const (
 	MaxFailoverAttempts = 3
 	// FailoverTriedAnnotation stores tried workspaces per path for failover tracking
 	// Value format: JSON map[string][]string where key is base PFS path and value is list of tried workspace names
-	FailoverTriedAnnotation = "model.amd.com/failover-tried"
+	FailoverTriedAnnotation       = "model.hygon.com/failover-tried"
+	legacyFailoverTriedAnnotation = "model.amd.com/failover-tried"
 )
 
 // ModelReconciler reconciles a Model object
@@ -84,7 +86,7 @@ func (r *ModelReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl
 	}
 
 	// 3. Add finalizer if needed (only for Local models that need cleanup)
-	if r.needsCleanup(model) && !controllerutil.ContainsFinalizer(model, ModelFinalizer) {
+	if r.needsCleanup(model) && !hasModelFinalizer(model) {
 		controllerutil.AddFinalizer(model, ModelFinalizer)
 		if err := r.Update(ctx, model); err != nil {
 			return ctrl.Result{}, err
@@ -159,16 +161,33 @@ func (r *ModelReconciler) needsCleanup(model *v1.Model) bool {
 	return model.Spec.Source.AccessMode == v1.AccessModeLocal
 }
 
+func hasModelFinalizer(model *v1.Model) bool {
+	return controllerutil.ContainsFinalizer(model, ModelFinalizer) ||
+		controllerutil.ContainsFinalizer(model, legacyModelFinalizer)
+}
+
+func removeModelFinalizers(model *v1.Model) {
+	controllerutil.RemoveFinalizer(model, ModelFinalizer)
+	controllerutil.RemoveFinalizer(model, legacyModelFinalizer)
+}
+
+func modelFailoverHistory(annotations map[string]string) string {
+	if data := annotations[FailoverTriedAnnotation]; data != "" {
+		return data
+	}
+	return annotations[legacyFailoverTriedAnnotation]
+}
+
 // handleDelete handles the deletion of a Model resource
 func (r *ModelReconciler) handleDelete(ctx context.Context, model *v1.Model) (ctrl.Result, error) {
 	// If no finalizer, nothing to do
-	if !controllerutil.ContainsFinalizer(model, ModelFinalizer) {
+	if !hasModelFinalizer(model) {
 		return ctrl.Result{}, nil
 	}
 
 	// Only cleanup for Local models
 	if !r.needsCleanup(model) {
-		controllerutil.RemoveFinalizer(model, ModelFinalizer)
+		removeModelFinalizers(model)
 		if err := r.Update(ctx, model); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -187,7 +206,7 @@ func (r *ModelReconciler) handleDelete(ctx context.Context, model *v1.Model) (ct
 		if err != nil {
 			klog.ErrorS(err, "Failed to construct cleanup job", "model", model.Name)
 			// If we can't construct cleanup job, still remove finalizer to allow deletion
-			controllerutil.RemoveFinalizer(model, ModelFinalizer)
+			removeModelFinalizers(model)
 			if updateErr := r.Update(ctx, model); updateErr != nil {
 				return ctrl.Result{}, updateErr
 			}
@@ -197,7 +216,7 @@ func (r *ModelReconciler) handleDelete(ctx context.Context, model *v1.Model) (ct
 		if err := r.Create(ctx, job); err != nil {
 			klog.ErrorS(err, "Failed to create cleanup job", "model", model.Name)
 			// If we can't create cleanup job, still remove finalizer to allow deletion
-			controllerutil.RemoveFinalizer(model, ModelFinalizer)
+			removeModelFinalizers(model)
 			if updateErr := r.Update(ctx, model); updateErr != nil {
 				return ctrl.Result{}, updateErr
 			}
@@ -217,7 +236,7 @@ func (r *ModelReconciler) handleDelete(ctx context.Context, model *v1.Model) (ct
 			klog.ErrorS(err, "Failed to delete cleanup job", "job", cleanupJobName)
 		}
 
-		controllerutil.RemoveFinalizer(model, ModelFinalizer)
+		removeModelFinalizers(model)
 		if err := r.Update(ctx, model); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -234,7 +253,7 @@ func (r *ModelReconciler) handleDelete(ctx context.Context, model *v1.Model) (ct
 			klog.ErrorS(err, "Failed to delete failed cleanup job", "job", cleanupJobName)
 		}
 
-		controllerutil.RemoveFinalizer(model, ModelFinalizer)
+		removeModelFinalizers(model)
 		if err := r.Update(ctx, model); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -1117,8 +1136,8 @@ func (r *ModelReconciler) getTriedWorkspaces(model *v1.Model, basePath string) [
 		return nil
 	}
 
-	data, ok := annotations[FailoverTriedAnnotation]
-	if !ok || data == "" {
+	data := modelFailoverHistory(annotations)
+	if data == "" {
 		return nil
 	}
 
@@ -1140,7 +1159,7 @@ func (r *ModelReconciler) setTriedWorkspaces(model *v1.Model, basePath string, w
 
 	// Read existing map
 	var triedMap map[string][]string
-	if data, ok := annotations[FailoverTriedAnnotation]; ok && data != "" {
+	if data := modelFailoverHistory(annotations); data != "" {
 		if err := json.Unmarshal([]byte(data), &triedMap); err != nil {
 			triedMap = make(map[string][]string)
 		}
@@ -1157,6 +1176,10 @@ func (r *ModelReconciler) setTriedWorkspaces(model *v1.Model, basePath string, w
 	}
 
 	annotations[FailoverTriedAnnotation] = string(jsonBytes)
+	// A model with old metadata keeps its history if the controller is rolled back.
+	if _, exists := annotations[legacyFailoverTriedAnnotation]; exists {
+		annotations[legacyFailoverTriedAnnotation] = string(jsonBytes)
+	}
 	model.SetAnnotations(annotations)
 }
 

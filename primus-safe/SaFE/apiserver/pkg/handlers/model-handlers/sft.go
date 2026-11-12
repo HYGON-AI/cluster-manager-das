@@ -563,7 +563,7 @@ func applyAinicSftWorkloadEnv(env map[string]string) {
 	env["RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING"] = "0"
 	env["NCCL_GDR_FLUSH_DISABLE"] = "1"
 	env["NCCL_IGNORE_CPU_AFFINITY"] = "1"
-	env["LD_LIBRARY_PATH"] = "/opt/amd-anp/build:/opt/rccl/build/release:/opt/rocm/lib"
+	env["LD_LIBRARY_PATH"] = "/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib"
 }
 
 func getSupportedPeftOptions(modelSize string) []string {

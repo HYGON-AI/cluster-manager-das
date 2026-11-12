@@ -22,7 +22,7 @@ type AddonTemplateResponseItem struct {
 	Version string `json:"version,omitempty"`
 	// The description of template
 	Description string `json:"description,omitempty"`
-	// Target gpu chip (amd or nvidia)
+	// Target gpu chip (legacy or nvidia)
 	GpuChip string `json:"gpuChip,omitempty"`
 	// Whether this template is required
 	Required bool `json:"required"`

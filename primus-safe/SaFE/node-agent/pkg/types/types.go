@@ -37,12 +37,12 @@ const (
 	// may be appended after this budget.
 	ConditionMessageMaxBytes = 4096
 
-	NodeStartupTimeLabel = "primus-safe.node.startup.time"
-	HygonHCUResource     = "hygon.com/hcu"
-	AMDResource          = "amd.com/gpu"
-	NVIDIAResource       = "nvidia.com/gpu"
-	AMDIdentification    = "feature.node.kubernetes.io/amd-gpu"
-	NVIDIAIdentification = "nvidia.com/gpu.present"
+	NodeStartupTimeLabel    = "primus-safe.node.startup.time"
+	HygonHCUResource        = "hygon.com/hcu"
+	LegacyGpuResource       = "amd.com/gpu"
+	NVIDIAResource          = "nvidia.com/gpu"
+	LegacyGpuIdentification = "feature.node.kubernetes.io/amd-gpu"
+	NVIDIAIdentification    = "nvidia.com/gpu.present"
 
 	FencePrefix             = "primus-safe.node-agent/"
 	FenceModeAnnotation     = FencePrefix + "mode"

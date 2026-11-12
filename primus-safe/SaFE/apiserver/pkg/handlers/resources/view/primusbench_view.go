@@ -32,39 +32,14 @@ type PrimusBenchStress struct {
 }
 
 type PrimusBenchModel struct {
-	Source         string `json:"source" binding:"required,oneof=case script"`
-	CaseId         string `json:"caseId,omitempty" binding:"max=128"`
-	ScriptPath     string `json:"scriptPath,omitempty" binding:"max=2048"`
-	Image          string `json:"image,omitempty" binding:"max=1024"`
-	DatasetPath    string `json:"datasetPath" binding:"required,max=1024"`
-	TokenizerPath  string `json:"tokenizerPath" binding:"required,max=1024"`
-	CheckpointPath string `json:"checkpointPath" binding:"required,max=1024"`
-	EnableLoad     bool   `json:"enableLoad"`
-	EnableSave     bool   `json:"enableSave"`
+	Source     string `json:"source" binding:"omitempty,oneof=script"`
+	CaseId     string `json:"caseId,omitempty" binding:"max=128"`
+	ScriptPath string `json:"scriptPath" binding:"required,max=2048"`
+	Image      string `json:"image" binding:"required,max=1024"`
 	// NodesPerGroup is a string to represent the special "all" value without
 	// overloading zero. NodeGroupMode is optional for older clients; the API
 	// infers it from whether nodeGroups is present.
 	NodesPerGroup string     `json:"nodesPerGroup,omitempty"`
 	NodeGroupMode string     `json:"nodeGroupMode,omitempty"`
 	NodeGroups    [][]string `json:"nodeGroups,omitempty"`
-}
-
-type PrimusBenchModelCatalog struct {
-	SchemaVersion  string                 `json:"schemaVersion"`
-	GeneratedAt    interface{}            `json:"generatedAt"`
-	SourceRevision interface{}            `json:"sourceRevision"`
-	CatalogSha256  string                 `json:"catalogSha256"`
-	ImageDigest    string                 `json:"imageDigest"`
-	Cases          []PrimusBenchModelCase `json:"cases"`
-}
-
-type PrimusBenchModelCase struct {
-	Id                 string                   `json:"id"`
-	Family             string                   `json:"family"`
-	Label              string                   `json:"label"`
-	Script             string                   `json:"script"`
-	SourceRevision     string                   `json:"sourceRevision,omitempty"`
-	ReferenceAvailable bool                     `json:"referenceAvailable"`
-	Dimensions         map[string]interface{}   `json:"dimensions,omitempty"`
-	References         []map[string]interface{} `json:"references,omitempty"`
 }

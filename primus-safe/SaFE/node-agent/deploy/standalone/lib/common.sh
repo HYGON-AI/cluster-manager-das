@@ -191,8 +191,8 @@ validate_config_bundle() {
     .schemaVersion == "primus-safe.node-agent.config/v1" and
     (.revision | test("^sha256:[0-9a-f]{64}$")) and
     (.scriptPolicyDigest | test("^sha256:[0-9a-f]{64}$")) and
-    (.monitors | type == "object" and length == 59) and
-    ([.monitors[] | (.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|210|30[1-9])$")) and
+    (.monitors | type == "object" and length == 60) and
+    ([.monitors[] | (.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|21[01]|30[1-9])$")) and
       (.script == ((.script|sub("_[0-9]{3}\\.sh$";"")) + "_" + .id + ".sh")) and
       (.toggle == "on" or .toggle == "off") and
       (.cronjob|test("^@every [1-9][0-9]*(ms|s|m|h)$")) and
@@ -203,8 +203,8 @@ validate_config_bundle() {
     .schemaVersion == "primus-safe.node-agent.config/v1" and
     (.revision | test("^sha256:[0-9a-f]{64}$")) and
     (.scriptPolicyDigest | test("^sha256:[0-9a-f]{64}$")) and
-    (.policies | type == "object" and length == 59) and
-    ([.policies[] | (.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|210|30[1-9])$")) and
+    (.policies | type == "object" and length == 60) and
+    ([.policies[] | (.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|21[01]|30[1-9])$")) and
       (.toggle == "on" or .toggle == "off") and
       ((.action // "") == "" or .action == "taint")] | all)
   ' "${policy}" >/dev/null || die 'fault-policy.yaml failed schema validation'

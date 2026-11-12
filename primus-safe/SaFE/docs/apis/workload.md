@@ -767,7 +767,7 @@ Partially update workload configuration (only when running).
     "IMAGE": "primussafe/buildah-runner:v2.329.0-3",
     "RESOURCES": "{\"replica\":1,\"cpu\":\"2\",\"gpu\":\"0\",\"memory\":\"8Gi\",\"sharedMemory\":\"4Gi\",\"ephemeralStorage\":\"100Gi\"}",
     "UNIFIED_JOB_ENABLE": "false",
-    "GITHUB_CONFIG_URL": "https://github.com/AMD-AGI/Primus-SaFE",
+    "GITHUB_CONFIG_URL": "https://github.com/example-org/training",
     "GITHUB_PAT": "your token"
   }
 }
@@ -1016,7 +1016,7 @@ Get Service information associated with the workload.
         "targetPort": 8080,
         "nodePort": 12345
     },
-    "externalDomain": "http://tas.primus-safe.amd.com/safe-cluster/safe-cluster-dev/test-infer-htmqc",
+    "externalDomain": "http://safe.example.com/safe-cluster/safe-cluster-dev/test-infer-htmqc",
     "internalDomain": "test-infer-htmqc.safe-cluster-dev.svc.cluster.local:8080",
     "clusterIp": "10.254.205.115",
     "type": "ClusterIP"

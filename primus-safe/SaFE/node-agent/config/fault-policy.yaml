@@ -55,6 +55,11 @@
       "id": "011",
       "toggle": "on"
     },
+    "gpu_hsl_link_010": {
+      "action": "taint",
+      "id": "010",
+      "toggle": "on"
+    },
     "gpu_hsl_status_012": {
       "action": "taint",
       "id": "012",
@@ -76,7 +81,6 @@
       "toggle": "on"
     },
     "gpu_kfd_008": {
-      "action": "taint",
       "id": "008",
       "toggle": "on"
     },
@@ -93,17 +97,11 @@
       "toggle": "on"
     },
     "gpu_topology_005": {
-      "action": "taint",
       "id": "005",
       "toggle": "on"
     },
     "gpu_version_003": {
       "id": "003",
-      "toggle": "on"
-    },
-    "gpu_hsl_link_010": {
-      "action": "taint",
-      "id": "010",
       "toggle": "on"
     },
     "net_dcb_pfc_109": {
@@ -242,7 +240,6 @@
       "toggle": "on"
     },
     "sys_pcie_bus_error_206": {
-      "action": "taint",
       "id": "206",
       "toggle": "on"
     },
@@ -254,12 +251,17 @@
       "id": "209",
       "toggle": "on"
     },
+    "sys_run_nhc_211": {
+      "action": "taint",
+      "id": "211",
+      "toggle": "on"
+    },
     "sys_timezone_208": {
       "id": "208",
       "toggle": "on"
     }
   },
-  "revision": "sha256:76da49ab8d35fecf9f5ec0cd5718d304f7cd9c38979fb18f1bf9f7a5bd49da89",
+  "revision": "sha256:071243954add0ea05f934ec01620198d7f306eae589686441a87749a83158449",
   "schemaVersion": "primus-safe.node-agent.config/v1",
-  "scriptPolicyDigest": "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b"
+  "scriptPolicyDigest": "sha256:4356fcd8cf67dc77ff33bbdc9b49b6d342db15e2e96d9ab7236fb0fcade65dba"
 }

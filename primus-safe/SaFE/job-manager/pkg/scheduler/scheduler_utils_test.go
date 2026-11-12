@@ -35,7 +35,7 @@ func TestFormatResourceName(t *testing.T) {
 		},
 		{
 			name:     "legacy GPU resource",
-			input:    common.AmdGpu,
+			input:    common.LegacyGpu,
 			expected: "gpu",
 		},
 		{
@@ -70,7 +70,7 @@ func TestFormatResourceName(t *testing.T) {
 
 func TestNormalizeAcceleratorResourcesPrefersHygonHcu(t *testing.T) {
 	resources := corev1.ResourceList{
-		common.AmdGpu:                        resource.MustParse("4"),
+		common.LegacyGpu:                     resource.MustParse("4"),
 		corev1.ResourceName(common.HygonHcu): resource.MustParse("8"),
 		corev1.ResourceCPU:                   resource.MustParse("16"),
 	}
@@ -79,22 +79,22 @@ func TestNormalizeAcceleratorResourcesPrefersHygonHcu(t *testing.T) {
 	hcu := result[corev1.ResourceName(common.HygonHcu)]
 	cpu := result[corev1.ResourceCPU]
 	assert.Equal(t, int64(8), hcu.Value())
-	_, hasLegacy := result[common.AmdGpu]
+	_, hasLegacy := result[common.LegacyGpu]
 	assert.False(t, hasLegacy)
 	assert.Equal(t, int64(16), cpu.Value())
 
 	legacyOnly := normalizeAcceleratorResources(corev1.ResourceList{
-		common.AmdGpu: resource.MustParse("4"),
+		common.LegacyGpu: resource.MustParse("4"),
 	})
 	legacyHcu := legacyOnly[corev1.ResourceName(common.HygonHcu)]
 	assert.Equal(t, int64(4), legacyHcu.Value())
-	_, hasLegacy = legacyOnly[common.AmdGpu]
+	_, hasLegacy = legacyOnly[common.LegacyGpu]
 	assert.False(t, hasLegacy)
 }
 
 func TestAcceleratorQuantityLegacyFallback(t *testing.T) {
 	resources := corev1.ResourceList{
-		common.AmdGpu: resource.MustParse("4"),
+		common.LegacyGpu: resource.MustParse("4"),
 	}
 
 	result, ok := acceleratorQuantity(resources, common.HygonHcu)

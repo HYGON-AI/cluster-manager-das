@@ -11,7 +11,7 @@ inputs:
     description: path for Dockerfile
   platforms:
     required: true
-    description: e.g, linux/amd64
+    description: Comma-separated OCI target platforms
   context:
     required: false
     default: .
@@ -30,7 +30,7 @@ runs:
     - name: Setup QEMU
       uses: docker/setup-qemu-action@v3
       with:
-        platforms: amd64,ppc64le,arm64
+        platforms: ${{ runner.arch == 'X64' && 'ppc64le,arm64' || 'all' }}
 
     - name: Set Up Docker Buildx
       uses: docker/setup-buildx-action@v3

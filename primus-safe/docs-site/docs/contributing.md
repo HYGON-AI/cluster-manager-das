@@ -7,7 +7,7 @@ title: Contributing
 
 Contributions to Primus-SaFE — code and docs — are welcome. The canonical guide (issues, PR
 workflow, CI checks, CODEOWNERS, security policy) lives in
-[`.github/CONTRIBUTING.md`](https://github.com/AMD-AGI/Primus-SaFE/blob/main/.github/CONTRIBUTING.md);
+[`Web/apps/safe/CONTRIBUTING.md`](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/Web/apps/safe/CONTRIBUTING.md);
 this page is a quick orientation.
 
 <!-- @test none: meta/contributor page — not product behavior. -->
@@ -28,7 +28,7 @@ this page is a quick orientation.
 Fork, branch from `main`, keep changes scoped, and open a PR describing *what* changed and *why*.
 Run the component checks before pushing (Go: `gofmt` / `go test ./...`; Python: `black` / `pytest`)
 and make sure CI passes. Full details and the required checks are in
-[`.github/CONTRIBUTING.md`](https://github.com/AMD-AGI/Primus-SaFE/blob/main/.github/CONTRIBUTING.md).
+[`Web/apps/safe/CONTRIBUTING.md`](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/Web/apps/safe/CONTRIBUTING.md).
 
 ## Documentation contributions
 
@@ -50,5 +50,5 @@ are in `docs-site/AGENTS.md`.
 
 ## License & security
 
-Contributions are licensed under [Apache 2.0](https://github.com/AMD-AGI/Primus-SaFE/blob/main/LICENSE).
+Contributions are licensed under [Apache 2.0](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/LICENSE).
 For security issues, do **not** open a public issue — follow the security policy in the repository.

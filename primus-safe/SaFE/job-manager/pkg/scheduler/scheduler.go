@@ -465,6 +465,9 @@ func (r *SchedulerReconciler) canScheduleWorkload(ctx context.Context, requestWo
 		isPreemptable, err = r.preempt(ctx, requestWorkload, scheduledWorkloads, leftResources)
 	}
 	if !hasEnoughQuota && !isPreemptable {
+		if nodeReason := r.pendingNodeReason(ctx, requestWorkload, workspace); nodeReason != "" {
+			reason = nodeReason
+		}
 		klog.Infof("the workload(%s) is not scheduled, reason: %s, request.resource: %s, left.resource: %s",
 			requestWorkload.Name, reason, string(jsonutils.MarshalSilently(requestResources)),
 			string(jsonutils.MarshalSilently(leftResources)))

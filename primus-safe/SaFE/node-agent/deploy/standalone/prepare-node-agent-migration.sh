@@ -9,10 +9,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -50,7 +50,6 @@ done
 [[ "${PHASE}" == inventory || "${PHASE}" == faults || "${PHASE}" == finalize ]] || die '--phase must be inventory, faults, or finalize'
 require_commands kubectl jq sha256sum python3 grep
 uid=$(cluster_uid)
-readonly FAULT_RESOURCE='faults.amd.com'
 readonly FAULT_GUARD="${MODULE_DIR}/hack/fault_ownership_guard.py"
 readonly UID_DELETE_HELPER="${MODULE_DIR}/hack/kubectl_delete_uid.py"
 [[ -r "${UID_DELETE_HELPER}" && ! -L "${UID_DELETE_HELPER}" ]] || \
@@ -171,11 +170,7 @@ collect_resource_manager_workloads() {
 }
 
 collect_primus_faults() {
-  if kubectl get crd "${FAULT_RESOURCE}" --ignore-not-found -o name | grep -qx "customresourcedefinition.apiextensions.k8s.io/${FAULT_RESOURCE}"; then
-    kubectl get "${FAULT_RESOURCE}" --request-timeout=30s -o json
-  else
-    printf '{"apiVersion":"amd.com/v1","items":[],"kind":"FaultList"}\n'
-  fi
+  python3 "${MODULE_DIR}/hack/fault_api.py"
 }
 
 classify_primus_faults() {
@@ -213,7 +208,7 @@ printf '%s\n' "${nodes}" > "${backup_dir}/nodes-before.json"
 printf '%s\n' "${selected_conditions}" > "${backup_dir}/selected-conditions.json"
 printf '%s\n' "${selected_taints}" > "${backup_dir}/selected-taints.json"
 fault_objects=$(collect_primus_faults)
-printf '%s\n' "${fault_objects}" > "${backup_dir}/faults/faults.amd.com.json"
+printf '%s\n' "${fault_objects}" > "${backup_dir}/faults/fault-inventory.json"
 fault_classification=$(classify_primus_faults "${nodes}" "${fault_objects}")
 fault_index=$(jq -c '.owned' <<< "${fault_classification}")
 ignored_faults=$(jq -c '.ignored' <<< "${fault_classification}")
@@ -226,7 +221,7 @@ printf '%s\n' "${ambiguous_faults}" > "${backup_dir}/ambiguous-faults.json"
 printf 'Migration phase: %s\n' "${PHASE}"
 printf 'primus-safe Conditions inventoried:\n%s\n' "$(jq . <<< "${selected_conditions}")"
 printf 'primus-safe taints inventoried:\n%s\n' "$(jq . <<< "${selected_taints}")"
-printf "$(_primus_platform_text 'Owned Node Agent Fault objects (amd.com/v1 only):\n%s\n' 'Owned Node Agent Fault objects (legacy API only):\n%s\n')" "$(display_fault_inventory "${fault_index}")"
+printf "Owned Node Agent Fault objects (legacy API only):\n%s\n" "$(display_fault_inventory "${fault_index}")"
 printf 'Retained non-Node-Agent Fault objects:\n%s\n' "$(display_fault_inventory "${ignored_faults}")"
 printf 'Ambiguous Fault objects (block every mutation):\n%s\n' "$(display_fault_inventory "${ambiguous_faults}")"
 log "audit backup: ${backup_dir}"
@@ -236,7 +231,7 @@ if [[ "${PHASE}" == inventory || "${DRY_RUN}" == true || -z "${CONFIRM_UID}" ]];
   exit 0
 fi
 assert_cluster_uid "${CONFIRM_UID}"
-[[ $(jq 'length' <<< "${ambiguous_faults}") -eq 0 ]] || die "$(_primus_platform_text "ambiguous faults.amd.com objects have no provable Node Agent ownership: ${ambiguous_faults}" "ambiguous legacy Fault objects have no provable Node Agent ownership: $(display_fault_inventory "${ambiguous_faults}")")"
+[[ $(jq 'length' <<< "${ambiguous_faults}") -eq 0 ]] || die "ambiguous legacy Fault objects have no provable Node Agent ownership: $(display_fault_inventory "${ambiguous_faults}")"
 [[ $(jq 'length' <<< "${ambiguous_taints}") -eq 0 ]] || die "candidate taints have unknown ownership/effect: ${ambiguous_taints}"
 
 if ! agent_workloads=$(collect_agent_workloads); then
@@ -258,30 +253,33 @@ if [[ "${PHASE}" == faults ]]; then
       die "Fault phase requires an owned/container-identified resource-manager to remain Available so finalizers and taints can converge: ${resource_manager_workloads}"
   fi
   while IFS= read -r item; do
-    name=$(jq -r '.name' <<< "${item}"); object_uid=$(jq -r '.uid' <<< "${item}")
-    current=$(kubectl get "${FAULT_RESOURCE}" "${name}" -o json)
+    name=$(jq -er '.name' <<< "${item}")
+    object_uid=$(jq -er '.uid' <<< "${item}")
+    fault_resource=$(jq -er '.resource' <<< "${item}")
+    fault_version=$(jq -er '.apiVersion' <<< "${item}")
+    current=$(kubectl get "${fault_resource}" "${name}" -o json)
     current_uid=$(jq -r '.metadata.uid' <<< "${current}")
     current_rv=$(jq -er '.metadata.resourceVersion' <<< "${current}")
-    [[ "${current_uid}" == "${object_uid}" ]] || die "Fault ownership changed: ${FAULT_RESOURCE}/${name}"
+    [[ "${current_uid}" == "${object_uid}" ]] || die "Fault ownership changed: ${fault_resource}/${name}"
     current_classification=$(classify_primus_faults "$(latest_nodes_json)" "$(jq -cn --argjson item "${current}" '{items:[$item]}')")
     [[ $(jq '.owned|length' <<< "${current_classification}") -eq 1 && $(jq '.ambiguous|length' <<< "${current_classification}") -eq 0 ]] || \
-      die "Fault no longer has provable Node Agent ownership: ${FAULT_RESOURCE}/${name}"
-    delete_result=$(python3 "${UID_DELETE_HELPER}" --resource "${FAULT_RESOURCE}" \
-      --api-version amd.com/v1 --kind Fault --name "${name}" --uid "${object_uid}" \
+      die "Fault no longer has provable Node Agent ownership: ${fault_resource}/${name}"
+    delete_result=$(python3 "${UID_DELETE_HELPER}" --resource "${fault_resource}" \
+      --api-version "${fault_version}" --kind Fault --name "${name}" --uid "${object_uid}" \
       --resource-version "${current_rv}" --propagation-policy Foreground --timeout-seconds 30) || \
-      die "Fault UID/resourceVersion-preconditioned deletion failed; finalizers were not forced: ${FAULT_RESOURCE}/${name}"
+      die "Fault UID/resourceVersion-preconditioned deletion failed; finalizers were not forced: ${fault_resource}/${name}"
     [[ "${delete_result}" == deleted ]] || \
-      die "Fault was not deleted by this exact request (${delete_result}): ${FAULT_RESOURCE}/${name}"
+      die "Fault was not deleted by this exact request (${delete_result}): ${fault_resource}/${name}"
     delete_deadline=$((SECONDS + 180))
     while :; do
-      current=$(kubectl get "${FAULT_RESOURCE}" "${name}" --ignore-not-found --request-timeout=15s -o json) || \
-        die "cannot verify Fault deletion: ${FAULT_RESOURCE}/${name}"
+      current=$(kubectl get "${fault_resource}" "${name}" --ignore-not-found --request-timeout=15s -o json) || \
+        die "cannot verify Fault deletion: ${fault_resource}/${name}"
       [[ -n "${current}" ]] || break
       current_uid=$(jq -er '.metadata.uid' <<< "${current}")
       [[ "${current_uid}" == "${object_uid}" ]] || \
-        die "a replacement Fault appeared after exact deletion; it was preserved: ${FAULT_RESOURCE}/${name}"
+        die "a replacement Fault appeared after exact deletion; it was preserved: ${fault_resource}/${name}"
       (( SECONDS < delete_deadline )) || \
-        die "Fault deletion/finalizer convergence timed out; finalizers were not forced: ${FAULT_RESOURCE}/${name}"
+        die "Fault deletion/finalizer convergence timed out; finalizers were not forced: ${fault_resource}/${name}"
       sleep 2
     done
   done < <(jq -c '.[]' <<< "${fault_index}")

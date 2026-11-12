@@ -13,10 +13,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -40,7 +40,7 @@ fi
 FOUND_PCI_REALLOC=0
 FOUND_IOMMU_PT=0
 # Optional flags (at least one required)
-FOUND_AMD_IOMMU=0
+FOUND_GPU_IOMMU=0
 FOUND_INTEL_IOMMU=0
 
 for cmd in `echo $CMDLINE`
@@ -52,7 +52,7 @@ do
     FOUND_IOMMU_PT=1
   fi
   if [[ "$cmd" == "amd_iommu=on" ]]; then
-    FOUND_AMD_IOMMU=1
+    FOUND_GPU_IOMMU=1
   fi
   if [[ "$cmd" == "intel_iommu=on" ]]; then
     FOUND_INTEL_IOMMU=1
@@ -65,9 +65,9 @@ if [ $FOUND_PCI_REALLOC -ne 1 ]; then
   exit 1
 fi
 
-# Check optional: amd_iommu=on OR intel_iommu=on OR iommu=pt (at least one)
-if [ $FOUND_AMD_IOMMU -ne 1 ] && [ $FOUND_INTEL_IOMMU -ne 1 ] && [ $FOUND_IOMMU_PT -ne 1 ]; then
-  echo "$(_primus_platform_text "Neither amd_iommu=on nor intel_iommu=on nor iommu=pt is configured in kernel boot args" "No supported IOMMU boot option is configured; consult the deployment documentation.")" >&2
+# Check that a supported IOMMU option is enabled (at least one)
+if [ $FOUND_GPU_IOMMU -ne 1 ] && [ $FOUND_INTEL_IOMMU -ne 1 ] && [ $FOUND_IOMMU_PT -ne 1 ]; then
+  echo "No supported IOMMU boot option is configured; consult the deployment documentation." >&2
   exit 1
 fi
 

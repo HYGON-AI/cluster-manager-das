@@ -23,12 +23,12 @@ const (
 	GeneralMCQ CustomEvalType = "general_mcq"
 )
 
-// ValidCustomEvalTypes contains all valid custom evaluation types
-var ValidCustomEvalTypes = []CustomEvalType{GeneralQA, GeneralMCQ}
+// SupportedEvalTypes contains all valid custom evaluation types
+var SupportedEvalTypes = []CustomEvalType{GeneralQA, GeneralMCQ}
 
-// IsValidCustomEvalType checks if an eval type is valid for custom datasets
-func IsValidCustomEvalType(evalType string) bool {
-	for _, t := range ValidCustomEvalTypes {
+// IsSupportedEvalType checks if an eval type is valid for custom datasets
+func IsSupportedEvalType(evalType string) bool {
+	for _, t := range SupportedEvalTypes {
 		if string(t) == evalType {
 			return true
 		}

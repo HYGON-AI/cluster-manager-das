@@ -181,7 +181,7 @@ export async function chatStream(
   const baseURL = `${import.meta.env.BASE_URL}`
   const url = `${baseURL}v1/agent/chat/stream`
 
-  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null
+  let reader: { read(): Promise<ReadableStreamReadResult<Uint8Array>>; cancel(reason?: unknown): Promise<void>; releaseLock(): void } | null = null
 
   try {
     const response = await fetch(url, {

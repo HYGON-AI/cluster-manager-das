@@ -100,7 +100,9 @@
   </el-dialog>
 </template>
 
-<script setup lang="ts">import { uiText as localizeUiText } from '@/i18n/locale'
+<script setup lang="ts">
+import { isImagePasteBlocked } from '@/utils'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useDark } from '@vueuse/core'
@@ -311,7 +313,7 @@ async function handlePasteImageUrl(event: ClipboardEvent) {
   if (!url) return
   const originalUrl = url
   url = normalizeImageUrl(url)
-  if (url.toLowerCase().includes('amd.com')) return
+  if (isImagePasteBlocked(url)) return
   // Skip private GitHub images (they have CORS restrictions)
   if (url.includes('private-user-images.githubusercontent.com')) {
     ElMessage.warning(

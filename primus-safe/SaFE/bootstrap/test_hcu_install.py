@@ -21,6 +21,7 @@ a=sys.argv[1:]
 with open(os.environ['HCU_TEST_LOG'],'a') as f: f.write(json.dumps(a)+'\\n')
 if 'get' in a and 'daemonset' in a:
     name=a[a.index('daemonset')+1]
+    if os.environ.get('HCU_TEST_LEGACY') == 'query-error': sys.exit(1)
     if name==os.environ.get('HCU_TEST_LEGACY'): print('daemonset.apps/'+name)
 ''')
         mock.chmod(0o755)
@@ -60,8 +61,15 @@ python3() { cat; }
             with self.subTest(legacy=legacy):
                 p = self.invoke('SKIP_DEVICES=false; devices', legacy)
                 self.assertNotEqual(p.returncode, 0)
-                self.assertIn('Legacy '+legacy, p.stderr)
+                self.assertIn('Legacy device component still exists in kube-system', p.stderr)
+                self.assertIn('migrate it before installing HCU components', p.stderr)
         self.assertFalse(any('apply' in call or 'delete' in call for call in self.calls()))
+
+    def test_device_inventory_error_blocks_install(self):
+        p = self.invoke('SKIP_DEVICES=false; devices', 'query-error')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('Cannot verify legacy device DaemonSets', p.stderr)
+        self.assertFalse(any('apply' in call for call in self.calls()))
 
     def test_install_waits_for_hcu_label_plugin_exporter_and_rdma(self):
         p = self.invoke('SKIP_DEVICES=false; devices')

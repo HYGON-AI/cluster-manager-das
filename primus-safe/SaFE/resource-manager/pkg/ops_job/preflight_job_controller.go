@@ -13,6 +13,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"hash/crc32"
 	"regexp"
 	"strconv"
@@ -46,7 +47,6 @@ import (
 )
 
 const (
-	primusBenchResultsRoot       = "/var/lib/primus-safe/primusbench-results"
 	primusBenchPortBase          = 46000
 	primusBenchPortCount         = 1000
 	primusBenchAttemptAnnotation = "primus-safe.io/primusbench-attempt-id"
@@ -366,7 +366,9 @@ func (r *PreflightJobReconciler) generatePreflightWorkload(ctx context.Context, 
 		}
 		workload.Spec.Env["PRIMUSBENCH_MPI_HOSTS"] = strings.Join(mpiHosts, ",")
 		workload.Spec.Env["PRIMUSBENCH_MPI_LAUNCHER_HOST"] = mpiHosts[0]
-		workload.Spec.Env["PRIMUSBENCH_RESULTS_ROOT"] = primusBenchResultsRoot
+		resultsRoot := commonprimusbench.ResultsRoot()
+		workload.Spec.Env["PRIMUSBENCH_RESULTS_ROOT"] = resultsRoot
+		workload.Spec.Env[primusBenchResultRootSingularEnv] = resultsRoot
 		for _, suite := range strings.Split(workload.Spec.Env["PRIMUSBENCH_SUITES"], ",") {
 			switch strings.ToLower(strings.TrimSpace(suite)) {
 			case "health", "network", "compute", "storage", "full":
@@ -378,7 +380,7 @@ func (r *PreflightJobReconciler) generatePreflightWorkload(ctx context.Context, 
 		// jobs over a dedicated range that does not overlap the dispatcher range.
 		port := primusBenchPortBase + int(crc32.ChecksumIEEE([]byte(job.UID))%primusBenchPortCount)
 		workload.Spec.Env["PRIMUSBENCH_PERFTEST_PORT"] = strconv.Itoa(port)
-		workload.Spec.Hostpath = append(workload.Spec.Hostpath, primusBenchResultsRoot, "/opt/hpc")
+		workload.Spec.Hostpath = append(workload.Spec.Hostpath, resultsRoot, "/opt/hpc")
 		// Health and network checks inspect every physical SHCA even for a
 		// single-node job, so do not let generic cross-node inference disable
 		// RDMA device injection.

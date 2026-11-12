@@ -23,18 +23,6 @@ export interface PrimusBenchNodeGroupPlan {
   manual: boolean
 }
 
-export interface PrimusBenchModelFormValues {
-  source: 'case' | 'script'
-  caseId: string
-  scriptPath: string
-  image: string
-  datasetPath: string
-  tokenizerPath: string
-  checkpointPath: string
-  enableLoad: boolean
-  enableSave: boolean
-}
-
 const compareNodeNames = (left: string, right: string) => (left < right ? -1 : left > right ? 1 : 0)
 const normalizedNodes = (nodes: readonly string[]) =>
   nodes.map((node) => node.trim()).filter(Boolean)
@@ -146,7 +134,7 @@ export function buildPrimusBenchNodeGroupPlan(
 }
 
 export function buildPrimusBenchModelPayload(
-  values: PrimusBenchModelFormValues,
+  values: Pick<NonNullable<SubmitPrimusBenchRequest['model']>, 'source' | 'scriptPath' | 'image'>,
   plan: PrimusBenchNodeGroupPlan,
 ): NonNullable<SubmitPrimusBenchRequest['model']> {
   return {

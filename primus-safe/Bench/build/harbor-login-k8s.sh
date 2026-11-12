@@ -4,10 +4,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_display_run() {
@@ -36,12 +36,12 @@ _primus_display_run() {
 # Usage:
 #   ./build/harbor-login-k8s.sh [REGISTRY_HOST]
 #
-# Default REGISTRY_HOST: harbor.oci-slc.primus-safe.amd.com
+# Specify the registry host as the first argument or with HARBOR_REGISTRY.
 #
 
 set -euo pipefail
 
-REGISTRY_HOST="${1:-harbor.oci-slc.primus-safe.amd.com}"
+REGISTRY_HOST="${1:-${HARBOR_REGISTRY:?Set HARBOR_REGISTRY or pass a registry host as the first argument}}"
 SECRET_NS="${HARBOR_SECRET_NAMESPACE:-harbor}"
 SECRET_NAME="${HARBOR_SECRET_NAME:-harbor-core}"
 SECRET_KEY="${HARBOR_ADMIN_PASSWORD_KEY:-HARBOR_ADMIN_PASSWORD}"

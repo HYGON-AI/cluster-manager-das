@@ -86,7 +86,7 @@
       "status": "archive artifact identified; complete decoded license/source review pending"
     },
     {
-      "path": "Bench/preflight/install/libbnxt_re-234.0.154.0.tar.gz",
+      "path": "Bench/preflight/install/libbnxt_re-234.0.154.0.tar",
       "source": null,
       "ref": "234.0.154.0 (filename only)",
       "license": null,
@@ -6262,10 +6262,6 @@
       "sha256": "0b637f7b0d390b28a2104a0a7a2785aaaf0c85b84a9f8aaaa96b2de6bb7da597"
     },
     {
-      "path": "3rdparty/primus-robust/charts/fault-manager/values-tw-project1.yaml",
-      "sha256": "edc927be6902bd792a60ffcb471bb4052c7b655f31e98daa9d25187b651a7e91"
-    },
-    {
       "path": "3rdparty/primus-robust/charts/fault-manager/values.yaml",
       "sha256": "48cd112e72f46fcb59603bbe46b1b26abf0b6fb64bbaf1ee31fc6742d82c71f0"
     },
@@ -7354,10 +7350,6 @@
       "sha256": "2cf738e3e0f1c9b45ac663aa4eb0fefe38ba1618d90b92e43cfee3b81ba7bee8"
     },
     {
-      "path": "3rdparty/primus-robust/charts/telemetry-gateway/values-tw-project1.yaml",
-      "sha256": "2e74738c0bf38958abaf44739664f30b08d9b93fbb944448db031f0bd8826aa4"
-    },
-    {
       "path": "3rdparty/primus-robust/charts/telemetry-gateway/values.yaml",
       "sha256": "b677b0032f7fd9ba3624f19228d32ebc042683362266790d05dc407eb0adc00a"
     },
@@ -7392,10 +7384,6 @@
     {
       "path": "3rdparty/primus-robust/charts/workload-manager/templates/serviceaccount.yaml",
       "sha256": "546c257485cf41d378d84d7ee40b37c11f00869bfc8d30cab6b8be7dfafedfe6"
-    },
-    {
-      "path": "3rdparty/primus-robust/charts/workload-manager/values-tw-project1.yaml",
-      "sha256": "e6f14f700c7c1f16e7930076bc4c9b28bf5f7b020ec09ab9c788f14e59395962"
     },
     {
       "path": "3rdparty/primus-robust/charts/workload-manager/values.yaml",

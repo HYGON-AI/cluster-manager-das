@@ -8,7 +8,7 @@ The Image API provides comprehensive management capabilities for container image
 An image represents a container image artifact stored in the internal Harbor registry, with the following key characteristics:
 
 * Image Import: Asynchronous process of pulling images from external registries and storing them in the internal Harbor registry.
-* Multi-Architecture Support: Automatically handles images built for different CPU architectures (amd64, arm64, etc.).
+* Multi-Architecture Support: Automatically handles images built for different CPU architectures (x86-64, ARM64, etc.).
 * Status Tracking: Provides real-time status updates during import operations, including layer-by-layer progress information.
 * Image Lifecycle: Manages the complete lifecycle from import to deletion, with detailed metadata and statistics.
 
@@ -69,7 +69,7 @@ An image represents a container image artifact stored in the internal Harbor reg
           "status": "ready",
           "id": 123,
           "size": 5368709120,
-          "arch": "amd64",
+          "arch": "arm64",
           "os": "linux",
           "digest": "sha256:abc123...",
           "includeType": "full",
@@ -83,7 +83,7 @@ An image represents a container image artifact stored in the internal Harbor reg
           "status": "ready",
           "id": 124,
           "size": 2147483648,
-          "arch": "amd64",
+          "arch": "arm64",
           "os": "linux",
           "digest": "sha256:def456...",
           "includeType": "full",
@@ -218,7 +218,7 @@ Import image from external registry to internal Harbor.
   "totalCount": 2,
   "items": [
     {
-      "imageName": "harbor.tas.primus-safe.amd.com/custom/library/busybox:20251113162030",
+      "imageName": "registry.example.com/custom/library/busybox:20251113162030",
       "workload": "my-busybox-workload",
       "status": "Succeeded",
       "createdTime": "2025-11-13T12:14:27Z",
@@ -226,7 +226,7 @@ Import image from external registry to internal Harbor.
       "log": "Image exported successfully"
     },
     {
-      "imageName": "harbor.tas.primus-safe.amd.com/custom/rocm/pytorch:20251113143015",
+      "imageName": "registry.example.com/custom/rocm/pytorch:20251113143015",
       "workload": "pytorch-training-001",
       "status": "Failed",
       "createdTime": "2025-11-13T11:30:15Z",
@@ -238,7 +238,7 @@ Import image from external registry to internal Harbor.
 ```
 
 **Field Description** (6 fields total):
-1. `imageName`: **Full** target image path in Harbor including registry (from ops_job.outputs.target), e.g. `harbor.tas.primus-safe.amd.com/custom/library/busybox:20251113162030`
+1. `imageName`: **Full** target image path in Harbor including registry (from ops_job.outputs.target), e.g. `registry.example.com/custom/library/busybox:20251113162030`
 2. `workload`: Source workload ID (from ops_job.inputs.workload)
 3. `status`: Export job status (from ops_job.phase): `Pending`/`Running`/`Succeeded`/`Failed`
 4. `createdTime`: Export job creation time (from ops_job.creation_time, RFC3339 format)

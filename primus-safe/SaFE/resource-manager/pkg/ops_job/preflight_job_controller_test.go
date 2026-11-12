@@ -122,6 +122,7 @@ func TestIsPreflightWorkload(t *testing.T) {
 // TestPreflightHandle drives the handle entry for both the pending-init and
 // workload-creation branches.
 func TestPreflightHandle(t *testing.T) {
+	t.Setenv("PRIMUSBENCH_RESULT_ROOT", "/shared/benchmark/result")
 	img := "registry.example/preflight:latest"
 	entry := "ZWNobyBoZWxsbw=="
 	res := &v1.WorkloadResource{Replica: 1, CPU: "4", Memory: "8Gi"}
@@ -179,8 +180,9 @@ func TestPreflightHandle(t *testing.T) {
 		assert.NoError(t, err)
 		wl := &v1.Workload{}
 		assert.NoError(t, cl.Get(context.Background(), client.ObjectKey{Name: "pj-guided"}, wl))
-		assert.Contains(t, wl.Spec.Hostpath, primusBenchResultsRoot)
-		assert.Equal(t, primusBenchResultsRoot, wl.Spec.Env["PRIMUSBENCH_RESULTS_ROOT"])
+		assert.Contains(t, wl.Spec.Hostpath, "/shared/benchmark/result")
+		assert.Equal(t, "/shared/benchmark/result", wl.Spec.Env["PRIMUSBENCH_RESULTS_ROOT"])
+		assert.Equal(t, "/shared/benchmark/result", wl.Spec.Env["PRIMUSBENCH_RESULT_ROOT"])
 		assert.Equal(t, "1", wl.Spec.Env["NNODES"])
 		assert.Equal(t, "n1", wl.Spec.Env["PRIMUSBENCH_MPI_HOSTS"])
 		assert.Equal(t, "n1", wl.Spec.Env["PRIMUSBENCH_MPI_LAUNCHER_HOST"])

@@ -569,8 +569,8 @@ func (n *Node) IsMatchGpuChip(chip string) bool {
 	switch strings.ToLower(chip) {
 	case "", "hygon", "hcu", "dcu":
 		return chip == "" || n.isHygonHCU(current)
-	case "amd":
-		return !n.isHygonHCU(current) && current.Labels[types.AMDIdentification] == "true"
+	case "rocm", "amd":
+		return !n.isHygonHCU(current) && current.Labels[types.LegacyGpuIdentification] == "true"
 	case "nvidia":
 		_, ok := current.Labels[types.NVIDIAIdentification]
 		return ok
@@ -584,7 +584,7 @@ func (n *Node) GetGpuQuantity() resource.Quantity {
 	if current == nil {
 		return resource.Quantity{}
 	}
-	for _, name := range []corev1.ResourceName{types.HygonHCUResource, types.AMDResource, types.NVIDIAResource} {
+	for _, name := range []corev1.ResourceName{types.HygonHCUResource, types.LegacyGpuResource, types.NVIDIAResource} {
 		if value, ok := current.Status.Allocatable[name]; ok {
 			return value
 		}

@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # cluster-manager-das
 
-HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提供训练前环境检查、训练启动与长稳保障、Kubernetes 运行期容错、训练 hang 根因诊断，以及 PyTorch 训练韧性库的海光 HCU 适配。
+HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提供训练前环境检查、训练启动与长稳保障、Kubernetes 运行期容错与可视化训练管理、训练 hang 根因诊断，以及 PyTorch 训练韧性库的海光 HCU 适配。
 
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
 
@@ -22,7 +22,9 @@ HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提
    hcu-envcheck    →    hcu-training-reliability    →   stack-analyzer
    （集群环境检查）      （裸金属/Slurm/Docker）         （Megatron 框架）
                         hygon-ft-k8s
-                        （Kubernetes）
+                        （Kubernetes 容错插件）
+                        primus-safe
+                        （Kubernetes 训练容错与观测平台，含训练前节点筛选）
                         ＋ hcu_resiliency_ext（可选，PyTorch 训练韧性库 HCU 适配）
 ```
 
@@ -71,6 +73,22 @@ HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提
 | 节点健康检查 | nodehealth-agent DaemonSet 周期执行 NHC | ✅ |
 | 节点恢复 | 多轮 IB 状态/带宽、NHC 与检查 Pod 验证通过后移除隔离 taint | ✅ |
 
+### 训练容错与观测平台（Kubernetes）：primus-safe
+
+基于上游 Primus-SaFE 进行海光 HCU 适配，通过 Web 控制台管理工作空间、节点和训练任务。任务以 SaFE `Workload` 统一管理，再生成 Kubeflow `PyTorchJob` 或 KubeRay `RayJob`。
+
+| 特性 | 介绍 | Released |
+| --- | --- | --- |
+| 网页创建训练任务 | 配置镜像、启动命令、节点与资源，提交 PyTorch 分布式训练或 RayJob 任务 | ✅ |
+| 训练故障恢复 | 按重试预算与恢复规则重建作业、重新调度，在任务详情查看状态和时间线 | ✅ |
+| 训练日志解析 | `training-analysis` 接入日志链路，识别训练异常及 Megatron、Slime、verl 等格式的训练指标 | ✅ |
+| 训练进度通知 | `training-notification` 按任务订阅发送训练进度、评估结果、checkpoint 信息与故障事件，支持飞书/蓝信 Webhook | ✅ |
+| 训练前节点筛选 | PrimusBench 执行健康、算力、网络与存储检查，展示逐节点结果、报告和日志 | ✅ |
+| 节点后台监测 | `node-agent` 持续检查节点健康，在控制台查看节点状态与故障 | ✅ |
+| 训练过程观测 | 查看任务日志、Pod 落点、HCU/CPU 资源曲线及 PyTorch TensorBoard | ✅ |
+
+断点续训需要训练脚本保存并加载 checkpoint；平台负责按配置重启与调度任务。`node-agent`、`training-analysis` 和 `training-notification` 需按[安装手册](primus-safe/INSTALL_SOURCE.md)通过组件模板部署。
+
 ### hang 根因诊断：stack-analyzer
 
 面向 Megatron 训练框架的 hang 诊断工具，区分单 rank 异常、通信组等待和连带阻塞。
@@ -104,6 +122,11 @@ cluster-manager-das/
 │   └── third-party/            #   子模块：flux、DeepEP
 ├── hcu-training-reliability/   # 长稳训练监控与故障恢复
 ├── hygon-ft-k8s/               # Kubernetes 训练容错
+├── primus-safe/                # Kubernetes 训练容错与观测平台
+│   ├── SaFE/                   #   后端服务、任务管理与部署配置
+│   ├── Web/                    #   Web 控制台
+│   ├── Bench/                  #   基准测试与环境检查
+│   └── 3rdparty/               #   训练控制器、日志链路与分析通知组件
 ├── stack-analyzer/             # hang 堆栈诊断
 └── hcu_resiliency_ext/         # PyTorch 训练韧性库 HCU 适配
     └── nvidia_resiliency_ext/  #   子模块：NVIDIA 上游源码（固定 commit）
@@ -135,6 +158,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 - [hcu-envcheck 快速开始](hcu-envcheck/README.md)
 - [hcu-training-reliability 源码启动](hcu-training-reliability/README.md)
 - [hygon-ft-k8s 快速开始](hygon-ft-k8s/README.md)
+- [primus-safe 安装与首次使用](primus-safe/README-CN.md#安装与首次使用)
 - [stack-analyzer 内置演示](stack-analyzer/README.md)
 - [端到端使用流程](docs/END_TO_END_WORKFLOW_CN.md)
 
@@ -145,18 +169,20 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 | hcu-envcheck | 源码运行，或使用自带独立 Python 的 `.run` 安装包 |
 | hcu-training-reliability | 源码直接运行（需具备 `setup.py` 声明的依赖），可选 `pip install -e .` |
 | hygon-ft-k8s | 构建控制器镜像后在管理节点 `bash start.sh install` |
+| primus-safe | 按[源码安装手册](primus-safe/INSTALL_SOURCE.md)准备 Kubernetes、HCU 运行环境、共享存储与镜像，通过 Helm 和配套脚本部署平台及所需组件 |
 | stack-analyzer | `pip install .` |
 | hcu_resiliency_ext | 在固定 commit 的上游源码上注入适配，见[安装说明](hcu_resiliency_ext/docs/INSTALLATION_CN.md) |
 
 ## 📘 使用指南
 
-各子项目的命令、配置、恢复流程和排障说明统一维护在子项目 `docs/` 中：
+各子项目的命令、配置、恢复流程和排障说明维护在对应 README、安装手册与 `docs/` 中：
 
 | 子项目 | 主要文档 |
 | --- | --- |
 | hcu-envcheck | [用户手册](hcu-envcheck/docs/USER_GUIDE.md)、[设计](hcu-envcheck/docs/DESIGN.md)、[能力与验证边界](hcu-envcheck/docs/KNOWN_LIMITATIONS.md) |
 | hcu-training-reliability | [部署与启动](hcu-training-reliability/docs/deployment_guide.md)、[故障恢复与日常操作](hcu-training-reliability/docs/recovery_workflow.md)、[配置参考](hcu-training-reliability/docs/config_guide.md) |
 | hygon-ft-k8s | [安装指南](hygon-ft-k8s/docs/INSTALLATION_CN.md)、[运行与恢复](hygon-ft-k8s/docs/OPERATIONS_AND_RECOVERY_CN.md)、[故障处理语义](hygon-ft-k8s/docs/FAULT_HANDLING_CN.md) |
+| primus-safe | [中文使用指南](primus-safe/README-CN.md)、[源码安装与升级](primus-safe/INSTALL_SOURCE.md)、[训练示例](primus-safe/docs/examples/)、[日志分析](primus-safe/3rdparty/training-analysis/README.md)、[训练通知](primus-safe/3rdparty/training-notification/README.md) |
 | stack-analyzer | [采集与分析操作手册](stack-analyzer/docs/COLLECTION_AND_ANALYSIS_CN.md)、[分析处理链路](stack-analyzer/docs/ANALYSIS_PIPELINE_CN.md) |
 
 ## 🔒 安全边界
@@ -164,6 +190,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 - 主动带宽、RCCL、完整筛机、故障模拟和恢复测试只能在已确认空闲的节点上执行。
 - `hcu-training-reliability` 当前可能按 `python` 关键字终止目标节点进程，要求训练节点独占。
 - `hygon-ft-k8s` 可能创建集群级资源、taint 节点、删除 Pod 并触发任务重建。
+- `primus-safe` 部署涉及 CRD 与集群级 RBAC，按已启用的恢复规则可能重建训练作业；节点检查组件的特权容器与主机挂载按安装手册配置。
 - `stack-analyzer` 需要 ptrace 权限；分析结果是诊断证据，不会自动执行驱逐。
 - `hcu_resiliency_ext` 只能在已验证的第三方库版本上使用。
 
@@ -172,6 +199,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 - Python ≥3.10，Bash，目标节点免密 SSH。
 - 训练框架：Megatron 系训练框架（stack-analyzer 拓扑分析与 hcu_resiliency_ext 适配场景）。
 - Kubernetes：需要 Volcano / Kubeflow Training Operator 配合（hygon-ft-k8s 前置条件）。
+- `primus-safe`：需要 Kubernetes、HCU 驱动与设备资源、共享存储及 kubectl/Helm；PyTorchJob 使用 Training Operator，RayJob 使用安装手册指定的配套 KubeRay，日志分析与通知需接入日志采集链路。
 - 资源调度：Slurm 由用户在工具外申请节点（hcu-envcheck），hcu-training-reliability 支持 Slurm 作业校验。
 
 ## 🛠️ 贡献指南

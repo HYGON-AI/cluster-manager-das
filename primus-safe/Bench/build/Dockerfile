@@ -215,9 +215,11 @@ RUN python3 -c "import transformer_engine; print(f'TE {transformer_engine.__vers
     || echo "WARNING: Transformer Engine not available"
 
 # --- Primus-Turbo (best-effort: requires matching PyTorch + CK versions) ---
-RUN set +e && \
+ARG PRIMUS_TURBO_REPOSITORY=
+RUN if [ -z "$PRIMUS_TURBO_REPOSITORY" ]; then echo "Skipping optional Turbo build: no repository configured"; exit 0; fi; \
+    set +e && \
     cd /opt && \
-    git clone --recursive https://github.com/AMD-AGI/Primus-Turbo.git && \
+    git clone --recursive "$PRIMUS_TURBO_REPOSITORY" Primus-Turbo && \
     cd Primus-Turbo && \
     git checkout ${PRIMUS_TURBO_COMMIT} && \
     git submodule update --init --recursive && \
@@ -233,10 +235,11 @@ RUN python3 -c "import primus_turbo; print('Primus-Turbo OK')" \
 
 # --- Pre-install Primus + Megatron-LM (pinned version for model benchmark) ---
 ARG PRIMUS_BRANCH=v0.7.0
+ARG PRIMUS_REPOSITORY=
 ENV PRIMUS_PREINSTALL_DIR=/opt/primus
 
-RUN git clone --depth=1 --branch ${PRIMUS_BRANCH} \
-        https://github.com/AMD-AGI/Primus.git ${PRIMUS_PREINSTALL_DIR} && \
+RUN : "${PRIMUS_REPOSITORY:?Set PRIMUS_REPOSITORY to the approved Primus Git source}" && \
+    git clone --depth=1 --branch "$PRIMUS_BRANCH" "$PRIMUS_REPOSITORY" "$PRIMUS_PREINSTALL_DIR" && \
     cd ${PRIMUS_PREINSTALL_DIR} && \
     git submodule update --init --depth=1 third_party/Megatron-LM && \
     echo "Primus ${PRIMUS_BRANCH} pre-installed at ${PRIMUS_PREINSTALL_DIR}"

@@ -110,6 +110,15 @@
       "timeoutSecond": 50,
       "toggle": "on"
     },
+    "gpu_hsl_link_010": {
+      "argumentSensitivity": [],
+      "consecutiveCount": 2,
+      "cronjob": "@every 300s",
+      "id": "010",
+      "script": "gpu_hsl_link_010.sh",
+      "timeoutSecond": 120,
+      "toggle": "on"
+    },
     "gpu_hsl_status_012": {
       "argumentSensitivity": [],
       "consecutiveCount": 2,
@@ -194,15 +203,6 @@
       "id": "003",
       "script": "gpu_version_003.sh",
       "timeoutSecond": 250,
-      "toggle": "on"
-    },
-    "gpu_hsl_link_010": {
-      "argumentSensitivity": [],
-      "consecutiveCount": 2,
-      "cronjob": "@every 300s",
-      "id": "010",
-      "script": "gpu_hsl_link_010.sh",
-      "timeoutSecond": 120,
       "toggle": "on"
     },
     "net_dcb_pfc_109": {
@@ -491,6 +491,16 @@
       "timeoutSecond": 120,
       "toggle": "on"
     },
+    "sys_run_nhc_211": {
+      "argumentSensitivity": [],
+      "arguments": [],
+      "consecutiveCount": 1,
+      "cronjob": "@every 1200s",
+      "id": "211",
+      "script": "sys_run_nhc_211.sh",
+      "timeoutSecond": 330,
+      "toggle": "on"
+    },
     "sys_timezone_208": {
       "argumentSensitivity": [],
       "cronjob": "@every 600s",
@@ -500,7 +510,7 @@
       "toggle": "on"
     }
   },
-  "revision": "sha256:76da49ab8d35fecf9f5ec0cd5718d304f7cd9c38979fb18f1bf9f7a5bd49da89",
+  "revision": "sha256:071243954add0ea05f934ec01620198d7f306eae589686441a87749a83158449",
   "schemaVersion": "primus-safe.node-agent.config/v1",
-  "scriptPolicyDigest": "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b"
+  "scriptPolicyDigest": "sha256:4356fcd8cf67dc77ff33bbdc9b49b6d342db15e2e96d9ab7236fb0fcade65dba"
 }

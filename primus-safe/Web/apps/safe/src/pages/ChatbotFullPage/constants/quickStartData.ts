@@ -2,7 +2,6 @@
 
 // Quick Start data configuration
 
-import { platformText } from '@/utils/platformText'
 export interface QuickStartCard {
   text: string
   value: string
@@ -99,9 +98,9 @@ export const agentModeQuickStart: QuickStartConfig = {
       value: 'Remove taints from nodes tus1-p13-g47 and tus1-p13-g48',
     },
     {
-      text: platformText('Create the test-ops workspace on the x-flannel cluster, specifying amd-mi325x-example as the node-flavor', 'Create the test-ops workspace on the x-flannel cluster, using an existing HCU node-flavor'),
+      text: 'Create the test-ops workspace on the x-flannel cluster, using an existing HCU node-flavor',
       value:
-        platformText('Create the test-ops workspace on the x-flannel cluster, specifying amd-mi325x-example as the node-flavor', 'Create the test-ops workspace on the x-flannel cluster, using an existing HCU node-flavor'),
+        'Create the test-ops workspace on the x-flannel cluster, using an existing HCU node-flavor',
     },
     {
       text: 'Move tus1-p1-g41 and tus1-p1-g33 from ray-cluster to prod',

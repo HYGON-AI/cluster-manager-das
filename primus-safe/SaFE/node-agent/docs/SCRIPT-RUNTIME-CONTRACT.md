@@ -1,4 +1,4 @@
-# 59 项检测脚本运行契约
+# 60 项检测脚本运行契约
 
 本文件说明每个 HCU 检测脚本在哪个命名空间执行、关键命令从哪里取得，以及命令缺失时的结果。机器可读的唯一清单是 [`script-runtime-contract.json`](script-runtime-contract.json)，静态校验入口是：
 
@@ -81,6 +81,7 @@ python3 hack/validate_script_runtime_contract.py --module-root .
 | 208 / `sys_timezone_208.sh` | `host:mount` | date [host] | `required-command-missing=>exit2` |
 | 209 / `sys_resource_pressure_209.sh` | `host:mount+pid` | awk,nproc [host] | `required-command-missing-or-proc-data-unparseable=>exit2` |
 | 210 / `sys_edac_210.sh` | `host:mount` | /sys/devices/system/edac/mc [host-interface] | `EDAC-absent=>exit0-not-applicable;present-but-unreadable-or-unparseable=>exit2` |
+| 211 / `sys_run_nhc_211.sh` | `host:mount+uts+ipc+net` | python3,nsenter,timeout [image]; run_nhc [vendor-host] | `execution-unavailable=>exit2;all-findings-filtered=>exit3` |
 | 301 / `disk_nvme_count_301.sh` | `container` | nvme,python3 [image] | `image-nvme-or-python3-missing=>exit2` |
 | 302 / `disk_nvme_health_302.sh` | `container` | nvme,python3 [image] | `image-nvme-or-python3-missing=>exit2` |
 | 303 / `disk_wekafs_d_state_303.sh` | `host:mount+pid` | findmnt,ps,awk,grep,sed [host] | `required-command-missing=>exit2` |

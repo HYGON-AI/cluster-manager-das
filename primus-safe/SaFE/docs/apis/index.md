@@ -104,4 +104,4 @@ All time fields use RFC3339 format: `2006-01-02T15:04:05`
 ## Contact
 
 For questions, please contact:
-- Project Repository: [GitHub](https://github.com/AMD-AGI/Primus-SaFE)
+- Project Repository: [GitHub](https://github.com/HYGON-AI/cluster-manager-das)

@@ -44,7 +44,6 @@ const chineseToEnglish = new Map(Object.entries({
   '修改目录后点击“刷新”即可重建当前任务唯一的 TensorBoard。': 'After changing the directory, click “Refresh” to rebuild the single TensorBoard for this task.',
   '选择已有 Secret': 'Select an existing Secret',
   '选择与现有节点匹配的 NodeFlavor': 'Select a NodeFlavor that matches the existing Nodes',
-  '已选择超过 8 个节点。下方按 DCU 展示的曲线会明显增加，Grafana 和 Prometheus 查询压力也会升高。': 'More than 8 Nodes are selected. Per-HCU charts below will increase significantly, as will Grafana and Prometheus query load.',
   '允许 SaFE 创建 Workspace、任务及其命名空间等业务资源；不修改 Kubernetes 控制面、驱动、CNI 或系统配置。': 'Allows SaFE to create business resources such as Workspaces, tasks, and their Namespaces; it does not modify the Kubernetes control plane, drivers, CNI, or system configuration.',
   '只需填写训练脚本绝对路径；脚本名称不限制为 train_*.sh。': 'Enter only the absolute path of the training script; the filename does not have to match train_*.sh.',
   '中文 / English': '中文 / English',
@@ -253,7 +252,7 @@ const exact = new Map(Object.entries({
   'Manage API keys for programmatic access.': '管理用于程序访问的 API Key。',
   'Manage platform users and roles.': '管理平台用户和角色。',
   'Manage SSH keys for secure access.': '管理用于安全访问的 SSH 密钥。',
-  'Manage your AMD LLM API Key binding to enable LLM services.': '管理 Hygon LLM API Key 绑定以启用 LLM 服务。',
+  'Manage your Accelerator LLM API Key binding to enable LLM services.': '管理 Hygon LLM API Key 绑定以启用 LLM 服务。',
   'Multiple keywords must all match': '多个关键词必须全部匹配',
   'Name, description, and cluster assignment': '名称、描述和集群分配',
   'Network connectivity issues': '网络连接问题',
@@ -454,14 +453,14 @@ for (const file of fs.readdirSync(root).filter((name) => name.endsWith('.ts') &&
   const source = fs.readFileSync(target, 'utf8')
   const updated = source.replace(/\{ en: ("(?:\\.|[^"\\])*")\s*, zh: ("(?:\\.|[^"\\])*") \}/g, (_, enJson, zhJson) => {
     const original = JSON.parse(enJson)
-    const en = (chineseToEnglish.get(original) ?? original).replace(/\bAMD\b/g, 'Hygon').replace(/\bDCU(s)?\b/g, 'HCU$1').replace(/\bXGMI\b/g, 'HSL')
+    const en = (chineseToEnglish.get(original) ?? original)
     const existingZh = JSON.parse(zhJson)
     const zhSource = /[\u3400-\u9fff]/.test(original)
       ? original
       : translatedChineseSources.has(original)
         ? existingZh
         : translateEnglish(original)
-    const zh = zhSource.replace(/\bAMD\b/g, 'Hygon').replace(/\bDCU(s)?\b/g, 'HCU$1').replace(/\bXGMI\b/g, 'HSL')
+    const zh = zhSource
     count += 1
     return `{ en: ${JSON.stringify(en)}, zh: ${JSON.stringify(zh)} }`
   })

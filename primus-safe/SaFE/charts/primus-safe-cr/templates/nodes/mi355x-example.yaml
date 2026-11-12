@@ -3,7 +3,7 @@
 # See LICENSE for license information.
 #
 
-{{- if .Values.nodeFlavors.amdExamples.enabled }}
+{{- if .Values.nodeFlavors.legacyExamples.enabled }}
 # The parameters should be modified according to the actual cluster environment.
 apiVersion: hygon.com/v1
 kind: NodeFlavor
@@ -13,10 +13,10 @@ metadata:
   annotations:
     meta.helm.sh/release-name: {{ .Release.Name }}
     meta.helm.sh/release-namespace: {{ .Release.Namespace }}
-  name: amd-mi355x-example
+  name: mi355x-example
 spec:
   cpu:
-    product: AMD_EPYC_9575F
+    product: EPYC_9575F
     quantity: "128"
   dataDisk:
     count: 8

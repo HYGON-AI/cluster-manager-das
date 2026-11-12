@@ -156,7 +156,7 @@ Common error codes:
 
 For questions, please:
 1. Check relevant sections in this documentation
-2. Submit issues: [GitHub Issues](https://github.com/AMD-AGI/Primus-SaFE)
+2. Submit issues: [GitHub Issues](https://github.com/HYGON-AI/cluster-manager-das)
 
 ## License
 

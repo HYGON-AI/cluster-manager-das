@@ -12,10 +12,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -24,7 +24,7 @@ _primus_platform_text() {
 # END PRIMUS HCU DISPLAY ADAPTER
 nsenter --target 1 --mount --uts --ipc --net --pid -- lsmod |grep 'amdgpu ' > /dev/null
 if [ $? -ne 0 ]; then
-  echo "$(_primus_platform_text "unable to find amdgpu module" "unable to find hcugpu module")"
+  echo "unable to find hcugpu module"
   exit 1
 fi
 

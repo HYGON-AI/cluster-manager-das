@@ -40,7 +40,7 @@ GOPROXY=http://goproxy.example.internal,direct \
 bash deploy/standalone/build-bundle.sh --output-dir /path/to/images
 ```
 
-脚本不限制构建节点、集群名称或项目绝对路径。基础镜像本地不存在时会自动拉取；构建时校验 Go 1.25.5、Ubuntu 22.04 和 amd64，并把实际 Image ID 纳入构建身份。最终只交付：
+脚本不限制构建节点、集群名称或项目绝对路径。基础镜像本地不存在时会自动拉取；构建时校验 Go 1.25.5、Ubuntu 22.04 和 x86-64，并把实际 Image ID 纳入构建身份。最终只交付：
 
 ```text
 primus-node-agent-<12位构建标识>.tar

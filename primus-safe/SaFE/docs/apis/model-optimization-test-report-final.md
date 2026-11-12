@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |------|------|
-| 环境 | `https://core42.primus-safe.amd.com` |
+| 环境 | 原测试站点（地址已脱敏；复测请使用自己的部署地址） |
 | 测试时间 | 2026-04-29 |
 | 镜像版本 | `apiserver:202604291309`（commit `5d0529f0`） |
 | 测试模型 | `qwen3-8b-4vdpm`（Qwen/Qwen3-8B，`/wekafs/models/Qwen-Qwen3-8B`） |

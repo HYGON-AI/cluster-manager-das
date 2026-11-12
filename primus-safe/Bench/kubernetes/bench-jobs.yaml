@@ -15,7 +15,7 @@ spec:
           - name: pytorch
             resources:
               limits:
-                amd.com/gpu: "8"
+                hygon.com/hcu: "8"
                 cpu: "72"
                 ephemeral-storage: 500Gi
                 memory: 2000Gi
@@ -24,7 +24,7 @@ spec:
                 rdma/hca_shared_devices_2: 1k
                 rdma/hca_shared_devices_3: 1k
               requests:
-                amd.com/gpu: "8"
+                hygon.com/hcu: "8"
                 cpu: "72"
                 ephemeral-storage: 500Gi
                 memory: 2000Gi
@@ -110,7 +110,7 @@ spec:
           - name: pytorch
             resources:
               limits:
-                amd.com/gpu: "8"
+                hygon.com/hcu: "8"
                 cpu: "72"
                 ephemeral-storage: 500Gi
                 memory: 2000Gi
@@ -119,7 +119,7 @@ spec:
                 rdma/hca_shared_devices_2: 1k
                 rdma/hca_shared_devices_3: 1k
               requests:
-                amd.com/gpu: "8"
+                hygon.com/hcu: "8"
                 cpu: "72"
                 ephemeral-storage: 500Gi
                 memory: 2000Gi

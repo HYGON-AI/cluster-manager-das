@@ -8,7 +8,7 @@ certify permission for pending components. 原 Copyright、LICENSE、NOTICE、�
 
 | 本地路径 | 已有来源证据及固定版本 | 许可与处理 |
 | --- | --- | --- |
-| 主仓库上游 | AMD-AGI/Primus-SaFE，main，`96275cea7ad9eddc91b852400c34275101f2d34c` | 代码/数据 Apache-2.0；上游文图 CC-BY-4.0。保留根 LICENSE，补齐 APACHE-2.0.txt。 |
+| 主仓库上游 | Advanced Micro Devices / Primus-SaFE，main，`96275cea7ad9eddc91b852400c34275101f2d34c` | 代码/数据 Apache-2.0；上游文图 CC-BY-4.0。保留根 LICENSE，补齐 APACHE-2.0.txt。 |
 | `3rdparty/Megatron-LM-das` | https://github.com/HYGON-AI/Megatron-LM-das.git ，`core_v0.18.2`，`52b4450c3ea3031615aa1e324334c5268a2ee6a7` | 保留组件 LICENSE 与 THIRD_PARTY_NOTICES.md，包含 NVIDIA BSD 风格条款及其他范围；内部依赖另核对。 |
 | `3rdparty/train-cookbook-das` | https://github.com/HYGON-AI/train-cookbook-das.git ，main，`d46ae0ef4d821d6ecaa68a6f0ceb40ec3c00deb0` | 组件 LICENSE 为 MIT；保留版权及许可全文。 |
 | `3rdparty/training-operator` | README/go.mod 指向 https://github.com/kubeflow/training-operator | 保留 Apache-2.0 LICENSE 及 third_party/library/license.txt 等依赖许可；复制源码精确 Commit 尚待确认，不能用镜像标签替代源码证据。 |
@@ -22,7 +22,7 @@ certify permission for pending components. 原 Copyright、LICENSE、NOTICE、�
 | `3rdparty/primusbench` | 需确认 examples、hcu、tools 等脚本的来源与原创/改编边界、适用许可及生成模板来源。 |
 | `3rdparty/training-analysis`、`3rdparty/training-notification` | 独立 Addon；需项目负责人确认原创归属、外部引用、许可及可追溯版本。本登记不擅自添加 HYGON 原创版权。 |
 | `3rdparty/hcu` | 设备清单需确认供应方、固定版本及授权。 |
-| `Bench/preflight/install/libbnxt_re-234.0.154.0.tar.gz` | 文件名不足以证明源码来源；补供应方、源码下载/版本与分发许可，保留归档内部声明。 |
+| `Bench/preflight/install/libbnxt_re-234.0.154.0.tar` | 文件名不足以证明源码来源；补供应方、源码下载/版本与分发许可，保留归档内部声明。 |
 | Crunchy PGO 嵌套 Chart | `3rdparty/primus-robust/charts/primus-robust-pgo/charts/pgo/LICENSE.txt` 是产品使用条款。需确认 Chart、镜像/容器的使用和再分发权限；不因 PostgreSQL 开源而改写产品许可。 |
 | `hashicorp/golang-lru` | training-operator 聚合许可包含 MPL-2.0；需锁定实际版本、依赖方式和准入结论。其 Secondary Licenses 段落提及 GPL，不代表已确认存在独立 GPL 组件。 |
 

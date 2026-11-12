@@ -29,7 +29,7 @@ import (
 )
 
 func TestBuildOptimizationResourceOverrideUsesOnlySelectedAccelerator(t *testing.T) {
-	for _, resourceName := range []string{common.HygonHcu, string(common.AmdGpu), common.NvidiaGpu} {
+	for _, resourceName := range []string{common.HygonHcu, string(common.LegacyGpu), common.NvidiaGpu} {
 		resources := buildOptimizationResourceOverride(8, 96, 1024, resourceName)
 
 		assert.Equal(t, "8", resources["gpu"])
@@ -53,7 +53,7 @@ func TestBuildOptimizationResourceOverrideUsesOnlySelectedAccelerator(t *testing
 }
 
 func TestValidateOptimizationGPUResourceName(t *testing.T) {
-	for _, resourceName := range []string{common.HygonHcu, string(common.AmdGpu), common.NvidiaGpu} {
+	for _, resourceName := range []string{common.HygonHcu, string(common.LegacyGpu), common.NvidiaGpu} {
 		actual, err := validateOptimizationGPUResourceName(resourceName)
 		assert.NoError(t, err)
 		assert.Equal(t, resourceName, actual)
@@ -73,7 +73,7 @@ func TestResolveOptimizationGPUResourceName(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "ws-annotated",
 			Annotations: map[string]string{
-				v1.GpuResourceNameAnnotation: common.AmdGpu,
+				v1.GpuResourceNameAnnotation: common.LegacyGpu,
 			},
 		},
 		Spec: v1.WorkspaceSpec{Cluster: "cluster-annotated", NodeFlavor: "flavor-hygon"},
@@ -134,7 +134,7 @@ func TestResolveOptimizationGPUResourceName(t *testing.T) {
 		ctx, workspaceAnnotated.Name, "",
 	)
 	assert.NoError(t, err)
-	assert.Equal(t, common.AmdGpu, resourceName)
+	assert.Equal(t, common.LegacyGpu, resourceName)
 
 	resourceName, err = h.resolveOptimizationGPUResourceName(
 		ctx, workspaceFlavor.Name, "",

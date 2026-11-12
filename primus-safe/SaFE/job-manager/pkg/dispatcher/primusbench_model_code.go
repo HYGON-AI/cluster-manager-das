@@ -48,6 +48,9 @@ func injectPrimusBenchModelCode(obj *unstructured.Unstructured, workload *v1.Wor
 	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) != v1.TrueStr || workload.Labels["primus-safe.io/primusbench-role"] != "model" {
 		return nil
 	}
+	if workload.Spec.Env["MODEL_SOURCE"] == "script" {
+		return nil
+	}
 	hostPath := strings.TrimSpace(os.Getenv(primusBenchModelCodeEnv))
 	if hostPath == "" {
 		return nil

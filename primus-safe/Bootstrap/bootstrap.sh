@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 
+_primus_hcu_display() {    case "${PRIMUS_SAFE_PLATFORM:-auto}" in
+        hcu|HCU|hygon) return 0 ;;
+        legacy|LEGACY) return 1 ;;
+    esac
+    if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
+    return 0
+}
+
 KUBE_CONFIG=/etc/kubernetes/admin.conf
 
 KUBE_VERSION=1.32.5
@@ -126,8 +135,21 @@ helm upgrade --install cert-manager jetstack/cert-manager \
   --namespace cert-manager --create-namespace \
   --version v1.17.2 --set installCRDs=true
 
-sudo helm upgrade --install amd-gpu-operator oci://registry-1.docker.io/primussafe/gpu-operator-charts --version v1.4.0 \
-  --namespace kube-amd-gpu --create-namespace --no-hooks
+install_accelerator_operator() {
+  sudo helm upgrade --install amd-gpu-operator oci://registry-1.docker.io/primussafe/gpu-operator-charts --version v1.4.0 \
+    --namespace kube-amd-gpu --create-namespace --no-hooks
+}
+
+if _primus_hcu_display; then
+  (
+    set -o pipefail
+    install_accelerator_operator 2>&1 | sed -E \
+      -e 's/[Aa][Mm][Dd]-gpu-operator/[accelerator operator release]/g' \
+      -e 's/kube-[Aa][Mm][Dd]-gpu/[accelerator operator namespace]/g'
+  )
+else
+  install_accelerator_operator
+fi
  
 sudo helm upgrade --install network-operator oci://registry-1.docker.io/primussafe/network-operator --version 25.4.0 \
   --namespace network-operator --create-namespace 

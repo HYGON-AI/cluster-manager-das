@@ -2,9 +2,10 @@ FROM alpine:3.17 AS build
 
 # Install kubectl.
 ENV K8S_VERSION v1.30.7
+ARG TARGETARCH
 
 RUN apk add --no-cache wget
-RUN wget -q https://dl.k8s.io/release/${K8S_VERSION}/bin/linux/amd64/kubectl
+RUN test -n "$TARGETARCH" && wget -q "https://dl.k8s.io/release/${K8S_VERSION}/bin/linux/${TARGETARCH}/kubectl"
 RUN chmod +x ./kubectl
 RUN mv ./kubectl /bin/kubectl
 

@@ -32,7 +32,7 @@ import (
 	jobutils "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/utils"
 )
 
-// syncerScheme builds a scheme with the amd/v1 types registered for fake clients.
+// syncerScheme builds a scheme with the workload API types registered for fake clients.
 func syncerScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
 	s := runtime.NewScheme()

@@ -18,7 +18,7 @@ metadata:
     primus-safe.workload.version: v1
     primus-safe.workload.kind: Deployment
   annotations:
-    primus-safe.gpu.resource.name: "amd.com/gpu"
+    primus-safe.gpu.resource.name: "hygon.com/hcu"
     # The main container name should match the configuration defined in the template below
     primus-safe.main.container: main
 data:
@@ -101,7 +101,7 @@ metadata:
     primus-safe.workload.version: v1
     primus-safe.workload.kind: PyTorchJob
   annotations:
-    primus-safe.gpu.resource.name: "amd.com/gpu"
+    primus-safe.gpu.resource.name: "hygon.com/hcu"
     # The main container name should match the configuration defined in the template below
     primus-safe.main.container: pytorch
 data:
@@ -787,7 +787,7 @@ data:
       serviceAccountName: monarch-client
       initContainers:
         - name: preprocess
-          image: harbor.oci-slc.primus-safe.amd.com/proxy/primussafe/preprocess:latest
+          image: registry.example.com/proxy/primussafe/preprocess:latest
           imagePullPolicy: IfNotPresent
           command: ["/bin/sh", "-c", "cp -r /preprocess/* /shared-data/"]
           securityContext:
@@ -802,7 +802,7 @@ data:
             mountPath: /shared-data
       containers:
         - name: main
-          image: harbor.oci-slc.primus-safe.amd.com/proxy/primussafe/monarch:latest
+          image: registry.example.com/proxy/primussafe/monarch:latest
           imagePullPolicy: Always
           terminationMessagePath: /dev/termination-log
           terminationMessagePolicy: File
@@ -885,7 +885,7 @@ data:
         schedulerName: kube-scheduler-plugins
         initContainers:
           - name: preprocess
-            image: harbor.oci-slc.primus-safe.amd.com/proxy/primussafe/preprocess:latest
+            image: registry.example.com/proxy/primussafe/preprocess:latest
             imagePullPolicy: IfNotPresent
             command: ["/bin/sh", "-c", "cp -r /preprocess/* /shared-data/"]
             securityContext:
@@ -900,7 +900,7 @@ data:
               mountPath: /shared-data
         containers:
           - name: main
-            image: harbor.oci-slc.primus-safe.amd.com/proxy/primussafe/monarch:latest
+            image: registry.example.com/proxy/primussafe/monarch:latest
             imagePullPolicy: Always
             env:
               # TorchFT timeout settings (increase from default 60s to reduce commit failures)
@@ -1000,7 +1000,7 @@ data:
                 hwIDAQAB
                 -----END PUBLIC KEY-----
             - name: OPENAI_BASE_URL
-              value: https://oci-slc.primus-safe.amd.com/api/v1/llm-proxy/v1
+              value: https://registry.example.com/api/v1/llm-proxy/v1
             - name: WORKLOAD_MANAGER_URL
               value: http://workloadmanager.agent-sandbox-system.svc.cluster.local:8080
             imagePullPolicy: IfNotPresent
@@ -1026,7 +1026,7 @@ data:
               && ln -sf iptables /shared/bin/iptables-legacy && ln -sf ip6tables /shared/bin/ip6tables-legacy
               && cp /musl-ld.so /shared/bin/ld-musl-x86_64.so.1 && ln -sf ld-musl-x86_64.so.1
               /shared/bin/libc.musl-x86_64.so.1 2>/dev/null || true)
-            image: harbor.oci-slc.primus-safe.amd.com/agent-sandbox/agent-sandbox-envd-injector:202604141639
+            image: registry.example.com/agent-sandbox/agent-sandbox-envd-injector:202604141639
             imagePullPolicy: IfNotPresent
             name: envd-injector
             resources: {}
@@ -1119,10 +1119,10 @@ spec:
             hwIDAQAB
             -----END PUBLIC KEY-----
         - name: OPENAI_BASE_URL
-          value: https://oci-slc.primus-safe.amd.com/api/v1/llm-proxy/v1
+          value: https://registry.example.com/api/v1/llm-proxy/v1
         - name: WORKLOAD_MANAGER_URL
           value: http://workloadmanager.agent-sandbox-system.svc.cluster.local:8080
-        image: harbor.oci-slc.primus-safe.amd.com/sync/lmsysorg/sglang:v0.5.9-rocm700-mi35x
+        image: registry.example.com/sync/lmsysorg/sglang:v0.5.9-rocm700-mi35x
         imagePullPolicy: IfNotPresent
         name: codeinterpreter
         readinessProbe:
@@ -1136,12 +1136,12 @@ spec:
           timeoutSeconds: 2
         resources:
           limits:
-            amd.com/gpu: "8"
+            hygon.com/hcu: "8"
             cpu: "96"
             ephemeral-storage: 1Ti
             memory: 1Ti
           requests:
-            amd.com/gpu: "8"
+            hygon.com/hcu: "8"
             cpu: "96"
             ephemeral-storage: 1Ti
             memory: 1Ti
@@ -1161,7 +1161,7 @@ spec:
         - sh
         - -c
         - cp /envd /shared/bin/envd && cp /tmux /shared/bin/tmux 2>/dev/null || true
-        image: harbor.oci-slc.primus-safe.amd.com/agent-sandbox/agent-sandbox-envd-injector:202604070913
+        image: registry.example.com/agent-sandbox/agent-sandbox-envd-injector:202604070913
         imagePullPolicy: IfNotPresent
         name: envd-injector
         resources: {}

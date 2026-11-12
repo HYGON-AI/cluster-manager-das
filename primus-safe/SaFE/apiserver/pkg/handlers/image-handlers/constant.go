@@ -5,10 +5,12 @@
 
 package image_handlers
 
+import "runtime"
+
 const (
 	OSArchFormat = "%s/%s"
 	DefaultOS    = "linux"
-	DefaultArch  = "amd64"
+	DefaultArch  = runtime.GOARCH
 	OsArchAll    = "ALL"
 )
 
@@ -43,7 +45,7 @@ const (
 	DestImageEnv = "DEST_IMAGE"
 
 	// upstream domain
-	UpstreamDomain = "UPSTREAM_DOMAIN"
+	UpstreamHostEnvKey = "UPSTREAM_DOMAIN"
 
 	ApiServiceName = "primus-safe-apiserver.primus-safe.svc.cluster.local:8088"
 )

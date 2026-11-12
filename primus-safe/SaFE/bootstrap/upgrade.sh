@@ -23,6 +23,8 @@ if ! command -v kubectl &> /dev/null; then
 fi
 
 NAMESPACE="primus-safe"
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+source "$SCRIPT_DIR/node-agent-upgrade.sh"
 
 install_or_upgrade_helm_chart() {
   local chart_name="$1"
@@ -192,6 +194,21 @@ if [[ -n "${proxy_services:-}" ]]; then
   services: $proxy_services" "$values_yaml"
 fi
 
+NODE_AGENT_UPGRADE=false
+if [[ "${install_node_agent:-y}" != n && ( "${CALLED_BY_CD:-false}" != true || "${PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE:-0}" == 1 ) ]]; then
+  agent_release=$(helm list -n "$NAMESPACE" --all --filter '^node-agent$' --short)
+  if [[ "$agent_release" == node-agent ]]; then
+    NODE_AGENT_UPGRADE=true
+    agent_tmp=$(mktemp -d)
+    trap 'rm -f -- "$agent_tmp/values.json" "$agent_tmp/options"; rmdir -- "$agent_tmp"' EXIT
+    build_node_agent_wrapper_args "$agent_tmp/values.json" "$agent_tmp/options"
+    node_agent_prepare_policy "$PWD/primus-safe" "$PWD/$values_yaml"
+  elif [[ "${PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE:-0}" == 1 ]]; then
+    echo 'Install node-agent from the Helm template page before requesting its CD upgrade.' >&2
+    exit 1
+  fi
+fi
+
 chart_name="primus-safe"
 if helm -n "$NAMESPACE" list | grep -q "^$chart_name "; then
   kubectl replace -f $chart_name/crds/ -n "$NAMESPACE" || kubectl create -f $chart_name/crds/ -n "$NAMESPACE"
@@ -241,58 +258,9 @@ echo "========================================="
 echo "🔧 Step 4: upgrade primus-safe data plane"
 echo "========================================="
 
-if [[ "${CALLED_BY_CD:-false}" == "true" ]]; then
-  echo "⏭️  Skipping node-agent upgrade (called by cd-deploy.sh)"
-elif [[ "${install_node_agent:-y}" == "n" ]]; then
-  echo "⏭️  Skipping node-agent upgrade (install_node_agent=n)"
-else
-  cd ./node-agent/charts/
-  src_values_yaml="node-agent/values.yaml"
-  if [ ! -f "$src_values_yaml" ]; then
-    echo "Error: $src_values_yaml does not exist"
-    exit 1
-  fi
-  values_yaml="node-agent/.values.yaml"
-  cp "$src_values_yaml" "${values_yaml}"
-
-  sed -i '/node_agent:/,/^[a-z]/ s/image_registry: .*/image_registry: "'"$safe_image"'"/' "$values_yaml"
-  sed -i "s/nccl_socket_ifname: \".*\"/nccl_socket_ifname: \"$ethernet_nic\"/" "$values_yaml"
-  sed -i "s/nccl_ib_hca: \".*\"/nccl_ib_hca: \"$rdma_nic\"/" "$values_yaml"
-  sed -i "s/^.*sub_domain:.*/  sub_domain: \"$sub_domain\"/" "$values_yaml"
-  sed -i "s/image_pull_secret: \".*\"/image_pull_secret: \"$IMAGE_PULL_SECRET\"/" "$values_yaml"
-  sed -i "s/gpu_driver: \".*\"/gpu_driver: \"${node_agent_gpu_driver:-6.12.12}\"/" "$values_yaml"
-  sed -i "s/rocm_version: \".*\"/rocm_version: \"${node_agent_rocm_version:-6.4}\"/" "$values_yaml"
-  sed -i "s/net_bnxt_load_204: \".*\"/net_bnxt_load_204: \"${node_agent_toggle_net_bnxt_load_204:-off}\"/" "$values_yaml"
-  sed -i "s/net_ainic_load_205: \".*\"/net_ainic_load_205: \"${node_agent_toggle_net_ainic_load_205:-off}\"/" "$values_yaml"
-  sed -i "s/net_ainic_devices_208: \".*\"/net_ainic_devices_208: \"${node_agent_toggle_net_ainic_devices_208:-off}\"/" "$values_yaml"
-  # WekaFS CSI container check defaults to "on" now that the script bug
-  # (matched pod name, not container name) has been fixed upstream. Sites
-  # that don't run WekaFS can disable it explicitly with
-  # node_agent_toggle_sys_csi_wekafs_309=off in .env.
-  sed -i "s/sys_csi_wekafs_309: \".*\"/sys_csi_wekafs_309: \"${node_agent_toggle_sys_csi_wekafs_309:-on}\"/" "$values_yaml"
-  sed -i "s/disk_nfs_exist_check_402: \".*\"/disk_nfs_exist_check_402: \"${node_agent_toggle_disk_nfs_exist_check_402:-off}\"/" "$values_yaml"
-
-  if [ -n "${node_agent_nfs_server:-}" ]; then
-    sed -i "s|nfs_server: \".*\"|nfs_server: \"${node_agent_nfs_server}\"|" "$values_yaml"
-  fi
-  if [ -n "${node_agent_nfs_server_path:-}" ]; then
-    sed -i "s|nfs_server_path: \".*\"|nfs_server_path: \"${node_agent_nfs_server_path}\"|" "$values_yaml"
-  fi
-  if [ -n "${node_agent_nfs_mount:-}" ]; then
-    sed -i "s|nfs_mount: \".*\"|nfs_mount: \"${node_agent_nfs_mount}\"|" "$values_yaml"
-  fi
-  if [ -n "${node_agent_nfs_type:-}" ]; then
-    sed -i "s|nfs_type: \".*\"|nfs_type: \"${node_agent_nfs_type}\"|" "$values_yaml"
-  fi
-  if [ -n "${node_agent_all_nfs_path:-}" ]; then
-    sed -i "s|all_nfs_path: \".*\"|all_nfs_path: \"${node_agent_all_nfs_path}\"|" "$values_yaml"
-  fi
-  if [ -n "${node_agent_resolv_search_domain:-}" ]; then
-    sed -i "s|resolv_search_domain: \".*\"|resolv_search_domain: \"${node_agent_resolv_search_domain}\"|" "$values_yaml"
-  fi
-
-  install_or_upgrade_helm_chart "node-agent" "$values_yaml"
-  rm -f "$values_yaml"
+if [[ "$NODE_AGENT_UPGRADE" == true ]]; then
+  kubectl rollout status deployment/primus-safe-resource-manager -n "$NAMESPACE" --timeout=5m
+  node_agent_rollout_integrated
 fi
 
 echo

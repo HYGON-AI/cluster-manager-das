@@ -59,7 +59,7 @@ func (e *UpstreamEvent) applyProgress(p types.ProgressProperties) bool {
 	return false
 }
 
-func upstreamData(domain, imageName string, data *UpstreamEvent) error {
+func publishUpstreamEvent(domain, imageName string, data *UpstreamEvent) error {
 	jsonData, err := json.Marshal(data)
 	if err != nil {
 		return err

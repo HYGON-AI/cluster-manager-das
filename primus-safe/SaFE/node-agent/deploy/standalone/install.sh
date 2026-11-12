@@ -140,7 +140,7 @@ legacy_taints=$(jq --arg value "${TAINT_VALUE}" '[.items[] as $n | ($n.spec.tain
 configured_ids=$(jq -c '[.policies[].id] | unique' "${CONFIG_DIR}/fault-policy.yaml")
 taint_ids=$(jq -c '[.policies[] | select(.toggle=="on" and .action=="taint") | .id] | unique' "${CONFIG_DIR}/fault-policy.yaml")
 unknown_owned_conditions=$(jq --arg reason "${CONDITION_REASON}" --argjson ids "${configured_ids}" '[.items[] as $n | ($n.status.conditions // [])[] | select(.type|startswith("primus-safe.")) | select(.reason==$reason) | (.type|ltrimstr("primus-safe.")) as $id | select(($ids|index($id))==null) | {node:$n.metadata.name,type,reason}]' <<< "${all_nodes}")
-[[ $(jq 'length' <<< "${unknown_owned_conditions}") -eq 0 ]] || die "owned Conditions reference IDs absent from the current 59-item config: ${unknown_owned_conditions}"
+[[ $(jq 'length' <<< "${unknown_owned_conditions}") -eq 0 ]] || die "owned Conditions reference IDs absent from the current 60-item config: ${unknown_owned_conditions}"
 invalid_owned_taints=$(jq --arg value "${TAINT_VALUE}" --argjson ids "${taint_ids}" '[.items[] as $n | ($n.spec.taints // [])[] | select(.value==$value and .effect=="NoSchedule") | select(.key|startswith("primus-safe.")) | (.key|ltrimstr("primus-safe.")) as $id | select(($ids|index($id))==null) | {node:$n.metadata.name,key,value,effect}]' <<< "${all_nodes}")
 [[ $(jq 'length' <<< "${invalid_owned_taints}") -eq 0 ]] || die "owned taints reference an absent/non-taint policy ID: ${invalid_owned_taints}"
 
@@ -271,8 +271,8 @@ run_state_transition_guard || \
 
 # Kind alone is not ownership. Only the Primus-SaFE API resource is inspected;
 # unrelated products and parent-only 501/502/Kubernetes Faults are retained.
-if kubectl get crd faults.amd.com --ignore-not-found -o name | grep -qx 'customresourcedefinition.apiextensions.k8s.io/faults.amd.com'; then
-  fault_objects=$(kubectl get faults.amd.com --request-timeout=30s -o json)
+fault_objects=$(python3 "${MODULE_DIR}/hack/fault_api.py") || die 'could not inventory Fault objects'
+if [[ $(jq '.items | length' <<< "${fault_objects}") -gt 0 ]]; then
   fault_classification=$(jq -cn --argjson nodes "${all_nodes}" --argjson faults "${fault_objects}" \
     '{nodes:$nodes,faults:$faults}' |
     python3 "${MODULE_DIR}/hack/fault_ownership_guard.py" \

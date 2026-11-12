@@ -61,5 +61,6 @@ workload:
     enabled: false
   k8s:
     enabled: true
-    gpuResourceName: "amd.com/gpu"
+    # Match the HCU extended resource used by the parent chart. Override for another device plugin.
+    gpuResourceName: "hygon.com/hcu"
     namespaces: []

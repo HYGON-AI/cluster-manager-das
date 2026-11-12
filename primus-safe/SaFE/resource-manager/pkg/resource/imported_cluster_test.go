@@ -277,3 +277,105 @@ func TestCleanupImportedKubeconfigSecretPreservesUserManagedSecret(t *testing.T)
 	require.NoError(t, management.Get(ctx,
 		types.NamespacedName{Namespace: secret.Namespace, Name: secret.Name}, &corev1.Secret{}))
 }
+
+func TestReconcileImportedNodeSyncsAndClearsFaultTaints(t *testing.T) {
+	ctx := context.Background()
+	cluster := importedCluster("imported-faults", &v1.ClusterImportPolicy{AllowClusterResourceMutation: true})
+	flavor := &v1.NodeFlavor{ObjectMeta: metav1.ObjectMeta{Name: "test-flavor"}}
+	adminNode := genMockAdminNode("worker-1", cluster.Name, flavor)
+	first := corev1.Taint{Key: "primus-safe.211", Effect: corev1.TaintEffectNoSchedule}
+	second := corev1.Taint{Key: "primus-safe.203", Effect: corev1.TaintEffectNoSchedule}
+	foreign := []corev1.Taint{
+		{Key: corev1.TaintNodeDiskPressure, Effect: corev1.TaintEffectNoSchedule},
+		{Key: "example.com/manual", Value: "maintenance", Effect: corev1.TaintEffectNoSchedule},
+		{Key: "primus-safe.990", Value: "other-owner", Effect: corev1.TaintEffectNoSchedule},
+		{Key: "primus-safe.991", Effect: corev1.TaintEffectNoSchedule},
+	}
+	conflict := corev1.Taint{Key: "primus-safe.990", Value: "from-fault", Effect: corev1.TaintEffectNoSchedule}
+	adminNode.Spec.Taints = []corev1.Taint{first, second, conflict, foreign[3]}
+	target := k8sfake.NewSimpleClientset(&corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{Name: "worker-1"},
+		Spec:       corev1.NodeSpec{Taints: foreign},
+	})
+	base, management := newImportedClusterReconcilerForTest(t, cluster.Name, target, cluster, adminNode)
+	r := &NodeReconciler{ClusterBaseReconciler: base.ClusterBaseReconciler, clientManager: base.clientManager}
+
+	reconcile := func() *corev1.Node {
+		t.Helper()
+		require.NoError(t, management.Get(ctx, ctrlclient.ObjectKeyFromObject(adminNode), adminNode))
+		_, err := r.reconcileImportedNode(ctx, cluster, adminNode)
+		require.NoError(t, err)
+		live, err := target.CoreV1().Nodes().Get(ctx, "worker-1", metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, management.Get(ctx, ctrlclient.ObjectKeyFromObject(adminNode), adminNode))
+		assert.ElementsMatch(t, live.Spec.Taints, adminNode.Status.Taints)
+		return live
+	}
+
+	live := reconcile()
+	assert.ElementsMatch(t, append(append([]corev1.Taint{}, foreign...), first, second), live.Spec.Taints)
+	assert.JSONEq(t, "[{\"key\":\"primus-safe.211\",\"effect\":\"NoSchedule\"},{\"key\":\"primus-safe.203\",\"effect\":\"NoSchedule\"}]", live.Annotations[importedFaultTaintsAnnotation])
+	target.ClearActions()
+	reconcile()
+	for _, action := range target.Actions() {
+		assert.Equal(t, "get", action.GetVerb())
+	}
+
+	// FaultReconciler removes the platform taint on recovery.
+	adminNode.Spec.Taints = []corev1.Taint{second, conflict, foreign[3]}
+	require.NoError(t, management.Update(ctx, adminNode))
+	live = reconcile()
+	assert.ElementsMatch(t, append(append([]corev1.Taint{}, foreign...), second), live.Spec.Taints)
+
+	// A second writer changes the value of a previously managed taint.
+	for i := range live.Spec.Taints {
+		if live.Spec.Taints[i].Key == second.Key {
+			live.Spec.Taints[i].Value = "manual-override"
+		}
+	}
+	_, err := target.CoreV1().Nodes().Update(ctx, live, metav1.UpdateOptions{})
+	require.NoError(t, err)
+	adminNode.Spec.Taints = nil
+	require.NoError(t, management.Update(ctx, adminNode))
+	live = reconcile()
+	second.Value = "manual-override"
+	assert.ElementsMatch(t, append(append([]corev1.Taint{}, foreign...), second), live.Spec.Taints)
+	assert.NotContains(t, live.Annotations, importedFaultTaintsAnnotation)
+}
+
+func TestReconcileImportedNodeDoesNotSyncFaultTaintsWithoutMutationPermission(t *testing.T) {
+	ctx := context.Background()
+	cluster := importedCluster("imported-read-only-faults", &v1.ClusterImportPolicy{})
+	flavor := &v1.NodeFlavor{ObjectMeta: metav1.ObjectMeta{Name: "test-flavor"}}
+	adminNode := genMockAdminNode("worker-1", cluster.Name, flavor)
+	adminNode.Spec.Taints = []corev1.Taint{{Key: "primus-safe.211", Effect: corev1.TaintEffectNoSchedule}}
+	target := k8sfake.NewSimpleClientset(&corev1.Node{ObjectMeta: metav1.ObjectMeta{Name: "worker-1"}})
+	base, _ := newImportedClusterReconcilerForTest(t, cluster.Name, target, cluster, adminNode)
+	r := &NodeReconciler{ClusterBaseReconciler: base.ClusterBaseReconciler, clientManager: base.clientManager}
+	_, err := r.reconcileImportedNode(ctx, cluster, adminNode)
+	require.NoError(t, err)
+	for _, action := range target.Actions() {
+		assert.Equal(t, "get", action.GetVerb())
+	}
+}
+
+func TestImportedFaultTaintIsReappliedAfterDrift(t *testing.T) {
+	wanted := corev1.Taint{Key: "primus-safe.211", Effect: corev1.TaintEffectNoSchedule}
+	admin := &v1.Node{}
+	admin.Spec.Taints = []corev1.Taint{wanted}
+	v1.SetAnnotation(admin, v1.NodeImportedAnnotation, v1.TrueStr)
+	node := &corev1.Node{}
+	changed, err := mergeImportedFaultTaints(admin, node)
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	old := admin.DeepCopy()
+	old.Status.Taints = node.Spec.Taints
+	node.Spec.Taints = nil
+	r := &NodeReconciler{}
+	require.True(t, r.isNodeRelevantFieldChanged(old, admin))
+	changed, err = mergeImportedFaultTaints(admin, node)
+	require.NoError(t, err)
+	require.True(t, changed)
+	assert.Equal(t, []corev1.Taint{wanted}, node.Spec.Taints)
+}

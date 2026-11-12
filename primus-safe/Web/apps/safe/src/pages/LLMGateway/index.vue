@@ -30,7 +30,7 @@
             <el-input
               v-model="keyValue"
               class="key-input"
-              :placeholder="keyRevealed ? platformText('Enter new AMD LLM API Key', 'Enter new HCU LLM API Key') : MASKED_KEY_DOTS"
+              :placeholder="keyRevealed ? platformText('Enter new Accelerator LLM API Key', 'Enter new HCU LLM API Key') : MASKED_KEY_DOTS"
             >
               <template #suffix>
                 <el-tooltip
@@ -318,26 +318,18 @@
 
         <el-tab-pane :label="$t('llmgateway.pages_llmgateway_index.certificates_setup_f5e9996b')" name="certs">
           <el-text class="block font-500 mb-2 text-xs" type="info"> {{ $t('llmgateway.pages_llmgateway_index.linux_safe_authoring_remote_ssh_requires_root_user_94a7940a') }} </el-text>
-          <div v-if="isHcuCertificateDisplay" class="mb-4">
-            <el-link :href="certificateDownloads.linux" target="_blank" rel="noopener noreferrer">Open Linux certificate setup script</el-link>
-            <p>Save as setup.sh, then run:</p>
+          <div class="mb-4">
+            <el-link :href="certificateDownloads.linux" download>Download Linux installer</el-link>
             <pre><code>bash ./setup.sh</code></pre>
           </div>
-          <div v-else class="code-block mb-4">
-            <el-icon class="copy-btn" @click="copyText(codeSnippets.linux)"><CopyDocument /></el-icon>
-            <pre><code>{{ codeSnippets.linux }}</code></pre>
-          </div>
-
           <el-text class="block font-500 mb-2 text-xs" type="info"> {{ $t('llmgateway.pages_llmgateway_index.windows_powershell_as_administrator_148f47db') }} </el-text>
-          <div v-if="isHcuCertificateDisplay" class="mb-4">
-            <el-link :href="certificateDownloads.windows" target="_blank" rel="noopener noreferrer">Open Windows certificate setup script</el-link>
-            <p>Save as setup.bat, then run:</p>
+          <div class="mb-4">
+            <el-link :href="certificateDownloads.windows" download>Download Windows installer</el-link>
             <pre><code>.\setup.bat</code></pre>
           </div>
-          <div v-else class="code-block">
-            <el-icon class="copy-btn" @click="copyText(codeSnippets.windows)"><CopyDocument /></el-icon>
-            <pre><code>{{ codeSnippets.windows }}</code></pre>
-          </div>
+          <p>Save both certificates in the same directory as the installer.</p>
+          <el-link :href="certificateDownloads.root" download>Root CA</el-link>
+          <el-link :href="certificateDownloads.issuing" download class="ml-2">Issuing CA</el-link>
         </el-tab-pane>
       </el-tabs>
     </el-card>
@@ -440,12 +432,6 @@
 
 <script lang="ts" setup>
 import { platformText } from '@/utils/platformText'
-
-const isHcuCertificateDisplay = platformText('legacy', 'hcu') === 'hcu'
-const certificateDownloads = {
-  linux: 'https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/setup.sh',
-  windows: 'https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/setup.bat',
-}
 import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
@@ -549,7 +535,7 @@ const toggleRevealKey = async () => {
     keyValue.value = await fetchFullApimKey()
     keyRevealed.value = true
   } catch {
-    ElMessage.error(localizeUiText(platformText("Failed to load AMD LLM API Key", "Failed to load HCU LLM API Key")))
+    ElMessage.error(localizeUiText(platformText("Failed to load Accelerator LLM API Key", "Failed to load HCU LLM API Key")))
   }
 }
 
@@ -557,7 +543,7 @@ const copyCurrentApimKey = async () => {
   try {
     copyText(await fetchFullApimKey())
   } catch {
-    ElMessage.error(localizeUiText(platformText("Failed to load AMD LLM API Key", "Failed to load HCU LLM API Key")))
+    ElMessage.error(localizeUiText(platformText("Failed to load Accelerator LLM API Key", "Failed to load HCU LLM API Key")))
   }
 }
 
@@ -568,9 +554,17 @@ const activeTab = ref('safeKey')
 // back to a default URL during SSR or unusual non-browser contexts where
 // `window` is unavailable.
 const llmProxyBaseUrl = computed(() => {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://oci-slc.primus-safe.amd.com'
+  const origin = typeof window !== 'undefined' ? window.location.origin : ''
   return `${origin}/api/v1/llm-proxy/v1`
 })
+
+const certificateDir = import.meta.env.BASE_URL + 'setup-certs/'
+const certificateDownloads = {
+  linux: certificateDir + 'setup.sh',
+  windows: certificateDir + 'setup.bat',
+  root: certificateDir + 'enterprise-root-ca.crt',
+  issuing: certificateDir + 'enterprise-issuing-ca.crt',
+}
 
 const codeSnippets = computed(() => ({
   safeKey: `from openai import OpenAI
@@ -606,8 +600,6 @@ response = client.chat.completions.create(
     extra_body={"tags": ["project-A"]}  # Tag is optional; omit to leave untagged
 )
 print(response.choices[0].message.content)`,
-  linux: `curl -fsSL https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/setup.sh | bash`,
-  windows: `irm https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/setup.bat -OutFile $env:TEMP\\setup.bat; cmd /c $env:TEMP\\setup.bat`,
 }))
 
 // ── SaFE API Key Dialog ──
@@ -937,7 +929,7 @@ const resizeChart = () => chart?.resize()
 const showInvalidLLMKeyDialog = () =>
   ElMessageBox.alert(
     localizeUiText("The key you entered looks like a SaFE API Key because it starts with ak or sk. Please open Engineering-AI-Suite, go to Credentials, and use the LLM API Key generated there for binding."),
-    localizeUiText(platformText("Invalid AMD LLM API Key", "Invalid HCU LLM API Key")),
+    localizeUiText(platformText("Invalid Accelerator LLM API Key", "Invalid HCU LLM API Key")),
     {
       type: 'warning',
       confirmButtonText: localizeUiText("OK"),
@@ -954,7 +946,7 @@ const handleBind = async () => {
   try {
     submitLoading.value = true
     await createLLMGatewayBinding({ apim_key: key })
-    ElMessage.success(localizeUiText(platformText("AMD LLM API Key bound successfully", "HCU LLM API Key bound successfully")))
+    ElMessage.success(localizeUiText(platformText("Accelerator LLM API Key bound successfully", "HCU LLM API Key bound successfully")))
     apimKeyInput.value = ''
     await fetchBinding()
     await autoCreateApiKey()
@@ -972,7 +964,7 @@ const handleUpdate = async () => {
   // Never submit an empty value or the masked dots (defensive: the mask should
   // only ever be a placeholder, but guard against any bullet-only content).
   if (!key || /^\u2022+$/.test(key)) {
-    ElMessage.warning(localizeUiText(platformText("Please enter a new AMD LLM API Key", "Please enter a new HCU LLM API Key")))
+    ElMessage.warning(localizeUiText(platformText("Please enter a new Accelerator LLM API Key", "Please enter a new HCU LLM API Key")))
     return
   }
   if (isInvalidLLMGatewayBindingKey(key)) {
@@ -982,7 +974,7 @@ const handleUpdate = async () => {
   try {
     submitLoading.value = true
     await updateLLMGatewayBinding({ apim_key: key })
-    ElMessage.success(localizeUiText(platformText("AMD LLM API Key updated successfully", "HCU LLM API Key updated successfully")))
+    ElMessage.success(localizeUiText(platformText("Accelerator LLM API Key updated successfully", "HCU LLM API Key updated successfully")))
     resetKeyField()
     await fetchBinding()
     await autoCreateApiKey()

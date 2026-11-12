@@ -48,15 +48,15 @@ def env_int(name: str, default: int) -> int:
         return default
 
 
-API_URL  = os.environ.get("SAFE_API_URL", "https://core42.primus-safe.amd.com")
+API_URL  = os.environ.get("SAFE_API_URL", "").rstrip("/")
 SAFE_TOKEN  = os.environ.get("SAFE_API_KEY", "")
 SAFE_API_TIMEOUT_SECONDS = env_int("SAFE_API_TIMEOUT_SECONDS", 240)
-PROXY    = "harbor.core42.primus-safe.amd.com/proxy"
+PROXY    = os.environ.get("SAFE_IMAGE_PROXY", "").rstrip("/")
 WORKSPACE      = "core42-hyperloom"
 WEKAFS_VOLUME  = "/wekafs"
 
-DEFAULT_SGLANG_IMAGE = f"{PROXY}/lmsysorg/sglang:v0.5.10-rocm720-mi30x"
-DEFAULT_VLLM_IMAGE   = f"{PROXY}/vllm/vllm-openai-rocm:v0.18.0"
+DEFAULT_SGLANG_IMAGE = os.environ.get("SAFE_SGLANG_IMAGE", "") or (f"{PROXY}/lmsysorg/sglang:v0.5.10-rocm720-mi30x" if PROXY else "")
+DEFAULT_VLLM_IMAGE   = os.environ.get("SAFE_VLLM_IMAGE", "") or (f"{PROXY}/vllm/vllm-openai-rocm:v0.18.0" if PROXY else "")
 
 # ── Architecture → Framework mapping ───────────────────────────────────────────
 
@@ -253,6 +253,8 @@ def auto_detect(repo_id: str, hf_token: str = "") -> dict:
 # ── SaFE API helpers ────────────────────────────────────────────────────────────
 
 def safe_request(method: str, path: str, body: dict = None, timeout: int = SAFE_API_TIMEOUT_SECONDS) -> dict:
+    if not API_URL:
+        raise RuntimeError("SAFE_API_URL not set; configure the URL of your deployment")
     if not SAFE_TOKEN:
         raise RuntimeError("SAFE_API_KEY not set")
     url = f"{API_URL}/{path.lstrip('/')}"

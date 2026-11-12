@@ -59,8 +59,10 @@ spec:
           terminationMessagePath: /dev/termination-log
           terminationMessagePolicy: File
           env:
-            - name: PRIMUSBENCH_DEFAULT_MODEL_IMAGE
-              value: {{ default "" .Values.primusbench.modelImage | quote }}
+            - name: PRIMUS_SAFE_PLATFORM
+              value: {{ lower (default "hcu" .Values.global.platform) | quote }}
+            - name: PRIMUSBENCH_RESULT_ROOT
+              value: {{ .Values.primusbench.results.hostPath | quote }}
             - name: PRIMUS_SAFE_INSTALLATION_SELECTOR
               value: {{ default (printf "primus-safe.install.cluster=%s" .Values.global.existing_cluster_name) .Values.global.installation_selector | quote }}
             - name: PRIMUS_SAFE_INSTALLATION_NAMESPACE
@@ -82,7 +84,7 @@ spec:
               mountPath: /opt/primus-safe/resource-manager/config
               readOnly: true
             - name: primusbench-results
-              mountPath: /var/lib/primus-safe/primusbench-results
+              mountPath: {{ .Values.primusbench.results.hostPath | quote }}
               readOnly: false
             {{- if .Values.db.enable }}
             - name: db-secret
@@ -159,7 +161,7 @@ spec:
         {{- end }}
         - name: primusbench-results
           hostPath:
-            path: /var/lib/primus-safe/primusbench-results
+            path: {{ .Values.primusbench.results.hostPath | quote }}
             type: DirectoryOrCreate
         - name: server-config
           configMap:

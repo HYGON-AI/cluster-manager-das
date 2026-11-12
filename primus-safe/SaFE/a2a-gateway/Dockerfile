@@ -15,7 +15,7 @@ ENV GOPATH="/workspace/primus-safe/go"
 
 COPY ./SaFE /workspace/primus-safe
 WORKDIR /workspace/primus-safe
-RUN GOOS=linux GOARCH=amd64 go build -o dist/a2a-gateway ./a2a-gateway/cmd/main.go
+RUN GOOS=linux go build -o dist/a2a-gateway ./a2a-gateway/cmd/main.go
 
 FROM ${REGISTRY}/library/alpine:3.19
 RUN apk add --no-cache ca-certificates

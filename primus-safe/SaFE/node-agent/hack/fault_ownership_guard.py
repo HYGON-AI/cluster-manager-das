@@ -2,7 +2,7 @@
 """Classify only Primus-SaFE Node Agent Fault objects.
 
 The Kubernetes Kind name is not an ownership boundary.  This module accepts
-objects only from amd.com/v1 and requires the resource-manager labels, Fault
+objects from the supported Primus-SaFE API groups and requires the resource-manager labels, Fault
 spec Node identity, Kubernetes Node label, and matching active NodeCondition
 to agree before an object can be treated as Node Agent state.
 """
@@ -17,13 +17,14 @@ from pathlib import Path
 from typing import Any
 
 
-FAULT_API_VERSION = "amd.com/v1"
+sys.dont_write_bytecode = True
+from fault_api import FAULT_RESOURCES
 FAULT_KIND = "Fault"
 NODE_ID_LABEL = "primus-safe.node.id"
 CLUSTER_ID_LABEL = "primus-safe.cluster.id"
 CONDITION_PREFIX = "primus-safe."
 
-# Exact IDs shipped by the original AMD catalog.  They are accepted only by
+# Exact IDs shipped by the original vendor catalog.  They are accepted only by
 # the explicit migration path and still require all object/Node associations.
 LEGACY_MONITOR_IDS = {
     *(f"{value:03d}" for value in range(1, 15)),
@@ -69,8 +70,10 @@ def _summary(item: dict[str, Any], reason: str) -> dict[str, Any]:
     metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
     spec = item.get("spec") if isinstance(item.get("spec"), dict) else {}
     node = spec.get("node") if isinstance(spec.get("node"), dict) else {}
+    version = item.get("apiVersion")
     return {
-        "resource": "faults.amd.com",
+        "resource": FAULT_RESOURCES.get(version) if isinstance(version, str) else None,
+        "apiVersion": version,
         "name": metadata.get("name"),
         "uid": metadata.get("uid"),
         "monitorId": spec.get("monitorId"),
@@ -114,7 +117,8 @@ def classify_faults(
     for item in faults:
         if not isinstance(item, dict):
             raise OwnershipError("faults.items contains a non-object")
-        if item.get("apiVersion") != FAULT_API_VERSION or item.get("kind") != FAULT_KIND:
+        version = item.get("apiVersion")
+        if not isinstance(version, str) or version not in FAULT_RESOURCES or item.get("kind") != FAULT_KIND:
             result["ignored"].append(_summary(item, "foreign-api-group-or-kind"))
             continue
         spec = item.get("spec") if isinstance(item.get("spec"), dict) else {}

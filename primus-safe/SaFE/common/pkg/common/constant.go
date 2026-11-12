@@ -103,7 +103,6 @@ const (
 
 	NvidiaGpu            = "nvidia.com/gpu"
 	NvidiaIdentification = "nvidia.com/gpu.present"
-	AMDGpuIdentification = "feature.node.kubernetes.io/amd-gpu"
 
 	UserName              = "userName"
 	UserId                = "userId"
@@ -185,7 +184,7 @@ const (
 	// NOT expose them as helm chart values — they're hard-coded const
 	// strings stamped on every pod the operator creates.
 	//
-	// On every dynamo-operator major-version bump (or AMD fork rebase),
+	// On every dynamo-operator major-version bump (or vendor fork rebase),
 	// re-verify these two strings still match the operator's consts; if
 	// upstream renames them the SaFE Service selector silently produces
 	// zero endpoints (NOT a build-time error).

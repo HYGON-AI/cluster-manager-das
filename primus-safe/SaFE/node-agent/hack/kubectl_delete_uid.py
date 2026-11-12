@@ -311,13 +311,12 @@ for aliases, plural, kind in (
         (kind,),
     )
 
-_register(
-    ("faults.amd.com",),
-    ("amd.com/v1",),
-    "faults",
-    False,
-    ("Fault",),
-)
+# Both Fault APIs use the same ownership and UID preconditions.
+sys.dont_write_bytecode = True
+from fault_api import FAULT_RESOURCES
+
+for version, resource in FAULT_RESOURCES.items():
+    _register((resource,), (version,), "faults", False, ("Fault",))
 
 
 def valid_opaque_precondition(value: str) -> bool:

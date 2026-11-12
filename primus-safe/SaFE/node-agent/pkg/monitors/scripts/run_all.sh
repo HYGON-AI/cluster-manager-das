@@ -16,7 +16,12 @@ join_reasons() {
     done
 }
 require_command() { command -v "$1" >/dev/null 2>&1 || command_failed "未找到 $1 命令"; }
-[ "$#" -eq 0 ] || command_failed "本脚本不接受位置参数"
+include_nhc=false
+if [[ $# == 1 && "$1" == --include-nhc ]]; then
+    include_nhc=true
+elif [[ $# != 0 ]]; then
+    command_failed '用法：run_all.sh [--include-nhc]'
+fi
 
 require_command timeout
 require_command sort
@@ -37,6 +42,7 @@ mapfile -t checks < <(
     for candidate in "${candidates[@]}"; do
         name="${candidate##*/}"; id="${name%.sh}"; id="${id##*_}"
         [[ "$id" =~ ^[0-9]{3}$ ]] || continue
+        [[ "$id" != 211 || "$include_nhc" == true ]] || continue
         printf '%s\t%s\n' "$id" "$candidate"
     done | LC_ALL=C sort -n -k1,1 | cut -f2-
 )
@@ -47,7 +53,11 @@ index=0
 for check in "${checks[@]}"; do
     index=$((index + 1)); name="${check##*/}"
     printf '[%d/%d] %s\n' "$index" "$total" "$name"
-    output="$(LC_ALL=C timeout --signal=TERM --kill-after=10s "${timeout_seconds}s" bash "$check" 2>&1)"; status=$?
+    check_timeout=$timeout_seconds
+    if [[ "$name" == sys_run_nhc_211.sh ]]; then
+        check_timeout=${CHECK_TIMEOUT_SECONDS:-330}
+    fi
+    output="$(LC_ALL=C timeout --signal=TERM --kill-after=10s "${check_timeout}s" bash "$check" 2>&1)"; status=$?
     [ -n "$output" ] && sed 's/^/  /' <<< "$output"
     last_line="${output##*$'\n'}"
     case "$status" in
@@ -56,7 +66,11 @@ for check in "${checks[@]}"; do
         1)
             if [[ "$last_line" == '1，检查失败，具体原因：'* ]]; then failed=$((failed + 1)); failed_names+=("$name"); else command_errors=$((command_errors + 1)); command_error_names+=("${name}(退出1但结果格式错误)"); fi ;;
         2) command_errors=$((command_errors + 1)); command_error_names+=("$name") ;;
-        124|137) command_errors=$((command_errors + 1)); command_error_names+=("${name}(超时)"); printf '  2，命令执行失败，具体原因：执行超过 %s 秒\n' "$timeout_seconds" ;;
+        3)
+            if [[ "$name" != sys_run_nhc_211.sh || "$last_line" != '3，NHC 故障全部被过滤' ]]; then
+                command_errors=$((command_errors + 1)); command_error_names+=("$name")
+            fi ;;
+        124|137) command_errors=$((command_errors + 1)); command_error_names+=("${name}(超时)"); printf '  2，命令执行失败，具体原因：执行超过 %s 秒\n' "$check_timeout" ;;
         *)
             if [ "$status" -gt 128 ]; then reason="被信号终止，退出码 ${status}"; else reason="异常退出码 ${status}"; fi
             command_errors=$((command_errors + 1)); command_error_names+=("${name}(${reason})")

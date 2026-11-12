@@ -12,9 +12,6 @@ import v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
 const (
 	// HygonHcu is the resource advertised by hcu-device-plugin.
 	HygonHcu = v1.HygonHcuResourceName
-	// HygonDcu is retained as a source compatibility alias.
-	// Deprecated: use HygonHcu.
-	HygonDcu = HygonHcu
-	// AmdGpu is kept for legacy AMD cluster and manifest compatibility.
-	AmdGpu = v1.LegacyAmdGpuResourceName
+	// LegacyGpu is the resource advertised by the legacy GPU device plugin.
+	LegacyGpu = v1.LegacyGpuResourceName
 )

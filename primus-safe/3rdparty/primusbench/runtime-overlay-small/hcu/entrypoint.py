@@ -12,7 +12,7 @@ DEFAULT_ROOT=Path("/public/home/zhaoyu/primusbench-results")
 TIMEOUT_ENV={"health":"PRIMUSBENCH_HEALTH_TIMEOUT_SECONDS","network":"PRIMUSBENCH_NETWORK_TIMEOUT_SECONDS","compute":"PRIMUSBENCH_COMPUTE_TIMEOUT_SECONDS","storage":"PRIMUSBENCH_STORAGE_TIMEOUT_SECONDS","model":"PRIMUSBENCH_MODEL_TIMEOUT_SECONDS"}
 
 def cli():
- p=argparse.ArgumentParser(); p.add_argument("--suites",default=os.getenv("PRIMUSBENCH_SUITES","health")); p.add_argument("--workspace",default=os.getenv("PRIMUSBENCH_WORKSPACE","")); p.add_argument("--job-uid",default=os.getenv("PRIMUSBENCH_JOB_UID","")); p.add_argument("--model-case",default=os.getenv("MODEL_CASE","")); p.add_argument("--model-source",default=os.getenv("MODEL_SOURCE","case")); p.add_argument("--model-script",default=os.getenv("MODEL_SCRIPT_PATH","")); p.add_argument("--result-root",type=Path,default=Path(os.getenv("PRIMUSBENCH_RESULT_ROOT",os.getenv("PRIMUSBENCH_RESULTS_ROOT",str(DEFAULT_ROOT))))); return p
+ p=argparse.ArgumentParser(); p.add_argument("--suites",default=os.getenv("PRIMUSBENCH_SUITES","health")); p.add_argument("--workspace",default=os.getenv("PRIMUSBENCH_WORKSPACE","")); p.add_argument("--job-uid",default=os.getenv("PRIMUSBENCH_JOB_UID","")); p.add_argument("--model-script",default=os.getenv("MODEL_SCRIPT_PATH","")); p.add_argument("--result-root",type=Path,default=Path(os.getenv("PRIMUSBENCH_RESULT_ROOT",os.getenv("PRIMUSBENCH_RESULTS_ROOT",str(DEFAULT_ROOT))))); return p
 def _stage_worker(stage,args,logdir,outfile):
  try:
   os.setsid(); logdir.mkdir(parents=True,exist_ok=True)
@@ -20,7 +20,7 @@ def _stage_worker(stage,args,logdir,outfile):
   elif stage=="network": r=run_network(log_dir=logdir)
   elif stage=="compute": r=[run_compute(log_path=logdir/"compute.log")]
   elif stage=="storage": r=[run_storage(log_path=logdir/"storage.log")]
-  elif stage=="model": r=[run_model(case_id=args.model_case,source=args.model_source,script_path=args.model_script,catalog_path=Path(os.getenv("PRIMUSBENCH_MODEL_CATALOG",str(Path(__file__).with_name("model_cases.json")))),threshold_path=Path(os.getenv("PRIMUSBENCH_MODEL_THRESHOLDS",str(Path(__file__).with_name("thresholds.json")))),log_path=logdir/"model-training.log")]
+  elif stage=="model": r=[run_model(script_path=args.model_script,log_path=logdir/"model-training.log")]
   else: r=[]
   outfile.write_text(json.dumps([x.to_dict() for x in r],ensure_ascii=False),encoding="utf-8")
  except BaseException as e:

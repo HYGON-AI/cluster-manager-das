@@ -19,16 +19,16 @@ Robust 的 `templates/hcu-exporter-podscrape.yaml` 按 Pod 标签发现 kube-sys
 
 ## 代码范围
 
-SaFE 的后端资源统计、调度、NodeFlavor 校验、导入集群识别、node-agent、前端资源字段、默认 Helm 值、安装选择器和安装手册均改用 HCU。API 的 `gpu` 字段名保持兼容。旧 Go 符号 `common.HygonDcu` 保留为新常量的源码兼容别名，不表示 Kubernetes 会把旧资源自动转换成 HCU。
+SaFE 的后端资源统计、调度、NodeFlavor 校验、导入集群识别、node-agent、前端资源字段、默认 Helm 值、安装选择器和安装手册均改用 HCU。API 的 `gpu` 字段名保持兼容。Go 调用方统一使用 `common.HygonHcu`。已有集群的资源请求按下面的步骤迁移。
 
 Robust 的修改对象为 `/path/to/code/primus-robust`。`INSTALL_SOURCE.md` 和 `install.sh` 均默认指向它。`3rdparty/primus-robust` 按用户要求保留原样；打包或换路径部署时应显式指定已更新的 `ROBUST_SRC`，不要误用旧副本。
 
-该 Robust 目录只包含 Chart，未包含 robust-analyzer 的 Go 源码。本次适配它的 HCU 采集和工作负载资源配置，不修改已有 analyzer 镜像中独立的 AMD `gpu_gfx_activity` / `gpu_used_vram` 聚合逻辑，也不把 HCU 指标伪装为这些语义不同的指标。需要使用 analyzer 的设备聚合页面时，须另外取得对应版本源码适配并验证；SaFE 训练 Grafana 面板直接查询 HCU 指标。
+该 Robust 目录只包含 Chart，未包含 robust-analyzer 的 Go 源码。本次适配它的 HCU 采集和工作负载资源配置，不修改已有 analyzer 镜像中独立的上游 `gpu_gfx_activity` / `gpu_used_vram` 聚合逻辑，也不把 HCU 指标伪装为这些语义不同的指标。需要使用 analyzer 的设备聚合页面时，须另外取得对应版本源码适配并验证；SaFE 训练 Grafana 面板直接查询 HCU 指标。
 
 ## 后续上线注意事项
 
 1. 使用修改后的源码构建 apiserver、job-manager、resource-manager、webhooks、node-agent 和 Web 镜像。将对应新镜像标签写入部署值后再升级。addon catalog 的默认选择器及安装脚本也已变化，若发布打包了这些脚本的安装镜像，需一并重建。
-2. 安排维护窗口，处理旧请求 `hygon.com/dcu` 的任务和旧 NodeFlavor/工作空间。已有 Kubernetes 请求、CR 和 Helm Release 不会随源码变更自动迁移；按校验约束创建/切换 HCU NodeFlavor，再用 HCU 请求重新创建任务，避免在运行任务上直接替换资源键。
+2. 安排维护窗口，处理仍使用旧设备资源键的任务和旧 NodeFlavor/工作空间。已有 Kubernetes 请求、CR 和 Helm Release 不会随源码变更自动迁移；按校验约束创建/切换 HCU NodeFlavor，再用 HCU 请求重新创建任务，避免在运行任务上直接替换资源键。
 3. 迁移旧 HCU 插件、exporter、label 控制器后再启用 HCU 清单。设备插件会竞争设备，HCU/HCU exporter 默认还共用主机端口 16080。安装脚本在 `--install-devices` 下发现旧 HCU DaemonSet 会停止，不会自动删除它们。
 4. 部署使用修改后的 `deploy/hygon-devices.yaml`。它包含 HCU 插件、exporter、label 控制器及原现场 RDMA 设备映射；HCU exporter/label 使用独立服务账户及 RBAC 名称。安装脚本等待三个 HCU DaemonSet 和 RDMA 就绪。
 5. 升级 Robust Chart 以替换 VMPodScrape，升级 SaFE Chart 以更新 Grafana 面板。若使用独立 HCU Prometheus，另行应用更新后的配置并重载；当前 `install.sh` 不负责这个可选实例。
@@ -58,10 +58,10 @@ SaFE、SaFE-CR、Robust、node-agent 和页面模板目录的 Helm revision 均�
 
 install.sh、INSTALL_SOURCE.md、IMAGES.txt、主 Chart 默认镜像和页面目录默认镜像已更新。安装手册新增已有集群升级步骤，并补充模板默认值缓存刷新，避免页面使用旧镜像。安装脚本语法、手册 26 段 Bash、4 项 HCU mock、前端相关测试/构建及 node-agent 全模块 Go 测试通过。未自动提交 Git。
 
-审查与回滚材料：/path/to/write/hcu-release-20261030T011451Z。before/ 保存原 Helm values、manifest、history 和原资源，installation-source-before/ 保存安装文件原文。另有两个未运行的 DRA DaemonSet（HCU/HCU，各 desired=0）保留原状；本次已移除旧 dcu-device-plugin、dcu-exporter、dcu-label-node 及旧 exporter Service。
+审查与回滚材料：/path/to/write/hcu-release-20261030T011451Z。before/ 保存原 Helm values、manifest、history 和原资源，installation-source-before/ 保存安装文件原文。另有两个未运行的 DRA DaemonSet（HCU/HCU，各 desired=0）保留原状；本次已移除旧版设备插件、采集器、节点标签组件及旧采集器 Service。
 
 ## 显示文案的兼容开关
 
-- Shell 工具默认自动识别设备工具和驱动；可用 `PRIMUS_SAFE_PLATFORM=hcu` 明确选择 HCU 文案，或用 `PRIMUS_SAFE_PLATFORM=amd` 保留原平台文案。该开关只改变显示文字，不改变实际命令、驱动名、环境变量或资源键。
-- SaFE Web 和 Lens 默认使用 HCU 显示。直接构建时设置 `VITE_PRIMUS_SAFE_PLATFORM=amd`，或在标准 Docker 构建中传入 `--build-arg VITE_PRIMUS_SAFE_PLATFORM=amd`，可保留原平台显示；增量镜像使用已构建资源的显示设置。
-- Grafana Operator Chart 的 `acceleratorPlatform` 默认为 `hcu`；设置为 `amd` 时保留对应互联名称。仪表盘 UID、PromQL 和原有查询标签保持兼容。
+- Shell 工具默认自动识别设备工具和驱动；可用 `PRIMUS_SAFE_PLATFORM=hcu` 明确选择 HCU 文案，或用 `PRIMUS_SAFE_PLATFORM=legacy` 保留原平台文案。该开关只改变显示文字，不改变实际命令、驱动名、环境变量或资源键。
+- SaFE Web 和 Lens 默认使用 HCU 显示。直接构建时设置 `VITE_PRIMUS_SAFE_PLATFORM=legacy`，或在标准 Docker 构建中传入 `--build-arg VITE_PRIMUS_SAFE_PLATFORM=legacy`，可保留原平台显示；增量镜像使用已构建资源的显示设置。
+- Grafana Operator Chart 的 `acceleratorPlatform` 默认为 `hcu`；设置为 `legacy` 时保留对应互联名称。仪表盘 UID、PromQL 和原有查询标签保持兼容。

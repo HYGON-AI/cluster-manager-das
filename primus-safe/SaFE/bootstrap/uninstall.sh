@@ -8,7 +8,8 @@
 # Never invoke this script as part of validation except with --help or --dry-run.
 set -euo pipefail
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
-exec python3 -c "$(cat <<'PRIMUS_UNINSTALL_PY'
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+PRIMUS_SAFE_BOOTSTRAP_DIR="$SCRIPT_DIR" exec python3 -c "$(cat <<'PRIMUS_UNINSTALL_PY'
 """Self-contained implementation embedded in bootstrap/uninstall.sh.
 No host root/sudo, no blanket finalizer removal, no deletion of physical Nodes.
 """
@@ -454,10 +455,9 @@ class Uninstall:
                 continue
             if component != 'training':
                 raise Stop('Non-Helm KubeRay installation requires its original removal manifest; preserved.')
-            overlay = os.environ.get('TRAINING_OPERATOR_OVERLAY', str(self.base /
-                'code/training-operator/manifests/overlays/standalone'))
             try:
-                manifest = self.call(['kubectl', '--context', self.context, 'kustomize', overlay])
+                manifest = self.call(['kubectl', '--context', self.context, 'kustomize',
+                                      self.args.training_operator_overlay])
             except Stop:
                 if deployment or any(self.get(kind, name) for kind in ('clusterrole', 'clusterrolebinding')):
                     raise
@@ -923,10 +923,18 @@ class Uninstall:
         return 0
 
 
+def read_install_paths():
+    installer = Path(os.environ['PRIMUS_SAFE_BOOTSTRAP_DIR']) / 'install.sh'
+    paths = Uninstall.call(['bash', str(installer), '--print-uninstall-paths']).splitlines()
+    if len(paths) != 2:
+        raise Stop('Could not read SHARED_ROOT and TRAINING_OPERATOR_OVERLAY from ' + str(installer))
+    return paths
+
+
 def main():
     parser = argparse.ArgumentParser(prog='uninstall.sh', description='Interactive SaFE stack uninstall. Training Operator/KubeRay are optional and kept by default. --dry-run is read-only.')
     parser.add_argument('--dry-run', action='store_true', help='read-only inventory; no files or cluster objects changed')
-    parser.add_argument('--base', default='/path/to', help='installation base, for approved runtime paths only')
+    parser.add_argument('--base', help='runtime root (defaults to SHARED_ROOT in install.sh)')
     parser.add_argument('--timeout', type=int, default=600, help='per-object deletion timeout in seconds')
     args = parser.parse_args()
     if args.timeout < 1:
@@ -935,6 +943,11 @@ def main():
     for exe in ('kubectl', 'helm'):
         if not shutil.which(exe):
             raise Stop('Required command is missing: ' + exe)
+    shared_root, args.training_operator_overlay = read_install_paths()
+    if args.base is None:
+        if not Path(shared_root).is_absolute():
+            raise Stop('Set SHARED_ROOT in install.sh to the absolute runtime directory used at installation.')
+        args.base = shared_root
     app = Uninstall(args)
     app.preflight()
     app.plan()

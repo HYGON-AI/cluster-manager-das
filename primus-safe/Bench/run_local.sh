@@ -187,7 +187,7 @@ docker_podman_proxy run \
     --env SSH_PORT=${SSH_PORT} \
     --env ADD_LOG_HEADER=${ADD_LOG_HEADER} \
     --env BNIC=${BNIC} \
-    --env BXGMI=${BXGMI} \
+    --env BHSL=${BHSL} \
     --ipc=host --network=host --pid=host \
     --device=/dev/kfd --device=/dev/dri \
     --cap-add=SYS_PTRACE --cap-add=CAP_SYS_ADMIN \

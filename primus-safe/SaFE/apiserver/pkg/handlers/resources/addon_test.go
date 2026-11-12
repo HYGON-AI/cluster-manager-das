@@ -329,7 +329,7 @@ func TestDeleteAddonHandler(t *testing.T) {
 
 func TestPatchAddonHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, user := newAdminHandlerWithObjects(newHelmAddon("addon-1"))
+	h, user := newAdminHandlerWithObjects(newHelmAddon("addon-1"), &v1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "c1"}})
 
 	desc := "new-desc"
 	vals := "new: values"

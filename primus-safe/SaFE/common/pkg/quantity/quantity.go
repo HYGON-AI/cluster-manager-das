@@ -174,7 +174,7 @@ func Normalize(rl corev1.ResourceList) corev1.ResourceList {
 
 // IsConcernedResource checks if a resource name is relevant.
 func IsConcernedResource(name corev1.ResourceName) bool {
-	if name == common.HygonHcu || name == common.NvidiaGpu || name == common.AmdGpu {
+	if name == common.HygonHcu || name == common.NvidiaGpu || name == common.LegacyGpu {
 		return true
 	}
 	if name == corev1.ResourceCPU || name == corev1.ResourceMemory {

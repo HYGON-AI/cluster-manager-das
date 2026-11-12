@@ -10,10 +10,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -37,7 +37,7 @@ _primus_display_run() {
 set -e
 
 ANP_REPO="https://github.com/rocm/amd-anp.git"
-ANP_DIR="amd-anp"
+ANP_DIR="anp"
 ANP_VERSION="v1.3.0"
 LIBIONIC_VERSION="54.0-184"
 WORKDIR="/opt"
@@ -54,17 +54,17 @@ if [ -z "${AINIC_DRIVER_VERSION}" ]; then
   exit 1
 fi
 
-echo "$(_primus_platform_text "============== begin to install AMD AINIC Network Plugin (amd-anp) ${ANP_VERSION} ==============" "============== begin to install HCU ANP Network Plugin ${ANP_VERSION} ==============")"
+echo "$(_primus_platform_text "============== begin to install legacy AINIC Network Plugin ${ANP_VERSION} ==============" "============== begin to install HCU ANP Network Plugin ${ANP_VERSION} ==============")"
 echo "AINIC Driver Version: ${AINIC_DRIVER_VERSION}"
 
 cd ${WORKDIR}
 
 # Install dependencies - add the AINIC Pensando repository and install libionic-dev
-echo "$(_primus_platform_text "Adding AMD AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}..." "Adding HCU AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}...")"
+echo "$(_primus_platform_text "Adding legacy AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}..." "Adding HCU AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}...")"
 
 # Add repository with trusted=yes to bypass GPG signature verification
 # This is consistent with using --allow-unauthenticated for apt-get install
-echo "deb [arch=amd64 trusted=yes] https://repo.radeon.com/amdainic/pensando/ubuntu/${AINIC_DRIVER_VERSION} jammy main" \
+echo "deb [arch=$(dpkg --print-architecture) trusted=yes] https://repo.radeon.com/amdainic/pensando/ubuntu/${AINIC_DRIVER_VERSION} jammy main" \
     > /etc/apt/sources.list.d/amdainic-pensando.list
 
 apt-get update >/dev/null 2>&1
@@ -80,11 +80,11 @@ if [ $? -ne 0 ]; then
 fi
 
 # Clone the ANP repository (retry on transient network errors)
-echo "$(_primus_platform_text "Cloning AMD ANP repository..." "Cloning HCU ANP repository...")"
+echo "$(_primus_platform_text "Cloning legacy ANP repository..." "Cloning HCU ANP repository...")"
 rm -rf ${ANP_DIR}
 git config --global http.postBuffer 524288000
 for i in 1 2 3 4 5; do
-  if _primus_display_run "ANP source download" git clone "${ANP_REPO}" && cd "${ANP_DIR}" && _primus_display_run "ANP source version selection" git checkout -q "tags/${ANP_VERSION}"; then
+  if _primus_display_run "ANP source download" git clone "${ANP_REPO}" "${ANP_DIR}" && cd "${ANP_DIR}" && _primus_display_run "ANP source version selection" git checkout -q "tags/${ANP_VERSION}"; then
     break
   fi
   echo "Attempt $i failed, retrying in 15s..." >&2
@@ -93,7 +93,7 @@ for i in 1 2 3 4 5; do
   sleep 15
 done
 if [ ! -d "${WORKDIR}/${ANP_DIR}" ]; then
-  echo "$(_primus_platform_text "Error: Failed to clone AMD ANP repository after 5 attempts" "Error: Failed to clone HCU ANP repository after 5 attempts")" >&2
+  echo "$(_primus_platform_text "Error: Failed to clone legacy ANP repository after 5 attempts" "Error: Failed to clone HCU ANP repository after 5 attempts")" >&2
   exit 1
 fi
 
@@ -118,14 +118,14 @@ if [ $? -ne 0 ]; then
 fi
 
 # Build
-echo "$(_primus_platform_text "Building AMD ANP driver..." "Building HCU ANP driver...")"
+echo "$(_primus_platform_text "Building legacy ANP driver..." "Building HCU ANP driver...")"
 export RCCL_HOME=/opt/rccl 
 # RCCL_BUILD points to where RCCL is installed (with lib/ and include/ subdirectories)
 if ! _primus_display_run "ANP driver build" make -j 16 MPI_INCLUDE=/opt/mpich/include/ \
            MPI_LIB_PATH=/opt/mpich/lib/ \
            ROCM_PATH=/opt/rocm \
            RCCL_HOME=/opt/rccl; then
-  echo "$(_primus_platform_text "Error: Failed to build AMD ANP driver." "Error: Failed to build HCU ANP driver.")"
+  echo "$(_primus_platform_text "Error: Failed to build legacy ANP driver." "Error: Failed to build HCU ANP driver.")"
   exit 1
 fi
 
@@ -145,4 +145,4 @@ if [ -f "librccl-net.so" ] && [ ! -f "libnccl-net.so" ]; then
   ln -sf librccl-net.so libnccl-net.so
 fi
 
-echo "$(_primus_platform_text "============== install  AMD AINIC Network Plugin (amd-anp) ${ANP_VERSION} successfully ==============" "============== install  HCU AINIC Network Plugin (hcu-anp) ${ANP_VERSION} successfully ==============")"
+echo "$(_primus_platform_text "============== install  legacy AINIC Network Plugin ${ANP_VERSION} successfully ==============" "============== install  HCU AINIC Network Plugin (hcu-anp) ${ANP_VERSION} successfully ==============")"

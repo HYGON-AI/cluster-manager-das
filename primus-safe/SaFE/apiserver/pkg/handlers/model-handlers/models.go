@@ -935,7 +935,7 @@ func sortModelItems(items []ModelInfo, sortKey string) {
 }
 
 // modelNameSortKey returns the case-insensitive sort key for a model displayName.
-// HuggingFace-style names carry an org/author prefix (e.g. "amd/MiniMax-M2.5-MXFP4",
+// HuggingFace-style names carry an org/author prefix (e.g. "example-org/model",
 // "deepseek-ai/DeepSeek-R1-0528"); we sort by the part after the last "/" so models
 // are ordered by their actual model name rather than grouped by org prefix.
 func modelNameSortKey(displayName string) string {

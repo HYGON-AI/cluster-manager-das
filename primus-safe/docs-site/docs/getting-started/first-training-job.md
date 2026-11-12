@@ -23,7 +23,7 @@ with a username and a key pair (or password) that can reach your nodes. See
 
 ### 2. Pick or create a node flavor
 A **NodeFlavor** describes the per-node hardware (CPU/HCU/memory/RDMA); a workspace binds to
-exactly one. Example flavors are seeded (`amd-mi300x/325x/355x-example`) — use one or create your
+exactly one. Example flavors are seeded (`mi300x/325x/355x-example`) — use one or create your
 own under **Flavors**.
 
 ### 3. Register your nodes

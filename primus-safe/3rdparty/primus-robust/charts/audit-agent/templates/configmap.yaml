@@ -57,7 +57,7 @@ data:
 
     bpf:
       enabled: {{ .Values.config.bpf.enabled }}
-      object_path: "/opt/amd-audit-agent/bpf"
+      object_path: "/var/lib/audit-agent/bpf"
       ring_buffer_size: 16777216
 
     report:

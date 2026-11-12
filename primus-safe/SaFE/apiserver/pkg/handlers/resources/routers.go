@@ -145,7 +145,6 @@ func InitCustomRouters(e *gin.Engine, h *Handler) {
 		// ==================== Ops Jobs ====================
 		opsJobs := authGroup.Group("/opsjobs")
 		{
-			opsJobs.GET("/primusbench/models", h.ListPrimusBenchModels)
 			opsJobs.POST("/primusbench", middleware.Audit("primusbench"), h.CreateGuidedPrimusBench)
 			opsJobs.POST("", middleware.Audit("opsjob"), h.CreateOpsJob)
 			opsJobs.POST(fmt.Sprintf("/:%s/stop", common.Name), middleware.Audit("opsjob", "stop"), h.StopOpsJob)

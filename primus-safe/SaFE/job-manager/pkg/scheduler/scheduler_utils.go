@@ -29,14 +29,14 @@ func formatResourceName(key string) string {
 	if key == common.HygonHcu {
 		return "hcu"
 	}
-	if key == common.NvidiaGpu || key == common.AmdGpu {
+	if key == common.NvidiaGpu || key == common.LegacyGpu {
 		return "gpu"
 	}
 	return key
 }
 
 // normalizeAcceleratorResources makes the Hygon HCU key canonical for scheduler
-// arithmetic while retaining amd.com/gpu as a legacy input alias.
+// arithmetic while retaining legacy plugin resource as a legacy input alias.
 func normalizeAcceleratorResources(resources corev1.ResourceList) corev1.ResourceList {
 	if resources == nil {
 		return nil
@@ -44,12 +44,12 @@ func normalizeAcceleratorResources(resources corev1.ResourceList) corev1.Resourc
 	result := resources.DeepCopy()
 	if hcu, ok := result[corev1.ResourceName(common.HygonHcu)]; ok {
 		result[corev1.ResourceName(common.HygonHcu)] = hcu.DeepCopy()
-		delete(result, common.AmdGpu)
+		delete(result, common.LegacyGpu)
 		return result
 	}
-	if gpu, ok := result[common.AmdGpu]; ok {
+	if gpu, ok := result[common.LegacyGpu]; ok {
 		result[corev1.ResourceName(common.HygonHcu)] = gpu.DeepCopy()
-		delete(result, common.AmdGpu)
+		delete(result, common.LegacyGpu)
 	}
 	return result
 }
@@ -62,15 +62,15 @@ func getSchedulingResourceList(workload *v1.Workload) (corev1.ResourceList, erro
 	return normalizeAcceleratorResources(resources), nil
 }
 
-// acceleratorQuantity resolves the two AMD/Hygon resource aliases with the
+// acceleratorQuantity resolves the two legacy/Hygon resource aliases with the
 // preferred Hygon key taking precedence. Other accelerator names are unchanged.
 func acceleratorQuantity(resources corev1.ResourceList, gpuName string) (resource.Quantity, bool) {
 	switch corev1.ResourceName(gpuName) {
-	case corev1.ResourceName(common.HygonHcu), corev1.ResourceName(common.AmdGpu):
+	case corev1.ResourceName(common.HygonHcu), corev1.ResourceName(common.LegacyGpu):
 		if quantity, ok := resources[corev1.ResourceName(common.HygonHcu)]; ok {
 			return quantity, true
 		}
-		quantity, ok := resources[common.AmdGpu]
+		quantity, ok := resources[common.LegacyGpu]
 		return quantity, ok
 	default:
 		quantity, ok := resources[corev1.ResourceName(gpuName)]

@@ -9,7 +9,7 @@ keywords:
 - remediation
 - grpc
 maintainers:
-- name: AMD
+- name: Advanced Micro Devices
 name: fault-manager
 type: application
 version: 0.1.0

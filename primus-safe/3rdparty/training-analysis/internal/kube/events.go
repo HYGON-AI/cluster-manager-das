@@ -53,7 +53,7 @@ func (c *Client) CommitPage(ctx context.Context, request CommitRequest) (Session
 	}
 	epoch := state.CommittedEpoch + 1
 	if state.Pending != nil {
-		if state.Pending.PartitionKey != key || state.Pending.ProposedCursor != request.Page.NextCursor {
+		if state.Pending.PartitionKey != key || state.Pending.NextCursor != request.Page.NextCursor {
 			// The Session epoch is still the authority. Any staged Event/Shard
 			// above it is invisible and can be overwritten by this retry.
 			state.Pending = nil
@@ -65,7 +65,7 @@ func (c *Client) CommitPage(ctx context.Context, request CommitRequest) (Session
 	if state.Pending != nil {
 		epoch = state.Pending.Epoch
 	} else {
-		state.Pending = &PendingTransaction{Epoch: epoch, PartitionKey: key, ProposedCursor: request.Page.NextCursor, PreparedAt: request.DetectedAt.UTC()}
+		state.Pending = &PendingTransaction{Epoch: epoch, PartitionKey: key, NextCursor: request.Page.NextCursor, PreparedAt: request.DetectedAt.UTC()}
 		if err := c.SaveSession(ctx, request.Identity.Namespace, request.SessionName, state); err != nil {
 			return request.State, err
 		}

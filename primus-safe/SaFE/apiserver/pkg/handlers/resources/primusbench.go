@@ -26,40 +26,19 @@ import (
 )
 
 const (
-	primusBenchImageEnv      = "PRIMUSBENCH_HCU_IMAGE"
-	primusBenchCatalogEnv    = "PRIMUSBENCH_MODEL_CATALOG_FILE"
-	primusBenchCatalogSHAEnv = "PRIMUSBENCH_MODEL_CATALOG_SHA256"
-	primusBenchEntrypoint    = "/opt/primusbench/hcu/run.sh"
-	primusBenchProtocol      = "primusbench.execution"
-	primusBenchProtocolKey   = "primus-safe.io/primusbench-protocol"
-	primusBenchV2EnabledEnv  = "PRIMUSBENCH_V2_CREATE_ENABLED"
+	primusBenchImageEnv     = "PRIMUSBENCH_HCU_IMAGE"
+	primusBenchEntrypoint   = "/opt/primusbench/hcu/run.sh"
+	primusBenchProtocol     = "primusbench.execution"
+	primusBenchProtocolKey  = "primus-safe.io/primusbench-protocol"
+	primusBenchV2EnabledEnv = "PRIMUSBENCH_V2_CREATE_ENABLED"
 )
 
 var primusBenchSuites = map[string]struct{}{
 	"health": {}, "compute": {}, "network": {}, "storage": {}, "model": {},
 }
 
-var supportedPrimusBenchModelCases = map[string]struct{}{
-	"gemma3/train_gemma3_1B":             {},
-	"gemma3/train_gemma3vl_4B":           {},
-	"GLM/train_glm5_300B":                {},
-	"gpt3/train_gpt_567B_1nodes":         {},
-	"gpt3/train_gpt_567B_4nodes":         {},
-	"llama3/train_llama3_8B":             {},
-	"llama3/train_llama3_70B":            {},
-	"mixtral/train_mixtral_8x22B_1nodes": {},
-	"mixtral/train_mixtral_8x7B_1nodes":  {},
-	"qwen3/train_qwen3_8B":               {},
-	"qwen3/train_qwen3_14B":              {},
-	"qwen3.5/train_qwen35_4B":            {},
-}
-
 func (h *Handler) CreateGuidedPrimusBench(c *gin.Context) {
 	handle(c, h.createGuidedPrimusBench)
-}
-
-func (h *Handler) ListPrimusBenchModels(c *gin.Context) {
-	handle(c, h.listPrimusBenchModels)
 }
 
 func (h *Handler) createGuidedPrimusBench(c *gin.Context) (interface{}, error) {
@@ -171,14 +150,7 @@ func validatePrimusBenchWorkspacePaths(req *view.CreatePrimusBenchRequest, works
 			volumes = append(volumes, projectedVolume{root: root, raw: string(raw)})
 		}
 	}
-	inputs := map[string]string{
-		"datasetPath":    req.Model.DatasetPath,
-		"tokenizerPath":  req.Model.TokenizerPath,
-		"checkpointPath": req.Model.CheckpointPath,
-	}
-	if req.Model.Source == "script" {
-		inputs["scriptPath"] = req.Model.ScriptPath
-	}
+	inputs := map[string]string{"scriptPath": req.Model.ScriptPath}
 	selected := make(map[string]struct{})
 	for name, value := range inputs {
 		best := -1
@@ -332,46 +304,26 @@ func validatePrimusBenchModel(req *view.CreatePrimusBenchRequest, modelSelected 
 	if req.Model == nil {
 		return commonerrors.NewBadRequest("model configuration is required when the model suite is selected")
 	}
-	req.Model.Source = strings.ToLower(strings.TrimSpace(req.Model.Source))
-	if req.Model.Source == "" && strings.TrimSpace(req.Model.CaseId) != "" {
-		req.Model.Source = "case"
+	model := req.Model
+	model.Source = strings.ToLower(strings.TrimSpace(model.Source))
+	if (model.Source != "" && model.Source != "script") || strings.TrimSpace(model.CaseId) != "" {
+		return commonerrors.NewBadRequest("model benchmarks require a user-provided training script")
 	}
-	if req.Model.Source != "case" && req.Model.Source != "script" {
-		return commonerrors.NewBadRequest("model source must be case or script")
+	model.Source = "script"
+	model.ScriptPath = strings.TrimSpace(model.ScriptPath)
+	if !validPrimusBenchLogicalPath(model.ScriptPath) || !strings.HasSuffix(model.ScriptPath, ".sh") {
+		return commonerrors.NewBadRequest("scriptPath must be a clean absolute .sh path")
 	}
-	if req.Model.Source == "case" {
-		if strings.TrimSpace(req.Model.CaseId) == "" || strings.TrimSpace(req.Model.ScriptPath) != "" {
-			return commonerrors.NewBadRequest("case source requires caseId and forbids scriptPath")
-		}
-		if !catalogContainsCase(req.Model.CaseId) {
-			return commonerrors.NewBadRequest("model case is not present in the server catalog")
-		}
-	} else {
-		req.Model.ScriptPath = strings.TrimSpace(req.Model.ScriptPath)
-		if strings.TrimSpace(req.Model.CaseId) != "" || !validPrimusBenchLogicalPath(req.Model.ScriptPath) || !strings.HasSuffix(req.Model.ScriptPath, ".sh") {
-			return commonerrors.NewBadRequest("script source requires a clean absolute .sh scriptPath and forbids caseId")
+	for _, prefix := range []string{"/proc", "/sys", "/dev", "/etc"} {
+		if model.ScriptPath == prefix || strings.HasPrefix(model.ScriptPath, prefix+"/") {
+			return commonerrors.NewBadRequest("scriptPath points to a forbidden system path")
 		}
 	}
-	req.Model.Image = strings.TrimSpace(req.Model.Image)
-	if req.Model.Image != "" {
-		if err := validatePrimusBenchImageReference(req.Model.Image); err != nil {
-			return err
-		}
+	model.Image = strings.TrimSpace(model.Image)
+	if model.Image == "" {
+		return commonerrors.NewBadRequest("model image is required")
 	}
-	for name, value := range map[string]string{
-		"datasetPath": req.Model.DatasetPath, "tokenizerPath": req.Model.TokenizerPath,
-		"checkpointPath": req.Model.CheckpointPath,
-	} {
-		if !validPrimusBenchLogicalPath(value) {
-			return commonerrors.NewBadRequest(name + " must be a clean absolute logical path")
-		}
-		for _, forbidden := range []string{"/proc", "/sys", "/dev", "/etc"} {
-			if value == forbidden || strings.HasPrefix(value, forbidden+"/") {
-				return commonerrors.NewBadRequest(name + " points to a forbidden system path")
-			}
-		}
-	}
-	return nil
+	return validatePrimusBenchImageReference(model.Image)
 }
 
 func validPrimusBenchLogicalPath(value string) bool {
@@ -405,14 +357,8 @@ func buildPrimusBenchEnv(req *view.CreatePrimusBenchRequest, suites []string) ma
 	}
 	if primusBenchModelSuiteEffective(suites, req.Model) {
 		env["MODEL_SOURCE"] = req.Model.Source
-		env["MODEL_CASE"] = req.Model.CaseId
 		env["MODEL_SCRIPT_PATH"] = req.Model.ScriptPath
 		env["PRIMUSBENCH_MODEL_IMAGE"] = req.Model.Image
-		env["MODEL_DATASET_PATH"] = req.Model.DatasetPath
-		env["MODEL_TOKENIZER_PATH"] = req.Model.TokenizerPath
-		env["MODEL_CHECKPOINT_PATH"] = req.Model.CheckpointPath
-		env["MODEL_ENABLE_CHECKPOINT"] = strconv.FormatBool(req.Model.EnableLoad)
-		env["MODEL_ENABLE_SAVE"] = strconv.FormatBool(req.Model.EnableSave)
 		env["MODEL_TRAIN_ITERS"] = "20"
 		env["MODEL_WARMUP_ITERS"] = "5"
 		if len(req.Model.NodeGroups) > 0 {
@@ -424,74 +370,6 @@ func buildPrimusBenchEnv(req *view.CreatePrimusBenchRequest, suites []string) ma
 	return env
 }
 
-func (h *Handler) listPrimusBenchModels(c *gin.Context) (interface{}, error) {
-	requestUser, err := h.getAndSetUsername(c)
-	if err != nil {
-		return nil, err
-	}
-	workspace := c.Query("workspaceId")
-	if workspace == "" {
-		return nil, commonerrors.NewBadRequest("workspaceId is required")
-	}
-	if err = h.accessController.Authorize(authority.AccessInput{
-		Context: c.Request.Context(), ResourceKind: authority.PrimusBenchKind,
-		Verb: v1.GetVerb, Workspaces: []string{workspace}, User: requestUser,
-	}); err != nil {
-		return nil, err
-	}
-	catalog, err := readPrimusBenchCatalog()
-	if err != nil {
-		return nil, err
-	}
-	filtered := make([]view.PrimusBenchModelCase, 0, len(supportedPrimusBenchModelCases))
-	for _, item := range catalog.Cases {
-		if _, ok := supportedPrimusBenchModelCases[item.Id]; ok {
-			filtered = append(filtered, item)
-		}
-	}
-	catalog.Cases = filtered
-	return catalog, nil
-}
-
-func readPrimusBenchCatalog() (*view.PrimusBenchModelCatalog, error) {
-	filename := strings.TrimSpace(os.Getenv(primusBenchCatalogEnv))
-	if filename == "" {
-		return nil, commonerrors.NewInternalError(primusBenchCatalogEnv + " is not configured")
-	}
-	info, err := os.Stat(filename)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > 1024*1024 {
-		return nil, commonerrors.NewInternalError("PrimusBench model catalog is unavailable or invalid")
-	}
-	data, err := os.ReadFile(filename)
-	if err != nil {
-		return nil, err
-	}
-	catalog := &view.PrimusBenchModelCatalog{}
-	if err = json.Unmarshal(data, catalog); err != nil {
-		return nil, commonerrors.NewInternalError("failed to decode PrimusBench model catalog")
-	}
-	if catalog.SchemaVersion != "primusbench.model-catalog/v1" {
-		return nil, commonerrors.NewInternalError("unsupported PrimusBench model catalog schema")
-	}
-	digest := fmt.Sprintf("%x", sha256.Sum256(data))
-	expected := strings.ToLower(strings.TrimSpace(os.Getenv(primusBenchCatalogSHAEnv)))
-	if expected == "" || expected != digest {
-		return nil, commonerrors.NewInternalError("PrimusBench model catalog checksum does not match the deployed release")
-	}
-	image := strings.TrimSpace(os.Getenv(primusBenchImageEnv))
-	if err = validatePrimusBenchImageReference(image); err != nil {
-		return nil, err
-	}
-	catalog.CatalogSha256 = digest
-	catalog.ImageDigest = image
-	return catalog, nil
-}
-
-// validatePrimusBenchImageReference accepts either an immutable digest or an
-// explicit release tag. Explicit tags are required for registry-free clusters,
-// where the same locally built image is preloaded on every schedulable node.
-// Empty references, untagged references, and the mutable "latest" tag remain
-// rejected so a guided benchmark cannot silently select an unintended image.
 func validatePrimusBenchImageReference(image string) error {
 	image = strings.TrimSpace(image)
 	if image == "" {
@@ -506,22 +384,6 @@ func validatePrimusBenchImageReference(image string) error {
 		return commonerrors.NewInternalError(primusBenchImageEnv + " must use a sha256 digest or an explicit non-latest release tag")
 	}
 	return nil
-}
-
-func catalogContainsCase(caseId string) bool {
-	if _, ok := supportedPrimusBenchModelCases[caseId]; !ok {
-		return false
-	}
-	catalog, err := readPrimusBenchCatalog()
-	if err != nil {
-		return false
-	}
-	for _, item := range catalog.Cases {
-		if item.Id == caseId {
-			return true
-		}
-	}
-	return false
 }
 
 func hasKey(values map[string]struct{}, key string) bool {

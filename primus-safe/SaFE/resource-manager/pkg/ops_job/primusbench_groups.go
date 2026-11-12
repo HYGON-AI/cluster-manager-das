@@ -48,11 +48,19 @@ func primusBenchWorkspaceProjectionFingerprint(job *v1.OpsJob, workspace *v1.Wor
 		}
 	}
 	inputs := []string{job.Spec.Env["MODEL_DATASET_PATH"], job.Spec.Env["MODEL_TOKENIZER_PATH"], job.Spec.Env["MODEL_CHECKPOINT_PATH"]}
-	if job.Spec.Env["MODEL_SOURCE"] == "script" {
-		inputs = append(inputs, job.Spec.Env["MODEL_SCRIPT_PATH"])
+	scriptModel := job.Spec.Env["MODEL_SOURCE"] == "script"
+	if scriptModel {
+		script := job.Spec.Env["MODEL_SCRIPT_PATH"]
+		if script == "" {
+			return "", fmt.Errorf("model script path is missing")
+		}
+		inputs = append(inputs, script)
 	}
 	selected := map[string]struct{}{}
 	for _, value := range inputs {
+		if scriptModel && value == "" {
+			continue
+		}
 		best := -1
 		matches := make([]projectedVolume, 0, 1)
 		for _, volume := range volumes {
@@ -470,9 +478,6 @@ func (r *PreflightJobReconciler) buildPrimusBenchWorkload(ctx context.Context, j
 			workload.Spec.Env["PRIMUSBENCH_MODEL_NODE_GROUPS"] = string(modelGroups)
 		}
 		workload.Spec.Env[primusBenchWorldSizeEnv] = strconv.Itoa(spec.WorldSize)
-		// Some released benchmark images use the singular spelling while the
-		// controller's canonical contract uses the plural spelling.
-		workload.Spec.Env[primusBenchResultRootSingularEnv] = primusBenchResultsRoot
 	}
 	workload.Spec.Env["NNODES"] = strconv.Itoa(len(spec.Nodes))
 	workload.Spec.Env["PRIMUSBENCH_MPI_HOSTS"] = strings.Join(spec.Nodes, ",")
@@ -489,7 +494,7 @@ func (r *PreflightJobReconciler) buildPrimusBenchWorkload(ctx context.Context, j
 			workload.Spec.Env["PRIMUSBENCH_CUSTOM_MODEL_IMAGE"] = "true"
 			workload.Spec.Env["PRIMUSBENCH_MODEL_IMAGE"] = customImage
 		}
-		groupDir := fmt.Sprintf("%s/%s/%s/groups/%s/%s", primusBenchResultsRoot, workload.Spec.Workspace, job.UID, spec.ID, executionAttempt)
+		groupDir := fmt.Sprintf("%s/%s/%s/groups/%s/%s", commonprimusbench.ResultsRoot(), workload.Spec.Workspace, job.UID, spec.ID, executionAttempt)
 		workload.Spec.Env[primusBenchGroupOutputEnv] = groupDir
 		workload.Spec.Env[primusBenchModelOutputEnv] = groupDir + "/checkpoints"
 		v1.SetAnnotation(workload, v1.RequireNodeSpreadAnnotation, v1.TrueStr)
@@ -514,7 +519,7 @@ func primusBenchStatusSeverity(status string) int {
 		// Automatic grouping may leave a short tail intentionally untrained;
 		// skipped nodes must not worsen the parent task status.
 		return 0
-	case "SUCCESS", "HEALTHY":
+	case "SUCCESS", "SUCCEEDED", "HEALTHY":
 		return 0
 	default:
 		return 5

@@ -183,7 +183,7 @@ def threshold(node_count: int) -> float:
     
     # alltoall test
     bnic = float(os.environ.get('BNIC', '48.0'))
-    bhsl = float(os.environ.get('BXGMI', '315.0'))
+    bhsl = float(os.environ.get('BHSL', '315.0'))
     product = os.environ.get('GPU_PRODUCT', '').strip().upper()
     if product == 'MI355X':
         bhsl = 376.0
@@ -377,7 +377,7 @@ def build_env_vars() -> Dict[str, str]:
     if ENABLE_AINIC:
         # AINIC mode: use special library paths and AINIC-specific settings
         env.update({
-            "LD_LIBRARY_PATH": f"/opt/amd-anp/build:/opt/amd-anp/build/lib:/opt/rccl/build/release:{LD_LIBRARY_PATH}",
+            "LD_LIBRARY_PATH": f"/opt/anp/build:/opt/anp/build/lib:/opt/rccl/build/release:{LD_LIBRARY_PATH}",
             "NCCL_DMABUF_ENABLE": "0",
             "NCCL_GDR_FLUSH_DISABLE": "1",
             "NCCL_MAX_P2P_CHANNELS": "56",

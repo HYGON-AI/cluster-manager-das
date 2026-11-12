@@ -23,7 +23,7 @@
           <el-icon class="loading-icon" :size="48">
             <Loading />
           </el-icon>
-          <p class="loading-text">{{ platformText("Redirecting to AMD Single Sign-On...", "Redirecting to enterprise Single Sign-On...") }}</p>
+          <p class="loading-text">{{ "Redirecting to enterprise Single Sign-On..." }}</p>
           <p class="loading-hint">You will be redirected shortly. Please wait.</p>
         </div>
 
@@ -37,13 +37,13 @@
             <img
               class="sso-logo"
               :src="isDark ? '/logo_w.png' : '/logo_b.png'"
-              :alt="platformText('AMD', 'HCU')"
+              :alt="'HCU'"
             />
-            <span>{{ platformText("Continue with AMD SSO", "Continue with enterprise SSO") }}</span>
+            <span>{{ "Continue with enterprise SSO" }}</span>
           </el-button>
 
           <div class="divider">
-            <span>{{ platformText("Secure authentication via AMD", "Secure authentication via enterprise SSO") }}</span>
+            <span>{{ "Secure authentication via enterprise SSO" }}</span>
           </div>
 
           <div class="info-section">
@@ -57,8 +57,8 @@
               </template>
               <template #default>
                 <p class="alert-content">
-                  {{ platformText("This application requires AMD corporate authentication.", "This application requires enterprise authentication.") }}
-                  {{ platformText("Click the button above to sign in with your AMD credentials.", "Click the button above to sign in with your enterprise credentials.") }}
+                  {{ "This application requires enterprise authentication." }}
+                  {{ "Click the button above to sign in with your enterprise credentials." }}
                 </p>
               </template>
             </el-alert>
@@ -87,7 +87,6 @@
 </template>
 
 <script setup lang="ts">
-import { platformText } from '@/utils/platformText'
 
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

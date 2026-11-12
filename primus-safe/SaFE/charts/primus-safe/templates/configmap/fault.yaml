@@ -10,7 +10,7 @@ metadata:
   annotations:
     meta.helm.sh/release-name: {{ .Release.Name }}
     meta.helm.sh/release-namespace: {{ .Release.Namespace }}
-    primus-safe.hygon.com/script-policy-digest: "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b"
+    primus-safe.hygon.com/script-policy-digest: "sha256:4356fcd8cf67dc77ff33bbdc9b49b6d342db15e2e96d9ab7236fb0fcade65dba"
 data:
   disk_filesystem_usage_304: '{"id":"304","toggle":"on"}'
   disk_inode_usage_306: '{"id":"306","toggle":"on"}'
@@ -25,17 +25,17 @@ data:
   gpu_card_count_006: '{"action":"taint","id":"006","toggle":"on"}'
   gpu_firmware_consistency_014: '{"id":"014","toggle":"on"}'
   gpu_healthcheck_011: '{"action":"taint","id":"011","toggle":"on"}'
+  gpu_hsl_link_010: '{"action":"taint","id":"010","toggle":"on"}'
   gpu_hsl_status_012: '{"action":"taint","id":"012","toggle":"on"}'
   gpu_hy_smi_001: '{"action":"taint","id":"001","toggle":"on"}'
   gpu_ipc_handle_004: '{"action":"taint","id":"004","toggle":"on"}'
   gpu_kernel_faults_015: '{"action":"taint","id":"015","toggle":"on"}'
-  gpu_kfd_008: '{"action":"taint","id":"008","toggle":"on"}'
+  gpu_kfd_008: '{"id":"008","toggle":"on"}'
   gpu_pcie_replay_013: '{"id":"013","toggle":"on"}'
   gpu_ras_007: '{"id":"007","toggle":"on"}'
   gpu_temperature_009: '{"id":"009","toggle":"on"}'
-  gpu_topology_005: '{"action":"taint","id":"005","toggle":"on"}'
+  gpu_topology_005: '{"id":"005","toggle":"on"}'
   gpu_version_003: '{"id":"003","toggle":"on"}'
-  gpu_hsl_link_010: '{"action":"taint","id":"010","toggle":"on"}'
   net_dcb_pfc_109: '{"id":"109","toggle":"on"}'
   net_driver_firmware_pcie_115: '{"id":"115","toggle":"on"}'
   net_error_counter_delta_116: '{"id":"116","toggle":"on"}'
@@ -67,9 +67,10 @@ data:
   sys_hostname_205: '{"action":"taint","id":"205","toggle":"on"}'
   sys_iommu_202: '{"id":"202","toggle":"on"}'
   sys_kernel_faults_204: '{"id":"204","toggle":"on"}'
-  sys_pcie_bus_error_206: '{"action":"taint","id":"206","toggle":"on"}'
+  sys_pcie_bus_error_206: '{"id":"206","toggle":"on"}'
   sys_pcie_link_207: '{"id":"207","toggle":"on"}'
   sys_resource_pressure_209: '{"id":"209","toggle":"on"}'
+  sys_run_nhc_211: '{"action":"taint","id":"211","toggle":"on"}'
   sys_timezone_208: '{"id":"208","toggle":"on"}'
   # Primus-SaFE extensions are intentionally outside scriptPolicyDigest.
   addon: '{"id":"501","action":"taint","toggle":"on"}'

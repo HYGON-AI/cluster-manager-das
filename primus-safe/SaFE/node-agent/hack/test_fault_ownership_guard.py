@@ -3,6 +3,10 @@
 import importlib.util
 import sys
 import unittest
+import json
+from unittest.mock import patch
+
+from fault_api import collect_faults
 from pathlib import Path
 
 
@@ -51,6 +55,33 @@ class FaultOwnershipGuardTest(unittest.TestCase):
 
     def test_exact_owned_fault_is_selected(self):
         self.assertEqual(1, len(self.classify(fault())["owned"]))
+
+    def test_current_fault_group_is_selected_with_exact_identity(self):
+        item = fault()
+        item["apiVersion"] = "hygon.com/v1"
+        result = self.classify(item)
+        self.assertEqual("faults.hygon.com", result["owned"][0]["resource"])
+        self.assertEqual("hygon.com/v1", result["owned"][0]["apiVersion"])
+
+    def test_inventory_queries_only_installed_primus_fault_groups(self):
+        item = fault()
+        item["apiVersion"] = "hygon.com/v1"
+        with patch("fault_api._kubectl", side_effect=[
+            "customresourcedefinition.apiextensions.k8s.io/faults.hygon.com",
+            json.dumps({"items": [item]}),
+            "",
+        ]) as command:
+            self.assertEqual([item], collect_faults()["items"])
+        self.assertEqual(("get", "faults.hygon.com"), command.call_args_list[1].args[:2])
+        self.assertEqual(3, command.call_count)
+
+    def test_inventory_rejects_wrong_fault_group_in_response(self):
+        with patch("fault_api._kubectl", side_effect=[
+            "customresourcedefinition.apiextensions.k8s.io/faults.hygon.com",
+            json.dumps({"items": [fault()]}),
+        ]):
+            with self.assertRaisesRegex(ValueError, "unexpected Fault list"):
+                collect_faults()
 
     def test_same_kind_other_api_group_is_ignored(self):
         item = fault()

@@ -83,7 +83,7 @@ func TestGenerateWorkspace(t *testing.T) {
 
 func TestCreateWorkspaceHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, user := newAdminHandlerWithObjects()
+	h, user := newAdminHandlerWithObjects(&v1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "c1"}})
 
 	body, _ := json.Marshal(view.CreateWorkspaceRequest{Name: "myws", ClusterId: "c1"})
 	rsp := httptest.NewRecorder()
@@ -129,7 +129,10 @@ func TestDeleteWorkspaceHandler(t *testing.T) {
 
 func TestPatchWorkspaceHandler(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h, user := newAdminHandlerWithObjects(&v1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "ws-1"}})
+	h, user := newAdminHandlerWithObjects(
+		&v1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "c1"}},
+		&v1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "ws-1"}, Spec: v1.WorkspaceSpec{Cluster: "c1"}},
+	)
 
 	desc := "updated"
 	replica := 5

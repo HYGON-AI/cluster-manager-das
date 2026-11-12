@@ -7,10 +7,9 @@ import type * as Preset from '@docusaurus/preset-classic';
 // Primus-SaFE documentation site.
 // Docs-only mode: the docs tree is served at the site root ("/").
 
-const platformText = (legacy: string, hcu: string): string => process.env.PRIMUS_SAFE_PLATFORM === 'amd' ? legacy : hcu;
 
-const GITHUB_REPO = 'https://github.com/AMD-AGI/Primus-SaFE';
-const EDIT_BRANCH = 'ga-doc';
+const GITHUB_REPO = 'https://github.com/HYGON-AI/cluster-manager-das';
+const EDIT_BRANCH = process.env.DOCS_EDIT_BRANCH || 'feat/vendor-primus-safe';
 
 // Strip reader-invisible doc-as-test annotations (`<!-- @test ... -->`) from the published
 // site so they never reach customers' HTML/JS. The annotations stay in the .md source, where an
@@ -35,15 +34,15 @@ function remarkStripTestAnnotations() {
 
 const config: Config = {
   title: 'Primus-SaFE',
-  tagline: platformText('Stability at Scale: AMD’s Full-Stack Platform for Large-Model Training', 'Stability at Scale: HCU’s Full-Stack Platform for Large-Model Training'),
+  tagline: 'Stability at Scale: HCU’s Full-Stack Platform for Large-Model Training',
   favicon: 'img/logo.svg',
 
   // TODO(ga-doc): set to the real published URL before GA (e.g. GitHub Pages).
-  url: 'https://amd-agi.github.io',
+  url: process.env.DOCS_URL || 'http://localhost:3000',
   baseUrl: '/Primus-SaFE/',
 
-  organizationName: 'AMD-AGI',
-  projectName: 'Primus-SaFE',
+  organizationName: 'HYGON-AI',
+  projectName: 'cluster-manager-das',
 
   onBrokenLinks: 'warn',
   onBrokenMarkdownLinks: 'warn',
@@ -65,7 +64,7 @@ const config: Config = {
         docs: {
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
-          editUrl: `${GITHUB_REPO}/tree/${EDIT_BRANCH}/docs-site/`,
+          editUrl: `${GITHUB_REPO}/tree/${EDIT_BRANCH}/primus-safe/docs-site/`,
           remarkPlugins: [remarkStripTestAnnotations],
         },
         blog: false,
@@ -84,7 +83,7 @@ const config: Config = {
     navbar: {
       title: 'SaFE',
       logo: {
-        alt: platformText('AMD Primus-SaFE', 'HCU Primus-SaFE'),
+        alt: 'HCU Primus-SaFE',
         src: 'img/logo.png',
         srcDark: 'img/logo.png',
       },

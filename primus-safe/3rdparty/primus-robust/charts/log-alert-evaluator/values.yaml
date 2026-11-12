@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: ghcr.io/amd-agi/log-alert-evaluator
+  repository: docker.io/primussafe/log-alert-evaluator
   pullPolicy: IfNotPresent
   tag: ""
 

@@ -85,7 +85,7 @@ func (c *Client) EnsurePodShards(ctx context.Context, identity model.WorkloadIde
 		}
 		objects[index].payload.Slots = append(objects[index].payload.Slots, pod)
 		objects[index].payload.MappingGeneration++
-		if err := c.saveShardCurrent(ctx, identity.Namespace, objects[index].object.GetName(), objects[index].payload); err != nil {
+		if err := c.saveCurrentShard(ctx, identity.Namespace, objects[index].object.GetName(), objects[index].payload); err != nil {
 			return nil, changed, err
 		}
 		ref := slotRef(objects[index].object, objects[index].payload, len(objects[index].payload.Slots)-1)
@@ -165,7 +165,7 @@ func (c *Client) createShard(ctx context.Context, identity model.WorkloadIdentit
 		return shardObject{}, err
 	}
 	payload := ShardPayload{Epoch: epoch, MappingUID: mappingUID, MappingGeneration: 1, Slots: []model.PodIdentity{}, ParserState: model.ParserState{}}
-	if err := c.saveShardCurrent(ctx, identity.Namespace, name, payload); err != nil {
+	if err := c.saveCurrentShard(ctx, identity.Namespace, name, payload); err != nil {
 		return shardObject{}, err
 	}
 	created, err = resource.Get(ctx, name, metav1.GetOptions{})
@@ -175,7 +175,7 @@ func (c *Client) createShard(ctx context.Context, identity model.WorkloadIdentit
 	return shardObject{object: created, payload: payload}, nil
 }
 
-func (c *Client) saveShardCurrent(ctx context.Context, namespace, name string, payload ShardPayload) error {
+func (c *Client) saveCurrentShard(ctx context.Context, namespace, name string, payload ShardPayload) error {
 	resource := c.dynamic.Resource(ShardGVR).Namespace(namespace)
 	for attempt := 0; attempt < 6; attempt++ {
 		object, err := resource.Get(ctx, name, metav1.GetOptions{})

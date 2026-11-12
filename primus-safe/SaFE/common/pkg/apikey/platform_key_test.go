@@ -151,9 +151,9 @@ func TestPlatformKeyCryptoHelpers(t *testing.T) {
 	plainKey := testPlainToken('h')
 	secret := []byte("test-secret")
 
-	hash := hashPlainToken(plainKey, secret)
+	hash := HashApiKey(plainKey, secret)
 	assert.NotEmpty(t, hash)
-	assert.Equal(t, hash, hashPlainToken(plainKey, secret))
+	assert.Equal(t, hash, HashApiKey(plainKey, secret))
 
 	hint := generateKeyHint(plainKey)
 	assert.Contains(t, hint, tokenPrefix)

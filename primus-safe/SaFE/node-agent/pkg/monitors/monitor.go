@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -76,6 +78,11 @@ type NodeInfo struct {
 func NewMonitor(parent context.Context, config MonitorConfig, policy Policy, queue *types.MonitorQueue,
 	n *node.Node, scriptDir, generation, lockToken string, store *statepkg.Store,
 	execLog *utils.ExecutionLogger, registry *health.Registry, notifier ...ExecutionErrorNotifier) (*Monitor, error) {
+	schedule, err := monitorSchedule(config, os.Getenv("NODE_AGENT_NHC_INTERVAL_MINUTES"))
+	if err != nil {
+		return nil, err
+	}
+	config.Cronjob = schedule
 	ctx, cancel := context.WithCancel(parent)
 	m := &Monitor{
 		config: config, policy: policy, queue: queue, scriptPath: filepath.Join(scriptDir, config.Script),
@@ -141,6 +148,19 @@ func (m *Monitor) Stop() {
 
 func (m *Monitor) IsExited() bool { return m == nil || !m.started }
 
+// Apply the deployment interval to the runtime copy of monitor 211 only.
+func monitorSchedule(config MonitorConfig, nhcInterval string) (string, error) {
+	if config.ID != "211" || nhcInterval == "" {
+		return config.Cronjob, nil
+	}
+	minutes, err := strconv.Atoi(nhcInterval)
+	// time.Duration is a signed 64-bit number of nanoseconds.
+	if err != nil || minutes < 1 || minutes > 153722867 {
+		return "", fmt.Errorf("node_agent.nhc_interval_minutes must be a positive integer within the scheduling range")
+	}
+	return fmt.Sprintf("@every %dm", minutes), nil
+}
+
 func (m *Monitor) startCronJob() {
 	defer m.wg.Done()
 	if !m.config.IsDebug {
@@ -184,6 +204,16 @@ func (m *Monitor) Run() {
 	command := append([]string{m.scriptPath}, arguments...)
 	result := utils.ExecuteScriptDetailed(m.ctx, command, time.Duration(m.config.TimeoutSecond)*time.Second, utils.DefaultOutputLimit)
 	now := internaltimezone.Now()
+	if isFilteredNHCResult(m.config.ID, result) {
+		// Record freshness without clearing an active fault or emitting a transition.
+		m.fsm.LastResult = "filtered"
+		m.fsm.LastResultAt = now
+		m.unknownNotified = false
+		m.persistFSM()
+		m.observe("filtered")
+		klog.InfoS("run_nhc findings filtered", "monitor", m.config.ID)
+		return
+	}
 	m.fsm, _ = applyObservation(m.fsm, result.Code, now)
 	switch result.Code {
 	case types.StatusOK:
@@ -201,6 +231,11 @@ func (m *Monitor) Run() {
 	default:
 		m.handleUnknown(result, arguments)
 	}
+}
+
+func isFilteredNHCResult(id string, result utils.ExecutionResult) bool {
+	return id == "211" && result.ExitCode == 3 && !result.TimedOut && result.Signal == "" &&
+		strings.TrimSpace(result.Output) == "3，NHC 故障全部被过滤"
 }
 
 func (m *Monitor) handleUnknown(result utils.ExecutionResult, arguments []string) {

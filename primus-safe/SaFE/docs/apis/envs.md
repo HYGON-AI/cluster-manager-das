@@ -18,7 +18,7 @@ Returns environment configuration flags and endpoints used by the frontend and c
   "sshPort": 30122,
   "sshIP": "10.0.0.10",
   "ssoEnable": true,
-  "ssoAuthUrl": "https://accounts.example.com/oauth2/authorize?client_id=abc&redirect_uri=http%3A%2F%2Ftest.primus-safe.amd.com&response_type=code&scope=openid+profile+email+groups"
+  "ssoAuthUrl": "https://accounts.example.com/oauth2/authorize?client_id=abc&redirect_uri=http%3A%2F%2Fsafe.example.com&response_type=code&scope=openid+profile+email+groups"
 }
 ```
 

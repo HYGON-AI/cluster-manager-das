@@ -191,7 +191,7 @@ Modal dialog for creating/editing configs.
 │                                                                 │
 │ GitHub Repository                                               │
 │ ┌──────────────────────────────────────────────────────────┐   │
-│ │ Owner *             │ AMD-AGI                           │   │
+│ │ Owner *             │ example-org                           │   │
 │ ├──────────────────────────────────────────────────────────┤   │
 │ │ Repository *        │ Primus-Turbo                      │   │
 │ ├──────────────────────────────────────────────────────────┤   │
@@ -237,7 +237,7 @@ Detailed view with schema management.
 │                                                                 │
 │ ┌─────────────────────┐  ┌─────────────────────┐               │
 │ │ Repository          │  │ Runner Set          │               │
-│ │ AMD-AGI/Primus-Turbo│  │ turbo-pt-bench-...  │               │
+│ │ example-org/Primus-Turbo│  │ turbo-pt-bench-...  │               │
 │ └─────────────────────┘  └─────────────────────┘               │
 │                                                                 │
 │ ┌─────────────────────┐  ┌─────────────────────┐               │

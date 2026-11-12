@@ -25,7 +25,7 @@ O = module('opensearch', 'install-opensearch.py')
 
 
 class ImageTests(unittest.TestCase):
-    def archive(self, root, name='images.tar', refs=('site/app:v1',), config=b'{"architecture":"amd64"}'):
+    def archive(self, root, name='images.tar', refs=('site/app:v1',), config=b'{"architecture":"ppc64le"}'):
         path = Path(root) / name
         with tarfile.open(path, 'w:gz' if name.endswith('.gz') else 'w') as t:
             for name, data in [('config.json', config), ('manifest.json', json.dumps([{'Config': 'config.json', 'RepoTags': list(refs), 'Layers': []}]).encode())]:

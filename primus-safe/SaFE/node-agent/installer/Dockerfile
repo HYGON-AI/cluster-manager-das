@@ -25,10 +25,10 @@ RUN test "$(go env GOVERSION)" = "go1.25.5" && go mod download
 COPY . .
 
 RUN test -n "${SOURCE_DIGEST}" && test -n "${BUILD_DIGEST}" && test -n "${VERSION}" && \
-    ! grep -R -E 'github.com/(AMD-AIG-AIMA|HYGON-AI-DAS)/SAFE/(apis|common|utils)' --include='*.go' . && \
+    ! grep -R -E 'github[.]com/[^/]+/SAFE/(apis|common|utils)(/|")' --include='*.go' . && \
     ! grep -E '^replace .*=> \.\./' go.mod && \
     go test ./... && \
-    GOOS=linux GOARCH=amd64 go build -trimpath \
+    GOOS=linux go build -trimpath \
       -ldflags "-s -w -X main.version=${VERSION} -X main.sourceDigest=${SOURCE_DIGEST} -X main.buildDigest=${BUILD_DIGEST}" \
       -o /out/node_agent ./cmd && \
     go version -m /out/node_agent > /out/go-buildinfo.txt
@@ -75,6 +75,7 @@ RUN test -n "${APT_MIRROR}" && test -n "${RUNTIME_PACKAGES_LOCK_B64}" && \
 COPY --from=builder /out/node_agent ${APP_HOME}/node_agent
 COPY --from=builder /out/go-buildinfo.txt /usr/share/primus-node-agent-go-buildinfo.txt
 COPY installer/run.sh ${APP_HOME}/run.sh
+COPY pkg/monitors/nhc_result.py ${APP_HOME}/nhc_result.py
 COPY pkg/monitors/scripts/ ${APP_HOME}/scripts/
 COPY config/ ${APP_HOME}/default-config/
 

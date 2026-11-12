@@ -24,7 +24,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] [MODEL-BENCH] $*"; }
 
-PRIMUS_REPO="${MODEL_BENCHMARK_PRIMUS_REPO:-https://github.com/AMD-AGI/Primus.git}"
+PRIMUS_REPO="${MODEL_BENCHMARK_PRIMUS_REPO:-${PRIMUS_REPOSITORY:-}}"
 PRIMUS_BRANCH="${MODEL_BENCHMARK_PRIMUS_BRANCH:-main}"
 TRAIN_ITERS="${MODEL_BENCHMARK_TRAIN_ITERS:-50}"
 WARMUP_ITERS="${MODEL_BENCHMARK_WARMUP_ITERS:-2}"
@@ -60,21 +60,47 @@ else
         PRIMUS_DIR="/tmp/primus_repo"
     fi
 
+    _primus_hcu_display() {
+        case "${PRIMUS_SAFE_PLATFORM:-auto}" in
+            hcu|HCU|hygon) return 0 ;;
+            legacy|LEGACY) return 1 ;;
+        esac
+        if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
+        if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
+        return 0
+    }
+
+    git_primus() {
+        if ! _primus_hcu_display; then
+            git "$@" 2>&1
+        else
+            git "$@" 2>&1 | sed -e 's/AMD/HCU/gI' -e 's/XGMI/HSL/gI'
+        fi
+    }
+
     acquire_primus() {
         local target="$1"
         if [ -d "$target/.git" ]; then
             log "Updating existing Primus clone at $target"
             cd "$target"
-            git fetch origin "$PRIMUS_BRANCH" --depth=1 2>&1 || true
-            git checkout FETCH_HEAD 2>&1 || git checkout "$PRIMUS_BRANCH" 2>&1 || true
+            git_primus fetch origin "$PRIMUS_BRANCH" --depth=1 || true
+            git_primus checkout FETCH_HEAD || git_primus checkout "$PRIMUS_BRANCH" || true
             cd - > /dev/null
         else
-            log "Cloning Primus from $PRIMUS_REPO (branch: $PRIMUS_BRANCH)"
-            git clone --depth=1 --branch "$PRIMUS_BRANCH" "$PRIMUS_REPO" "$target" 2>&1
+            if ! _primus_hcu_display; then
+                log "Cloning Primus from $PRIMUS_REPO (branch: $PRIMUS_BRANCH)"
+            else
+                log "Cloning Primus (branch: $PRIMUS_BRANCH)"
+            fi
+            if [ -z "$PRIMUS_REPO" ]; then
+                log "ERROR: set MODEL_BENCHMARK_PRIMUS_REPO or provide a preinstalled Primus checkout"
+                return 1
+            fi
+            git_primus clone --depth=1 --branch "$PRIMUS_BRANCH" "$PRIMUS_REPO" "$target"
         fi
         cd "$target"
         log "Initializing required submodules (Megatron-LM)..."
-        git submodule update --init --depth=1 third_party/Megatron-LM 2>&1
+        git_primus submodule update --init --depth=1 third_party/Megatron-LM
         cd - > /dev/null
     }
 

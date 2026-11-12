@@ -11,6 +11,8 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +44,25 @@ const (
 	// Container mount path for CD workspace (uses emptyDir, not hostpath)
 	ContainerMountPath = "/home/primus-safe-cd"
 )
+
+// CD jobs do not necessarily run on accelerator nodes, so the manager passes
+// its configured display mode instead of probing hardware inside the job.
+const cdRepositoryClone = `if [ "$PRIMUS_SAFE_PLATFORM" = legacy ]; then
+  git clone --depth 1 -b "$DEPLOY_BRANCH" "$REPO_URL" "$REPO_DIR"
+elif git clone --depth 1 -b "$DEPLOY_BRANCH" "$REPO_URL" "$REPO_DIR" >/dev/null 2>&1; then
+  printf '%s\n' 'Source repository cloned.'
+else
+  status=$?
+  printf 'Failed to clone the source repository (exit %s). Check network access, credentials, and the requested branch.\n' "$status" >&2
+  exit "$status"
+fi`
+
+func cdDisplayPlatform() string {
+	if strings.EqualFold(os.Getenv("PRIMUS_SAFE_PLATFORM"), "legacy") {
+		return "legacy"
+	}
+	return "hcu"
+}
 
 type CDJobReconciler struct {
 	*OpsJobBaseReconciler
@@ -268,7 +289,7 @@ func (r *CDJobReconciler) generateSafeCDWorkload(job *v1.OpsJob, clusterID, depl
 
 	// Safe entrypoint: git clone the repo then execute the bootstrap script
 	entryPoint := base64.StdEncoding.EncodeToString([]byte(
-		`git clone --depth 1 -b "$DEPLOY_BRANCH" "$REPO_URL" "$REPO_DIR" && ` +
+		cdRepositoryClone + " && " +
 			`cd "$REPO_DIR/SaFE/bootstrap" && bash ./cd-deploy.sh`,
 	))
 
@@ -302,6 +323,7 @@ func (r *CDJobReconciler) generateSafeCDWorkload(job *v1.OpsJob, clusterID, depl
 			Workspace: corev1.NamespaceDefault,
 			Images:    []string{commonconfig.GetCDJobImage()},
 			Env: map[string]string{
+				"PRIMUS_SAFE_PLATFORM":  cdDisplayPlatform(),
 				"REPO_URL":              PrimusSaFERepoURL,
 				"REPO_DIR":              ContainerMountPath + "/Primus-SaFE",
 				"MOUNT_DIR":             ContainerMountPath,
@@ -327,7 +349,7 @@ func (r *CDJobReconciler) generateLensCDWorkload(job *v1.OpsJob, clusterID, depl
 
 	// Lens entrypoint: git clone the repo then execute the lens-cd-deploy script
 	entryPoint := base64.StdEncoding.EncodeToString([]byte(
-		`git clone --depth 1 -b "$DEPLOY_BRANCH" "$REPO_URL" "$REPO_DIR" && ` +
+		cdRepositoryClone + " && " +
 			`cd "$REPO_DIR/Lens/bootstrap" && bash ./lens-cd-deploy.sh`,
 	))
 
@@ -361,6 +383,7 @@ func (r *CDJobReconciler) generateLensCDWorkload(job *v1.OpsJob, clusterID, depl
 			Workspace: corev1.NamespaceDefault,
 			Images:    []string{commonconfig.GetCDJobImage()},
 			Env: map[string]string{
+				"PRIMUS_SAFE_PLATFORM":  cdDisplayPlatform(),
 				"REPO_URL":              PrimusSaFERepoURL,
 				"REPO_DIR":              ContainerMountPath + "/Primus-SaFE",
 				"MOUNT_DIR":             ContainerMountPath,

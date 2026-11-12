@@ -527,9 +527,19 @@ export function calculateDefaultTime(
   }
 }
 
-const LOG_DOWNLOAD_DISABLED_HOSTS = new Set(['core42.primus-safe.amd.com'])
+function configuredHosts(value: string | undefined) {
+  return new Set((value || '').split(',').map(host => host.trim().toLowerCase()).filter(Boolean))
+}
+export function isImagePasteBlocked(url: string) {
+  try {
+    const hostname = new URL(url).hostname.toLowerCase()
+    return [...configuredHosts(import.meta.env.VITE_IMAGE_PASTE_BLOCKED_HOSTS)].some(
+      host => hostname === host || hostname.endsWith('.' + host),
+    )
+  } catch { return true }
+}
 
 export function isLogDownloadEnabledForHost(enabled: boolean | undefined, hostname: string) {
   if (!enabled) return false
-  return !LOG_DOWNLOAD_DISABLED_HOSTS.has(hostname.toLowerCase())
+  return !configuredHosts(import.meta.env.VITE_LOG_DOWNLOAD_DISABLED_HOSTS).has(hostname.toLowerCase())
 }

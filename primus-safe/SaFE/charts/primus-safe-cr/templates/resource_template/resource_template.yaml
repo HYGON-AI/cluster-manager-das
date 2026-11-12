@@ -585,7 +585,7 @@ spec:
         phase: K8sPending
 ---
 # InferaDeployment — Infera analogue of the DynamoDeployment ResourceTemplate
-# above. Wraps the infera.amd.com/v1alpha1 InferaDeployment (IDEP) CR
+# above. Wraps the the Infera operator API InferaDeployment (IDEP) CR
 # reconciled by the standalone Infera operator. The dispatcher's generic flow
 # renders Workload.Spec.Resources into the five role slots (role0..role4) of the
 # matching ConfigMap template (charts/primus-safe/templates/configmap/

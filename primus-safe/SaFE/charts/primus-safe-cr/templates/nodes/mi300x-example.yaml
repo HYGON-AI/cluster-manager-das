@@ -3,7 +3,7 @@
 # See LICENSE for license information.
 #
 
-{{- if .Values.nodeFlavors.amdExamples.enabled }}
+{{- if .Values.nodeFlavors.legacyExamples.enabled }}
 # The parameters should be modified according to the actual cluster environment.
 apiVersion: hygon.com/v1
 kind: NodeFlavor
@@ -13,10 +13,10 @@ metadata:
   annotations:
     meta.helm.sh/release-name: {{ .Release.Name }}
     meta.helm.sh/release-namespace: {{ .Release.Namespace }}
-  name: amd-mi300x-example
+  name: mi300x-example
 spec:
   cpu:
-    product: AMD_EPYC_9554
+    product: EPYC_9554
     quantity: "256"
   dataDisk:
     count: 9

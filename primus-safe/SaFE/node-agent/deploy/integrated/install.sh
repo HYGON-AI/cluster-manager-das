@@ -390,8 +390,8 @@ assert_no_active_destructive_state() {
   ' <<< "${nodes}")
   [[ $(jq 'length' <<< "${active_conditions}") -eq 0 && $(jq 'length' <<< "${active_taints}") -eq 0 ]] || \
     die "destructive config IDs still have active Condition/taint: conditions=${active_conditions}, taints=${active_taints}"
-  if kubectl get crd faults.amd.com --ignore-not-found -o name | grep -qx 'customresourcedefinition.apiextensions.k8s.io/faults.amd.com'; then
-    fault_objects=$(kubectl get faults.amd.com --request-timeout=30s -o json)
+  fault_objects=$(python3 "${MODULE_DIR}/hack/fault_api.py") || die 'could not inventory Fault objects'
+  if [[ $(jq '.items | length' <<< "${fault_objects}") -gt 0 ]]; then
     classification=$(jq -cn --argjson nodes "${nodes}" --argjson faults "${fault_objects}" \
       '{nodes:$nodes,faults:$faults}' |
       python3 "${MODULE_DIR}/hack/fault_ownership_guard.py" \
@@ -515,8 +515,9 @@ assert_no_legacy_state() {
     QUIESCED_DAEMONSET_GENERATION=$(jq -er '.metadata.generation|tostring' <<< "${ds_json}")
   fi
 
-  if kubectl get crd faults.amd.com --ignore-not-found -o name | grep -qx 'customresourcedefinition.apiextensions.k8s.io/faults.amd.com'; then
-    fault_objects=$(kubectl get faults.amd.com --request-timeout=30s -o json)
+  fault_objects=$(python3 "${MODULE_DIR}/hack/fault_api.py") || die 'could not inventory Fault objects'
+
+  if [[ $(jq '.items | length' <<< "${fault_objects}") -gt 0 ]]; then
     classifier_mode=integrated-upgrade
     [[ "${COMMAND}" != prepare-policy ]] || classifier_mode=integrated-prepare
     fault_classification=$(jq -cn --argjson nodes "${nodes}" --argjson faults "${fault_objects}" \
@@ -660,9 +661,9 @@ verify_live_policy() {
   canonical=$(jq -cS '.policies' "${MODULE_DIR}/config/fault-policy.yaml")
   live=$(jq -cS '
     .data | with_entries(.value |= fromjson) |
-    with_entries(select((.value.id|type)=="string" and (.value.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|210|30[1-9])$"))))
+    with_entries(select((.value.id|type)=="string" and (.value.id|test("^(00[1-9]|01[0-5]|1(0[1-9]|1[0-9]|2[0-5])|20[1-9]|21[01]|30[1-9])$"))))
   ' <<< "${cm}")
-  [[ "${live}" == "${canonical}" ]] || die 'live flat 59-entry policy differs from the canonical Node Agent policy'
+  [[ "${live}" == "${canonical}" ]] || die 'live flat 60-entry policy differs from the canonical Node Agent policy'
 }
 
 verify_resource_manager() {
@@ -875,6 +876,11 @@ rollout_agent() {
   verify_agent_rollout
 }
 
+agent_pod_projection() {
+  jq -cS '[.items[] | {name:.metadata.name,uid:.metadata.uid,node:.spec.nodeName,start:.status.startTime,
+    container:(.status.containerStatuses[] | select(.name=="node-agent") | {containerID,imageID,restartCount})}] | sort_by(.node)'
+}
+
 verify_agent_rollout() {
   local live_config installed_revision installed_transition pods actual_nodes actual_count expected_count pod version_output observed_version=''
   live_config=$(kubectl get configmap "${RESOURCE_NAME}" -n "${NAMESPACE}" -o json)
@@ -913,7 +919,8 @@ verify_agent_rollout() {
     log 'binary versions verified by per-node probes and exact running image IDs; pods/exec permission is not required'
   fi
 
-  local pods_file first_sample poll_deadline
+  local pods_file first_sample second_sample first_time freshness_window poll_deadline
+  local second_deadline current_projection sealed_projection
   pods_file=$(mktemp "${JOURNAL_DIR}/.pods.XXXXXX")
   printf '%s\n' "${pods}" > "${pods_file}"
   poll_deadline=$((SECONDS+900))
@@ -925,8 +932,41 @@ verify_agent_rollout() {
     pods=$(kubectl get pods -n "${NAMESPACE}" -l app.kubernetes.io/name="${RESOURCE_NAME}" -o json)
     printf '%s\n' "${pods}" > "${pods_file}"
   done
+  first_time=$(date +%Y-%m-%dT%H:%M:%S%:z)
+  sealed_projection=$(agent_pod_projection <<< "${pods}")
+  freshness_window=$(python3 - "${MODULE_DIR}/config/monitors.yaml" <<'PYFRESH'
+import json,re,sys
+with open(sys.argv[1], encoding='utf-8') as source:
+    monitors=json.load(source)['monitors']
+window=0
+for monitor in monitors.values():
+    if monitor.get('toggle') != 'on':
+        continue
+    schedule=re.fullmatch(r'@every ([0-9]+)s', monitor['cronjob'])
+    if not schedule:
+        raise SystemExit('unsupported freshness schedule: '+monitor['cronjob'])
+    window=max(window,int(schedule[1])+int(monitor.get('timeoutSecond',300))+30)
+print(window)
+PYFRESH
+  ) || die 'cannot derive monitor freshness window'
+  log "first monitor sample passed; waiting ${freshness_window}s for independent results"
+  sleep "${freshness_window}"
+  second_deadline=$((SECONDS+300))
+  while :; do
+    pods=$(kubectl get pods -n "${NAMESPACE}" -l app.kubernetes.io/name="${RESOURCE_NAME}" -o json)
+    current_projection=$(agent_pod_projection <<< "${pods}")
+    [[ "${current_projection}" == "${sealed_projection}" ]] || die 'a Pod restarted or changed runtime identity between monitor samples'
+    printf '%s\n' "${pods}" > "${pods_file}"
+    if second_sample=$(python3 "${MODULE_DIR}/hack/monitor_freshness.py" --state-root "${STATE_ROOT}" \
+        --nodes-json "${FROZEN_TARGETS}" --pods-json "${pods_file}" --monitors "${MODULE_DIR}/config/monitors.yaml" \
+        --revision "${CONFIG_REVISION}" --since "${first_time}" 2>/dev/null); then
+      break
+    fi
+    ((SECONDS < second_deadline)) || die 'timed out waiting for the second monitor sample to become transactionally quiescent'
+    sleep 5
+  done
   rm -f -- "${pods_file}"
-  log "initial 59-check freshness sample passed: sample=$(jq -r .sampleSha256 <<< "${first_sample}")"
+  log "monitor samples passed: first=$(jq -r .sampleSha256 <<< "${first_sample}") second=$(jq -r .sampleSha256 <<< "${second_sample}")"
 
   log 'integrated rollout completed; execution and Condition writes are protected only by the mode lock'
 }

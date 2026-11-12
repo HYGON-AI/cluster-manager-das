@@ -372,14 +372,14 @@
                         v-model="message.customReason"
                         type="text"
                         placeholder="Add custom reason..."
-                        @keypress.enter="addCustomFeedbackReason(message)"
+                        @keypress.enter="appendFeedbackReason(message)"
                         class="custom-reason-input"
                       />
                       <el-button
                         v-if="message.customReason?.trim()"
                         size="small"
                         type="primary"
-                        @click="addCustomFeedbackReason(message)"
+                        @click="appendFeedbackReason(message)"
                       >
                         Add
                       </el-button>
@@ -1822,7 +1822,7 @@ const toggleFeedbackReason = (message: ChatMessage, reason: string) => {
 }
 
 // Add custom feedback reason
-const addCustomFeedbackReason = (message: ChatMessage) => {
+const appendFeedbackReason = (message: ChatMessage) => {
   const customReason = message.customReason?.trim()
   if (!customReason) return
 

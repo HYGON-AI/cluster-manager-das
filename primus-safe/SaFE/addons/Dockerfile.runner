@@ -2,10 +2,15 @@ ARG BASE_IMAGE=primus-safe/hook-tools:ssh-opensearch-20261022
 FROM ${BASE_IMAGE}
 USER root
 ARG HELM_VERSION=v3.18.6
-RUN apk add --no-cache bash python3 py3-yaml curl coreutils util-linux tar gzip openssl ca-certificates && \
-    curl -fSL --retry 3 "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz" -o /tmp/helm.tar.gz && \
-    tar -xzf /tmp/helm.tar.gz -C /tmp && install -m 0755 /tmp/linux-amd64/helm /usr/local/bin/helm && \
-    rm -rf /tmp/helm.tar.gz /tmp/linux-amd64
+ARG TARGETARCH
+ARG APK_MIRROR
+RUN if [ -n "$APK_MIRROR" ]; then \
+      sed -i "s|^https://dl-cdn.alpinelinux.org/alpine/|${APK_MIRROR%/}/|" /etc/apk/repositories; \
+    fi && apk add --no-cache bash python3 py3-yaml curl coreutils util-linux tar gzip openssl ca-certificates
+RUN test -n "$TARGETARCH" && \
+    curl -fSL --connect-timeout 15 --retry 3 "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" -o /tmp/helm.tar.gz && \
+    tar -xzf /tmp/helm.tar.gz -C /tmp && install -m 0755 /tmp/linux-${TARGETARCH}/helm /usr/local/bin/helm && \
+    rm -rf /tmp/helm.tar.gz /tmp/linux-${TARGETARCH}
 COPY bundle /opt/primus-safe/addons
 RUN chmod -R a+rX /opt/primus-safe/addons && \
     find /opt/primus-safe/addons/node-agent/deploy -name '*.sh' -exec chmod a+x {} + && \

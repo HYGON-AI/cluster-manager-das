@@ -21,7 +21,12 @@ if [ -n "${PATH_TO_BNXT_TAR_PACKAGE}" ] && [ -f "${PATH_TO_BNXT_TAR_PACKAGE}" ];
 elif [ -n "${BNXT_DRIVER_VERSION}" ]; then
   DRIVERS_DIR="/shared-data/drivers"
   if [ -d "${DRIVERS_DIR}" ]; then
-    BNXT_TARBALL=$(ls ${DRIVERS_DIR}/*${BNXT_DRIVER_VERSION}*.tar.gz 2>/dev/null | head -n 1)
+    for candidate in "$DRIVERS_DIR"/*"$BNXT_DRIVER_VERSION"*.tar.gz "$DRIVERS_DIR"/*"$BNXT_DRIVER_VERSION"*.tar; do
+      if [ -f "$candidate" ]; then
+        BNXT_TARBALL="$candidate"
+        break
+      fi
+    done
     if [ -n "${BNXT_TARBALL}" ] && [ -f "${BNXT_TARBALL}" ]; then
       echo "Found bnxt driver tarball by version ${BNXT_DRIVER_VERSION}: ${BNXT_TARBALL}"
     else
@@ -36,6 +41,7 @@ elif [ -n "${BNXT_DRIVER_VERSION}" ]; then
   fi
 fi
 
+# The source package regenerates Autotools files with autogen.sh before configure.
 # Build bnxt if tarball is found
 if [ -n "${BNXT_TARBALL}" ] && [ -f "${BNXT_TARBALL}" ]; then
   echo "============== begin to rebuild bnxt from ${BNXT_TARBALL} =============="
@@ -44,7 +50,7 @@ if [ -n "${BNXT_TARBALL}" ] && [ -f "${BNXT_TARBALL}" ]; then
   . /shared-data/utils.sh
   install_if_not_exists libibverbs-dev ibverbs-utils infiniband-diags rdma-core librdmacm-dev libibverbs-dev libibumad-dev
 
-  tar xzf "${BNXT_TARBALL}" -C /tmp/
+  tar xf "${BNXT_TARBALL}" -C /tmp/
   mv /tmp/libbnxt_re-* /tmp/libbnxt
   mv /usr/lib/x86_64-linux-gnu/libibverbs/libbnxt_re-rdmav34.so /usr/lib/x86_64-linux-gnu/libibverbs/libbnxt_re-rdmav34.so.inbox
 

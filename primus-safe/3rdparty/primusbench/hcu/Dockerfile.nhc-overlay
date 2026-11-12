@@ -6,9 +6,9 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 USER root
-COPY hcu/runner.py /opt/primusbench/hcu/runner.py
-RUN chmod 0644 /opt/primusbench/hcu/runner.py \
-    && python3 -m py_compile /opt/primusbench/hcu/runner.py \
+COPY hcu/runner.py hcu/entrypoint.py /opt/primusbench/hcu/
+RUN chmod 0644 /opt/primusbench/hcu/runner.py /opt/primusbench/hcu/entrypoint.py \
+    && python3 -m py_compile /opt/primusbench/hcu/runner.py /opt/primusbench/hcu/entrypoint.py \
     && rm -rf /opt/primusbench/hcu/__pycache__
 
 USER 10001:10001

@@ -4,7 +4,7 @@
 
 The Node APIs provide management capabilities for computing nodes within the system. Nodes are the fundamental compute resources that form clusters and host workloads. These APIs allow users to create, list, retrieve, update, and delete nodes, as well as manage node configurations.
 
-On Hygon clusters, resource maps such as `totalResources` and `availResources` expose HCU devices under `hygon.com/hcu`. The API may still return `amd.com/gpu` for legacy AMD nodes; clients should treat both entries as device-resource keys rather than rename the map itself.
+On Hygon clusters, resource maps such as `totalResources` and `availResources` expose HCU devices under `hygon.com/hcu`. The API may still return the extended resource name advertised by the legacy device plugin for legacy accelerator nodes; clients should treat both entries as device-resource keys rather than rename the map itself.
 
 ## API List
 
@@ -657,5 +657,5 @@ Taints are used to control Pod scheduling. Common Effect types:
 2. **Node Flavor**: Not recommended to modify after creation, may cause inaccurate resource statistics
 3. **Node Template**: Defines node's software environment and addons
 4. **Control Plane Nodes**: Cannot be deleted or have cluster binding changed
-5. **Node Labels**: Custom labels cannot use `primus-safe.amd.com/` prefix
+5. **Node Labels**: Custom labels cannot use `primus-safe.hygon.com/` prefix
 6. **Deletion Restrictions**: Node must be removed from cluster before deletion

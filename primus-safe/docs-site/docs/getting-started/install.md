@@ -234,7 +234,7 @@ bash run_bare_metal.sh
 ```
 
 Primus-Bench also runs on SLURM and Kubernetes — see
-[`Bench/README.md`](https://github.com/AMD-AGI/Primus-SaFE/blob/main/Bench/README.md).
+[`Bench/README.md`](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/Bench/README.md).
 
 ### Next
 

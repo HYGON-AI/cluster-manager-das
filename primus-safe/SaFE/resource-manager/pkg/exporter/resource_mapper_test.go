@@ -43,7 +43,7 @@ var (
 				Replica:          1,
 				CPU:              "32",
 				GPU:              "4",
-				GPUName:          "amd.com/gpu",
+				GPUName:          "hygon.com/hcu",
 				Memory:           "256Gi",
 				SharedMemory:     "32Gi",
 				EphemeralStorage: "20Gi",

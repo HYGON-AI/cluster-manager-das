@@ -593,8 +593,8 @@ func isMatchGpuChip(chip string, adminNode *v1.Node) bool {
 	switch chip {
 	case string(v1.HygonHcuChip):
 		return v1.GetGpuResourceName(adminNode) == common.HygonHcu
-	case string(v1.AmdGpuChip):
-		return v1.GetGpuResourceName(adminNode) == common.AmdGpu
+	case string(v1.RocmGpuChip), string(v1.LegacyGpuChip):
+		return v1.GetGpuResourceName(adminNode) == common.LegacyGpu
 	case string(v1.NvidiaGpuChip):
 		return v1.GetGpuResourceName(adminNode) == common.NvidiaGpu
 	case "":

@@ -25,9 +25,30 @@ func TestCanonicalBundleLoadsAllScripts(t *testing.T) {
 	if bundle.ScriptPolicyDigest == "" || bundle.Revision == "" {
 		t.Fatal("bundle identity missing")
 	}
-	if bundle.ScriptPolicyDigest != "sha256:57649405a4619669611e29af467a91583225b6fdad103f15d4563e4277b7a37b" ||
-		bundle.Revision != "sha256:76da49ab8d35fecf9f5ec0cd5718d304f7cd9c38979fb18f1bf9f7a5bd49da89" {
+	if bundle.ScriptPolicyDigest != "sha256:4356fcd8cf67dc77ff33bbdc9b49b6d342db15e2e96d9ab7236fb0fcade65dba" ||
+		bundle.Revision != "sha256:071243954add0ea05f934ec01620198d7f306eae589686441a87749a83158449" {
 		t.Fatalf("canonical digest drift: %s %s", bundle.ScriptPolicyDigest, bundle.Revision)
+	}
+}
+
+func TestNHCDeploymentInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name, id, value, want string
+		invalid               bool
+	}{
+		{"default", "211", "", "@every 1200s", false},
+		{"custom", "211", "45", "@every 45m", false},
+		{"other monitor", "001", "45", "@every 1200s", false},
+		{"zero", "211", "0", "", true},
+		{"fraction", "211", "1.5", "", true},
+		{"overflow", "211", "153722868", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := monitorSchedule(MonitorConfig{ID: tc.id, Cronjob: "@every 1200s"}, tc.value)
+			if got != tc.want || (err != nil) != tc.invalid {
+				t.Fatalf("schedule=%q error=%v, want schedule=%q invalid=%t", got, err, tc.want, tc.invalid)
+			}
+		})
 	}
 }
 

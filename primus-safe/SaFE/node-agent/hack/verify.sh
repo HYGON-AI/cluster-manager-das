@@ -15,7 +15,7 @@ else
   fail 'Python 3 is required'
 fi
 
-if grep -R -nE 'github.com/(AMD-AIG-AIMA|HYGON-AI-DAS)/SAFE/(apis|common|utils)' \
+if grep -R -nE 'github.com/[^/]+/SAFE/(apis|common|utils)' \
   --include='*.go' cmd internal pkg 2>/dev/null; then
   fail 'a forbidden parent Go module dependency remains'
 fi
@@ -24,7 +24,7 @@ if grep -nE '^\s*replace\s|=>\s*\.\./' go.mod; then
 fi
 
 script_count=$(find pkg/monitors/scripts -maxdepth 1 -type f -name '*_[0-9][0-9][0-9].sh' | wc -l | tr -d ' ')
-[[ "${script_count}" == 59 ]] || fail "expected 59 check scripts, found ${script_count}"
+[[ "${script_count}" == 60 ]] || fail "expected 60 check scripts, found ${script_count}"
 [[ -f pkg/monitors/scripts/run_all.sh ]] || fail 'run_all.sh is missing'
 
 "${PYTHON}" hack/config_tool.py \

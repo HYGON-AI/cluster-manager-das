@@ -32,7 +32,7 @@
 #        -> oci://<helm_registry>/primussafe/kgateway:v2.1.1
 #     oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds:v2.1.1
 #        -> oci://<helm_registry>/primussafe/kgateway-crds:v2.1.1
-#   Images (single-arch amd64 / MI300X) -> pushed to docker.io/primussafe, pulled
+#   Images (single-arch x86-64 / MI300X) -> pushed to docker.io/primussafe, pulled
 #   through the proxy cache. The controller is renamed to `kgateway-controller`
 #   to avoid clashing with the chart's OCI coordinate primussafe/kgateway:v2.1.1
 #   (an image and a chart on the same repo:tag overwrite each other). Single-level

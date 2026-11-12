@@ -208,10 +208,10 @@ const (
 // GetDefaultSftImage returns the default SFT training image using the cluster's harbor registry.
 // It extracts the registry hostname from the ops_job download_image config (which is already
 // populated by Helm with the correct per-cluster harbor address).
-// e.g. "harbor.project1.tw325.primus-safe.amd.com/proxy/primussafe/s3-downloader:latest"
+// e.g. "safe.example.com/proxy/primussafe/s3-downloader:latest"
 //
-//	-> registry host = "harbor.project1.tw325.primus-safe.amd.com"
-//	-> result = "harbor.project1.tw325.primus-safe.amd.com/sync/primus:v26.1"
+//	-> registry host = "safe.example.com"
+//	-> result = "safe.example.com/sync/primus:v26.1"
 func GetDefaultSftImage() string {
 	downloadImage := commonconfig.GetDownloadJoImage()
 	if idx := strings.Index(downloadImage, "/"); idx > 0 {
@@ -458,7 +458,7 @@ MODELEOF
 sed "s/%%MODULE_CONFIG%%/$MODULE_CONFIG/g" > /tmp/sft_experiment.yaml << 'EXPEOF'
 %s
 EXPEOF
-mkdir -p "./output/${PRIMUS_TEAM:-amd}/${PRIMUS_USER:-root}/%s"
+mkdir -p "./output/${PRIMUS_TEAM:-hcu}/${PRIMUS_USER:-root}/%s"
 
 # Prepare squad eval dataset cache from pre-downloaded data on PFS.
 # Primus qwen3 flavor calls load_dataset("squad", cache_dir=SQUAD_CACHE) for
@@ -511,7 +511,7 @@ if [ "${USING_AINIC:-0}" = "1" ] || ls /sys/class/infiniband/ionic_* >/dev/null 
   export RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING="${RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING:-0}"
   export NCCL_GDR_FLUSH_DISABLE="${NCCL_GDR_FLUSH_DISABLE:-1}"
   export NCCL_IGNORE_CPU_AFFINITY="${NCCL_IGNORE_CPU_AFFINITY:-1}"
-  export LD_LIBRARY_PATH="/opt/amd-anp/build:/opt/rccl/build/release:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export LD_LIBRARY_PATH="/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   if [ -z "${NCCL_IB_HCA:-}" ]; then
     DETECTED_AINIC_HCA=$(ls -d /sys/class/infiniband/ionic_* 2>/dev/null | sed 's|.*/||' | awk '{printf "%%s:1,",$1}' | sed 's/,$//')
     if [ -n "$DETECTED_AINIC_HCA" ]; then
@@ -885,7 +885,7 @@ func buildExperimentYaml(cfg EntrypointConfig) string {
 	tc := cfg.TrainConfig
 	var sb strings.Builder
 
-	sb.WriteString("work_group: ${PRIMUS_TEAM:amd}\n")
+	sb.WriteString("work_group: ${PRIMUS_TEAM:hcu}\n")
 	sb.WriteString("user_name: ${PRIMUS_USER:root}\n")
 	fmt.Fprintf(&sb, "exp_name: %s\n", cfg.ExpName)
 	sb.WriteString("workspace: ./output\n")

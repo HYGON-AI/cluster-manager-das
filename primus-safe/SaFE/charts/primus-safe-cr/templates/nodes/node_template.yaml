@@ -19,7 +19,7 @@ spec:
     - disable-numa-balancing
     - enable-cpu-performance
     - disable-huge-pages
-    - load-amdgpu-module
+    - {{ include "primus-safe-cr.acceleratorDriverAddonName" . | quote }}
     - load-rdma-module
     - sysctl-max-map-count
     - sysctl-ulimit

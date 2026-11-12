@@ -34,6 +34,12 @@ class OperatorUninstallTests(unittest.TestCase):
         self.no_process = patch.object(self.module.subprocess, 'run', side_effect=AssertionError('Real command prohibited in tests'))
         self.no_process.start()
         self.addCleanup(self.no_process.stop)
+        self.shared_root = str(Path(__file__).resolve().parents[2])
+        self.training_overlay = '/checkout/3rdparty/training-operator/manifests/overlays/standalone'
+        self.paths_reader = patch.object(self.module, 'read_install_paths',
+                                         return_value=(self.shared_root, self.training_overlay))
+        self.paths_reader.start()
+        self.addCleanup(self.paths_reader.stop)
         self.output = patch('sys.stdout', new_callable=io.StringIO)
         self.output.start()
         self.addCleanup(self.output.stop)
@@ -41,7 +47,7 @@ class OperatorUninstallTests(unittest.TestCase):
     def app(self, components=()):
         app = self.module.Uninstall.__new__(self.module.Uninstall)
         app.base = Path('/site')
-        app.args = argparse.Namespace(timeout=30)
+        app.args = argparse.Namespace(timeout=30, training_operator_overlay=self.training_overlay)
         app.context = 'test-context'
         app.remove_operators = set(components)
         app.operator_plans = []
@@ -85,12 +91,25 @@ class OperatorUninstallTests(unittest.TestCase):
     def main_with_answers(self, answers, argv=()):
         app = types.SimpleNamespace(remove_operators=set(), preflight=Mock(), plan=Mock(),
             ask=self.module.Uninstall.ask, prepare_operator_removals=Mock(), prepare_operator_cleanup=Mock(), execute=Mock(return_value=0))
-        with patch.object(self.module, 'Uninstall', return_value=app), \
+        with patch.object(self.module, 'Uninstall', return_value=app) as factory, \
              patch.object(self.module.shutil, 'which', return_value='/mock/tool'), \
              patch.object(sys, 'argv', ['uninstall.sh', *argv]), \
              patch('builtins.input', side_effect=answers) as prompt:
             result = self.module.main()
+        app.args = factory.call_args.args[0]
         return app, prompt, result
+
+    def test_interactive_defaults_use_install_paths(self):
+        app, _, _ = self.main_with_answers(['y', 'y', 'y', 'y', 'y'])
+        self.assertEqual(app.remove_operators, {'training', 'kuberay'})
+        self.assertEqual(app.args.base, self.shared_root)
+        self.assertEqual(app.args.training_operator_overlay, self.training_overlay)
+        app.execute.assert_called_once()
+
+    def test_base_override_does_not_change_training_source(self):
+        app, _, _ = self.main_with_answers([], ['--base', '/another/runtime', '--dry-run'])
+        self.assertEqual(app.args.base, '/another/runtime')
+        self.assertEqual(app.args.training_operator_overlay, self.training_overlay)
 
     def test_empty_answers_preserve_both_controllers(self):
         app, prompt, _ = self.main_with_answers(['y', '', '', '', ''])
@@ -148,6 +167,12 @@ class OperatorUninstallTests(unittest.TestCase):
         app.prepare_operator_removals()
         self.assertEqual(app.operator_plans, [])
         self.assertEqual(app.call.call_count, 1)
+
+    def test_training_renders_the_overlay_selected_by_installer(self):
+        app, _ = self.training()
+        app.prepare_operator_removals()
+        app.call.assert_called_once_with(['kubectl', '--context', 'test-context', 'kustomize',
+                                          self.training_overlay])
 
     def test_standalone_partial_cleanup_can_resume_without_deployment(self):
         app, live = self.training()

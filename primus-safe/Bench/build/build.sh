@@ -118,6 +118,11 @@ echo "  Primus:       ${PRIMUS_BRANCH}"
 echo "  Image tag:    ${IMAGE_TAG}"
 echo "============================================"
 
+if [ "$TARGET" = "full" ] && [ -z "${PRIMUS_REPOSITORY:-}" ]; then
+    echo "Set PRIMUS_REPOSITORY to the Git source for the full Bench image." >&2
+    exit 2
+fi
+
 BUILD_CMD=(
     docker buildx build "${BENCH_DIR}"
     -f "${SCRIPT_DIR}/Dockerfile"
@@ -130,6 +135,8 @@ BUILD_CMD=(
     --build-arg PRIMUS_TURBO_COMMIT="${PRIMUS_TURBO_COMMIT}"
     --build-arg TE_BRANCH="${TE_BRANCH}"
     --build-arg PRIMUS_BRANCH="${PRIMUS_BRANCH}"
+    --build-arg PRIMUS_REPOSITORY="${PRIMUS_REPOSITORY:-}"
+    --build-arg PRIMUS_TURBO_REPOSITORY="${PRIMUS_TURBO_REPOSITORY:-}"
     --network=host
     --load
     ${NO_CACHE}

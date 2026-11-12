@@ -60,7 +60,7 @@ The [install.sh](../../bootstrap/install.sh) script provides a one-click install
         - This should point to your Primus‑SaFE Web Console base URL
         - Examples based on ingress choice:
           - nginx (NodePort): `http://<node-ip>:30183`
-          - higress (domain): `https://<cluster>.primus-safe.amd.com`
+          - higress (domain): `https://<cluster>.example.com`
     - What the installer does:
       - Creates a Kubernetes secret `primus-safe-sso` in namespace `primus-safe` with keys: `id`, `secret`, `endpoint`, `redirect_uri`
       - Enables the `sso.enable` flag and wires the secret into the Primus‑SaFE Helm values
@@ -77,7 +77,7 @@ The [install.sh](../../bootstrap/install.sh) script provides a one-click install
     - Supports `nginx` (default) and `higress` types
     - If `higress` is selected:
       - You must enter a cluster name (lowercase with hyphen, used as the subdomain)
-      - After installation, you can access the web service at: `https://<cluster>.primus-safe.amd.com`
+      - After installation, you can access the web service at: `https://<cluster>.example.com`
     - If `nginx` is selected, after installation you can access the web service via any Kubernetes node HostIP on port `30183` (NodePort), e.g., `http://10.0.0.31:30183`
     - You must configure external access for the chosen address (e.g., a public DNS/domain)
 

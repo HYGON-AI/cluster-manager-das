@@ -26,10 +26,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -70,11 +70,11 @@ if [ -n "${PATH_TO_AINIC_TAR_PACKAGE}" ]; then
   fi
 fi
 
-echo "$(_primus_platform_text "============== begin to install AMD AINIC (version: ${AINIC_DRIVER_VERSION}) ==============" "============== begin to install HCU AINIC (version: ${AINIC_DRIVER_VERSION}) ==============")"
+echo "$(_primus_platform_text "============== begin to install legacy AINIC (version: ${AINIC_DRIVER_VERSION}) ==============" "============== begin to install HCU AINIC (version: ${AINIC_DRIVER_VERSION}) ==============")"
 set -e
 
 # ---------------------------------------------------------------------------
-# Version mapping: AINIC_DRIVER_VERSION -> (AMD_ANP_VERSION, LIBIONIC_VERSION)
+# Version mapping: AINIC_DRIVER_VERSION -> (ANP_VERSION, LIBIONIC_VERSION)
 # ROCM_VERSION is read from /opt/rocm/.info/version
 # ---------------------------------------------------------------------------
 set_versions_from_driver() {
@@ -86,7 +86,7 @@ set_versions_from_driver() {
   # specific suffix needs a different pair.
   case "${_driver_version}" in
     1.117.5*)
-      AMD_ANP_VERSION="v1.3.0"
+      ANP_VERSION="v1.3.0"
       LIBIONIC_VERSION="54.0-184"
       ;;
     *)
@@ -107,7 +107,7 @@ if [ -z "${ROCM_VERSION}" ]; then
   exit 1
 fi
 
-echo "Mapped AINIC driver version ${AINIC_DRIVER_VERSION} -> ANP: ${AMD_ANP_VERSION}, ROCM: ${ROCM_VERSION}, LIBIONIC: ${LIBIONIC_VERSION}"
+echo "Mapped AINIC driver version ${AINIC_DRIVER_VERSION} -> ANP: ${ANP_VERSION}, ROCM: ${ROCM_VERSION}, LIBIONIC: ${LIBIONIC_VERSION}"
 
 # When PATH_TO_AINIC_TAR_PACKAGE was not pre-set above, auto-discover a
 # matching tarball under /shared-data/drivers/ using AINIC_DRIVER_VERSION.
@@ -138,7 +138,7 @@ _end=$(date +%s)
 echo "Dependencies installed in $((_end - _start)) seconds"
 
 # Call build_anp.sh with required parameters
-export AMD_ANP_VERSION=${AMD_ANP_VERSION}
+export ANP_VERSION=${ANP_VERSION}
 export ROCM_VERSION=${ROCM_VERSION}
 export AINIC_DRIVER_VERSION=${AINIC_DRIVER_VERSION}
 export LIBIONIC_VERSION=${LIBIONIC_VERSION}
@@ -201,4 +201,4 @@ echo "Cleaning up temporary files..."
 cd ${WORKDIR}
 rm -rf ${AINIC_DIR}
 
-echo "$(_primus_platform_text "============== install AMD AINIC ${AINIC_DRIVER_VERSION} successfully ==============" "============== install HCU AINIC ${AINIC_DRIVER_VERSION} successfully ==============")"
+echo "$(_primus_platform_text "============== install legacy AINIC ${AINIC_DRIVER_VERSION} successfully ==============" "============== install HCU AINIC ${AINIC_DRIVER_VERSION} successfully ==============")"

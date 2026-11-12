@@ -89,8 +89,10 @@ func (r *AddonController) Reconcile(ctx context.Context, req ctrlruntime.Request
 	if err = r.guaranteeHelmAddon(ctx, addon); err != nil {
 		return ctrlruntime.Result{}, err
 	}
-	if _, ok := commonutils.LookupBuiltinAddon(addon.Spec.AddonSource.HelmRepository.URL); ok {
-		return ctrlruntime.Result{RequeueAfter: 30 * time.Second}, nil
+	if repo := addon.Spec.AddonSource.HelmRepository; repo != nil {
+		if _, ok := commonutils.LookupBuiltinAddon(repo.URL); ok {
+			return ctrlruntime.Result{RequeueAfter: 30 * time.Second}, nil
+		}
 	}
 	return ctrlruntime.Result{}, nil
 }

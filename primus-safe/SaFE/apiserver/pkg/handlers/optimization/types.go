@@ -65,7 +65,7 @@ type CreateTaskRequest struct {
 	EP        int    `json:"ep"`
 	GPUType   string `json:"gpuType"`
 	// GPUResourceName optionally selects the concrete Kubernetes accelerator
-	// resource for this task, e.g. hygon.com/hcu, amd.com/gpu, or
+	// resource for this task, e.g. hygon.com/hcu, legacy plugin resource, or
 	// nvidia.com/gpu. If omitted, submission resolves it from the Workspace,
 	// its NodeFlavor, or the Cluster annotation.
 	GPUResourceName string `json:"gpuResourceName,omitempty"`

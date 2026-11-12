@@ -7,7 +7,7 @@ title: Overview
 # Primus-SaFE
 
 This fork of **Primus-SaFE** (Stability and Fault Endurance) adapts the
-[upstream AMD project](https://github.com/AMD-AGI/Primus-SaFE) for large-scale model
+[upstream Advanced Micro Devices project](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/third_party/provenance.json) for large-scale model
 training and inference on Hygon HCU clusters. It runs on top of Kubernetes and the ROCm
 software stack, turning a fleet of HCU servers into a resilient, self-monitoring environment
 so teams can focus on their models rather than the underlying infrastructure.
@@ -54,15 +54,15 @@ faults as they occur, and recovering automatically.
 
 ## Upstream Primus projects
 
-Primus-SaFE originated as the stability and platform layer of AMD's upstream Primus stack.
-The links below retain their upstream AMD ownership. Their presence does not mean the
+Primus-SaFE originated as the stability and platform layer of Advanced Micro Devices's upstream Primus stack.
+The links below retain their upstream Advanced Micro Devices ownership. Their presence does not mean the
 corresponding project has been adapted or validated for Hygon HCU:
 
-- **[Primus-LM](https://github.com/AMD-AGI/Primus)** — an end-to-end training framework
+- **Primus-LM** — an end-to-end training framework
   (Megatron, TorchTitan, and more). Integrating it with this fork requires separate Hygon
   compatibility analysis and validation.
-- **[Primus-Turbo](https://github.com/AMD-AGI/Primus-Turbo)** — high-performance operators
-  and modules (FlashAttention, GEMM, collectives) developed for the upstream AMD software
+- **Primus-Turbo** — high-performance operators
+  and modules (FlashAttention, GEMM, collectives) developed for the upstream Advanced Micro Devices software
   stack. Hygon HCU support must be adapted and validated separately before deployment.
 - **Primus-SaFE** — this fork adapts the cluster sanity checks, topology-aware scheduling,
   fault tolerance, and stability platform for Hygon HCU environments.

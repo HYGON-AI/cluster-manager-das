@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |------|------|
-| 环境 | `https://core42.primus-safe.amd.com` |
+| 环境 | 原测试站点（地址已脱敏；复测请使用自己的部署地址） |
 | 测试时间 | 2026-04-21（自动化请求） |
 | 鉴权 | `Authorization: Bearer <API Key>`（密钥由测试方提供，本文不写入完整 Key） |
 | Workspace | `core42-sandbox` |
@@ -47,7 +47,7 @@
 ## 参考命令（勿将真实 Key 提交到仓库）
 
 ```bash
-export BASE=https://core42.primus-safe.amd.com/api/v1
+export BASE="${SAFE_API_URL:?请先设置自己的 Primus-SaFE 地址}/api/v1"
 export HDR="Authorization: Bearer <YOUR_API_KEY>"
 
 curl -sS -H "$HDR" "$BASE/playground/models?workspace=core42-sandbox" | head

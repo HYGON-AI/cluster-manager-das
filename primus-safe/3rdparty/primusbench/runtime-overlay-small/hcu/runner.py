@@ -668,46 +668,18 @@ def _apply_model_group_topology(environment: dict[str, str]) -> None:
 
 def run_model(
     *,
-    case_id: str,
-    source: str,
     script_path: str,
-    catalog_path: Path,
-    threshold_path: Path,
     log_path: Path,
     run: CommandRunner = subprocess.run,
 ) -> CheckResult:
     started = utc_now()
-    case: dict[str, Any] = {}
-    if source == "case":
-        catalog = load_json(catalog_path, {"cases": []})
-        matches = [item for item in catalog.get("cases", []) if item.get("id") == case_id]
-        if len(matches) != 1:
-            raise InputError(f"unknown or duplicate model case: {case_id}")
-        case = matches[0]
-        examples_root = Path(os.environ.get("PRIMUSBENCH_MODEL_ROOT", str(Path(__file__).resolve().parents[1] / "examples"))).resolve()
-        script = (examples_root / str(case["script"])).resolve()
-        if examples_root not in script.parents:
-            raise InputError("model script is outside the image allowlist root")
-    elif source == "script":
-        script = Path(script_path).resolve()
-    else:
-        raise InputError("MODEL_SOURCE must be case or script")
-    try:
-        metadata = script.stat()
-    except OSError as error:
-        raise InputError(f"model script is unavailable: {error}") from error
-    if not script.is_file() or script.suffix != ".sh" or not os.access(script, os.R_OK):
+    script = Path(script_path)
+    if not script.is_absolute() or ".." in script.parts or script.suffix != ".sh":
+        raise InputError("model script must be an absolute .sh path")
+    script = script.resolve()
+    if not script.is_file() or not os.access(script, os.R_OK):
         raise InputError("model script must be a readable regular .sh file")
-    required_paths = {
-        "DATASET_PATH": os.environ.get("MODEL_DATASET_PATH", ""),
-        "TOKENIZER_PATH": os.environ.get("MODEL_TOKENIZER_PATH", ""),
-        "CHECKPOINT_PATH": os.environ.get("MODEL_CHECKPOINT_PATH", ""),
-    }
-    missing = [name for name, value in required_paths.items() if not value]
-    if missing:
-        raise InputError(f"model suite requires: {', '.join(missing)}")
     environment = dict(os.environ)
-    environment.update(required_paths)
     _apply_model_group_topology(environment)
     environment["MASTER_PORT"] = str(_required_stage_port("PRIMUSBENCH_MODEL_MASTER_PORT"))
     environment.update(
@@ -719,16 +691,6 @@ def run_model(
             "TRANSFORMERS_OFFLINE": "1",
         }
     )
-    if environment["MODEL_ENABLE_CHECKPOINT"].lower() == "true":
-        # Loading is opt-in.  The source remains read-only; model scripts receive
-        # it only through DATASET_PATH/TOKENIZER_PATH/CHECKPOINT_PATH.
-        environment["LOAD_CHECKPOINT_PATH"] = required_paths["CHECKPOINT_PATH"]
-    if os.environ.get("MODEL_ENABLE_SAVE", "false").lower() == "true":
-        # Never let a selected example overwrite the user supplied checkpoint.
-        checkpoint_output = (log_path.parent.parent / "checkpoints").resolve()
-        checkpoint_output.mkdir(parents=True, exist_ok=True)
-        os.chmod(checkpoint_output, 0o755)
-        environment["MODEL_CHECKPOINT_SAVE_PATH"] = str(checkpoint_output)
     timeout = min(900, int(os.environ.get("PRIMUSBENCH_MODEL_TIMEOUT_SECONDS", "900")))
     try:
         completed = _command(["/bin/bash", str(script)], timeout=timeout, run=run, env=environment, log_path=log_path)
@@ -738,7 +700,7 @@ def run_model(
     metrics = _parse_metrics(output_text)
     if completed.returncode != 0:
         return CheckResult("model.training", "model", Status.FAILED, f"model script exited {completed.returncode}; inspect the training log", metrics=metrics, log_path=str(log_path), started_at=started, finished_at=utc_now())
-    dimensions = dict(case.get("dimensions", {}))
+    dimensions: dict[str, Any] = {}
     nodes = int(os.environ.get("NNODES", "1"))
     devices = int(os.environ.get("PRIMUSBENCH_ASSIGNED_HCU_COUNT", "0"))
     tp = float(dimensions.get("tensorParallel") or 1)
@@ -765,7 +727,7 @@ def run_model(
             "gpuArch": os.environ.get("GPU_ARCH", ""),
             "rocmVersion": os.environ.get("ROCM_VERSION", ""),
             "torchVersion": torch_version,
-            "megatronRevision": case.get("sourceRevision", os.environ.get("MEGATRON_REVISION", "")),
+            "megatronRevision": os.environ.get("MEGATRON_REVISION", ""),
             "sampleWindow": {"trainIters": train_iters, "warmup": warmup_iters, "measured": max(0, train_iters - warmup_iters)},
         }
     )
@@ -784,13 +746,8 @@ def run_model(
         metrics["tflops"] = tflops
     if throughput is None:
         return CheckResult("model.training", "model", Status.UNRATED, "training completed but no normalized token throughput could be extracted", metrics=metrics, log_path=str(log_path), started_at=started, finished_at=utc_now())
-    if source == "script":
-        metrics["dimensions"] = dimensions
-        return CheckResult("model.training", "model", Status.UNRATED, "custom model script completed; no built-in threshold applies", metrics=metrics, log_path=str(log_path), started_at=started, finished_at=utc_now())
-    rating = rate_model(float(throughput), dimensions, load_json(threshold_path, {"thresholds": []}).get("thresholds", []))
-    metrics.update({"threshold": rating.threshold, "ratio": rating.ratio, "dimensions": dimensions})
-    return CheckResult("model.training", "model", rating.status, rating.reason, metrics=metrics, log_path=str(log_path), started_at=started, finished_at=utc_now())
-
+    metrics["dimensions"] = dimensions
+    return CheckResult("model.training", "model", Status.UNRATED, "custom model script completed; no built-in threshold applies", metrics=metrics, log_path=str(log_path), started_at=started, finished_at=utc_now())
 
 def _parse_metrics(text: str) -> dict[str, float]:
     return {name: float(value) for name, value in METRIC_PATTERN.findall(text)}

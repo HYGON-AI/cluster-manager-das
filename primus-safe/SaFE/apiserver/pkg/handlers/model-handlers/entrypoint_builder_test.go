@@ -35,7 +35,7 @@ func TestBuildEntrypointMkdirContainsExpName(t *testing.T) {
 
 	script := BuildEntrypoint(cfg)
 
-	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-amd}/${PRIMUS_USER:-root}/my-test-experiment"`
+	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-hcu}/${PRIMUS_USER:-root}/my-test-experiment"`
 	if !strings.Contains(script, expectedMkdir) {
 		t.Errorf("script missing expected mkdir line.\nWant: %s\nGot script (relevant section):\n%s",
 			expectedMkdir, extractSection(script, "EXPEOF", 5))
@@ -78,7 +78,7 @@ func TestBuildEntrypointFullSFT(t *testing.T) {
 
 	script := BuildEntrypoint(cfg)
 
-	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-amd}/${PRIMUS_USER:-root}/full-sft-run"`
+	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-hcu}/${PRIMUS_USER:-root}/full-sft-run"`
 	if !strings.Contains(script, expectedMkdir) {
 		t.Errorf("full SFT script missing expected mkdir.\nWant: %s", expectedMkdir)
 	}
@@ -116,7 +116,7 @@ func TestBuildEntrypointExpNameWithSpecialChars(t *testing.T) {
 
 	script := BuildEntrypoint(cfg)
 
-	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-amd}/${PRIMUS_USER:-root}/sft-m78-lora-8b-multi-58946"`
+	expectedMkdir := `mkdir -p "./output/${PRIMUS_TEAM:-hcu}/${PRIMUS_USER:-root}/sft-m78-lora-8b-multi-58946"`
 	if !strings.Contains(script, expectedMkdir) {
 		t.Errorf("script missing expected mkdir with job-style exp name.\nWant: %s", expectedMkdir)
 	}

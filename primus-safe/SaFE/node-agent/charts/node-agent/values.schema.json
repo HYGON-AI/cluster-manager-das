@@ -38,6 +38,7 @@
           "type": "string",
           "enum": ["IfNotPresent", "Never", "Always"]
         },
+        "nhc_interval_minutes": {"type": "integer", "minimum": 1, "maximum": 153722867},
         "health_port": {"type": "integer", "minimum": 1024, "maximum": 65535},
         "max_unavailable": {"type": ["integer", "string"]}
       }

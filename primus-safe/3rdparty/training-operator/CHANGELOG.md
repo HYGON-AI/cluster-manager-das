@@ -691,7 +691,7 @@ Note: Latest [Python SDK 1.6 version](https://pypi.org/project/kubeflow-training
 - OnDependentUpdateFunc for Job will panic when enable volcano scheduler [\#1678](https://github.com/kubeflow/training-operator/issues/1678)
 - There is no clusterrole of "MPI Jobs" in kubeflow 1.5. [\#1670](https://github.com/kubeflow/training-operator/issues/1670)
 - Change Kubernetes version for test [\#1665](https://github.com/kubeflow/training-operator/issues/1665)
-- Support for multiplatform container imege \(amd64 and arm64\) [\#1664](https://github.com/kubeflow/training-operator/issues/1664)
+- Support for multiplatform container imege \(x86-64 and ARM64\) [\#1664](https://github.com/kubeflow/training-operator/issues/1664)
 - Training Operator pod failed to start on OCP 4.10.30 with error "memory limit too low" [\#1661](https://github.com/kubeflow/training-operator/issues/1661)
 - After setting hostNetwork to true, mpi does not work [\#1657](https://github.com/kubeflow/training-operator/issues/1657)
 - What is the purpose of /examples/pytorch/elastic/etcd.yaml [\#1655](https://github.com/kubeflow/training-operator/issues/1655)

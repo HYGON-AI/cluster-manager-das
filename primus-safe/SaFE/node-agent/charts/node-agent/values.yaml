@@ -4,8 +4,8 @@ node_agent:
   rdma_name: rdma/hca_shared_devices_0
   node_selector:
     hygon.com/hcu: 'true'
-  image_reference: primus-safe/node-agent:sha256-d82668f0aad8
-  image: primus-safe/node-agent:sha256-d82668f0aad8
+  image_reference: primus-safe/node-agent:sha256-828dda4836c9
+  image: primus-safe/node-agent:sha256-828dda4836c9
   image_registry: ''
   image_pull_policy: IfNotPresent
   image_pull_secret: ''
@@ -14,5 +14,6 @@ node_agent:
   log_root: /path/to/node-agent/state
   state_root: /path/to/node-agent/state
   journal_root: /path/to/node-agent/journal
+  nhc_interval_minutes: 20
   health_port: 18080
   max_unavailable: 1

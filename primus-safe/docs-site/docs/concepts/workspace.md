@@ -87,8 +87,7 @@ mix flavors. The system may reserve a small portion of a node's resources to run
 tasks, so the schedulable amount is slightly below the raw flavor totals.
 
 Hygon node flavors use `hygon.com/hcu` as their Kubernetes device resource. The API's
-`gpu` and `gpuProduct` field names remain unchanged for compatibility. Legacy AMD flavors can
-still expose `amd.com/gpu`, but new Hygon flavors should not use that legacy key.
+`gpu` and `gpuProduct` field names remain unchanged for compatibility. Legacy flavors can still expose the resource key of their device plugin. New Hygon flavors should use `hygon.com/hcu`.
 
 ## Scheduling within a workspace
 

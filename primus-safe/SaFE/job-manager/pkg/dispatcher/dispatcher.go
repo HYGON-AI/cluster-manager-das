@@ -1323,7 +1323,7 @@ func buildServiceSelector(workload *v1.Workload, specService *v1.Service) map[st
 	}
 
 	// InferaDeployment: pods are produced by the standalone Infera operator
-	// (IDEP -> Deployment/LeaderWorkerSet -> Pod) and carry infera.amd.com/*
+	// (IDEP -> Deployment/LeaderWorkerSet -> Pod) and carry the Infera operator labels
 	// labels, NOT SaFE's primus-safe.k8s.object.id — same situation as Dynamo.
 	// Select the frontend role's pods (the only role on the user-facing HTTP
 	// port; workers/prefill/decode listen on internal endpoints registered via

@@ -36,4 +36,4 @@ WORKDIR /workspace
 CMD ["/bin/bash"]
 
 # Build:
-# docker build -t harbor.tas.primus-safe.amd.com/proxy/primussafe/model-downloader:latest .
+# docker build -t safe.example.com/proxy/primussafe/model-downloader:latest .

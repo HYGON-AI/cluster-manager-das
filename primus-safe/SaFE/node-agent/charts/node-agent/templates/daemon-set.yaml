@@ -116,6 +116,8 @@ spec:
               value: {{ $policyDigest | quote }}
             - name: RDMA_RESOURCE_NAME
               value: {{ .Values.node_agent.rdma_name | quote }}
+            - name: NODE_AGENT_NHC_INTERVAL_MINUTES
+              value: {{ .Values.node_agent.nhc_interval_minutes | quote }}
             - name: NODE_AGENT_CONFIG_PATH
               value: /opt/primus-safe/node-agent/config
             - name: NODE_AGENT_STATE_ROOT

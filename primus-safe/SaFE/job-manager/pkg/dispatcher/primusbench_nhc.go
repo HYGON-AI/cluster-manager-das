@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"hash/crc32"
 	"os"
 	"reflect"
@@ -25,13 +26,13 @@ import (
 )
 
 const (
-	primusBenchNHCMarker            = "PRIMUSBENCH_NHC_ENABLED"
-	primusBenchNHCInitImageEnv      = "PRIMUSBENCH_NHC_INIT_IMAGE"
-	primusBenchNHCImageEnv          = "PRIMUSBENCH_IMAGE"
-	primusBenchNHCHostSHAEnv        = "PRIMUSBENCH_NHC_HOST_SHA256"
-	primusBenchNHCCapabilityEnv     = "PRIMUSBENCH_NHC_CAPABILITY"
-	primusBenchNHCCapabilityLabel   = "primus-safe.hygon.com/primusbench-images"
-	primusBenchNHCResultsRoot       = "/var/lib/primus-safe/primusbench-results"
+	primusBenchNHCMarker          = "PRIMUSBENCH_NHC_ENABLED"
+	primusBenchNHCInitImageEnv    = "PRIMUSBENCH_NHC_INIT_IMAGE"
+	primusBenchNHCImageEnv        = "PRIMUSBENCH_IMAGE"
+	primusBenchNHCHostSHAEnv      = "PRIMUSBENCH_NHC_HOST_SHA256"
+	primusBenchNHCCapabilityEnv   = "PRIMUSBENCH_NHC_CAPABILITY"
+	primusBenchNHCCapabilityLabel = "primus-safe.hygon.com/primusbench-images"
+
 	primusBenchNHCAttemptAnnotation = "primus-safe.io/primusbench-attempt-id"
 	primusBenchNHCExchangeVolume    = "primusbench-nhc-exchange"
 	primusBenchNHCHostProcVolume    = "primusbench-nhc-host-proc"
@@ -166,7 +167,7 @@ func validateCanonicalPrimusBenchWorkload(
 	if len(workload.Spec.CustomerLabels) != 1 || workload.Spec.CustomerLabels[v1.K8sHostName] != strings.Join(workloadNodes, " ") {
 		return fmt.Errorf("Workload customer labels do not equal the requested hostname set")
 	}
-	if len(workload.Spec.Hostpath) != 1 || workload.Spec.Hostpath[0] != primusBenchNHCResultsRoot {
+	if len(workload.Spec.Hostpath) != 1 || workload.Spec.Hostpath[0] != commonprimusbench.ResultsRoot() {
 		return fmt.Errorf("Workload host paths differ from the dedicated result root")
 	}
 	if workload.Spec.Rdma == nil || workload.Spec.Rdma.SchemaVersion != v1.RdmaSchemaVersionV1 ||
@@ -220,7 +221,7 @@ func validateCanonicalPrimusBenchWorkload(
 		expectedNodeCount = len(workloadNodes)
 	}
 	expectedEnv["NNODES"] = strconv.Itoa(expectedNodeCount)
-	expectedEnv["PRIMUSBENCH_RESULTS_ROOT"] = primusBenchNHCResultsRoot
+	expectedEnv["PRIMUSBENCH_RESULTS_ROOT"] = commonprimusbench.ResultsRoot()
 	portSeed := string(owner.UID)
 	if groupRole == "model" {
 		groupID := strings.TrimSpace(workload.Labels["primus-safe.io/primusbench-group"])
@@ -236,13 +237,13 @@ func validateCanonicalPrimusBenchWorkload(
 		if err != nil || devices <= 0 {
 			return fmt.Errorf("owner accelerator count is invalid")
 		}
-		groupDir := fmt.Sprintf("%s/%s/%s/groups/%s", primusBenchNHCResultsRoot, v1.GetWorkspaceId(owner), owner.UID, groupID)
+		groupDir := fmt.Sprintf("%s/%s/%s/groups/%s", commonprimusbench.ResultsRoot(), v1.GetWorkspaceId(owner), owner.UID, groupID)
 		expectedEnv["PRIMUSBENCH_GROUP_ID"] = groupID
 		expectedEnv["PRIMUSBENCH_GROUP_ROLE"] = "model"
 		expectedEnv["PRIMUSBENCH_GROUP_NODES"] = string(groupNodesJSON)
 		expectedEnv["PRIMUSBENCH_WORLD_SIZE"] = strconv.Itoa(expectedNodeCount * devices)
 		expectedEnv["PRIMUSBENCH_GROUP_OUTPUT_DIR"] = groupDir
-		expectedEnv["PRIMUSBENCH_RESULT_ROOT"] = primusBenchNHCResultsRoot
+		expectedEnv["PRIMUSBENCH_RESULT_ROOT"] = commonprimusbench.ResultsRoot()
 		expectedEnv["MODEL_OUTPUT_PATH"] = groupDir + "/checkpoints"
 	}
 	expectedEnv["PRIMUSBENCH_PERFTEST_PORT"] = strconv.Itoa(

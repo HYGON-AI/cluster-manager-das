@@ -45,7 +45,7 @@ func gpuFlavor(name string) *v1.NodeFlavor {
 			Cpu:    v1.CpuChip{Quantity: resource.MustParse("8")},
 			Memory: resource.MustParse("16Gi"),
 			Gpu: &v1.GpuChip{
-				ResourceName: common.AmdGpu,
+				ResourceName: common.LegacyGpu,
 				Quantity:     resource.MustParse("8"),
 				Product:      "MI300X",
 			},
@@ -86,7 +86,7 @@ func TestNodeMutateByNodeFlavor(t *testing.T) {
 	}}
 	changed := m.mutateByNodeFlavor(context.Background(), node)
 	assert.Assert(t, changed)
-	assert.Equal(t, v1.GetGpuResourceName(node), common.AmdGpu)
+	assert.Equal(t, v1.GetGpuResourceName(node), common.LegacyGpu)
 
 	// nil flavor returns false
 	empty := &NodeMutator{Client: fake.NewClientBuilder().WithScheme(scheme).Build()}
@@ -258,7 +258,7 @@ func TestNodeMutateByNodeFlavorNoGpu(t *testing.T) {
 	m := &NodeMutator{Client: k8sClient}
 	node := &v1.Node{ObjectMeta: metav1.ObjectMeta{
 		Labels:      map[string]string{v1.NodeFlavorIdLabel: "flavor1", v1.NodeGpuCountLabel: "8"},
-		Annotations: map[string]string{v1.GpuResourceNameAnnotation: "amd.com/gpu"},
+		Annotations: map[string]string{v1.GpuResourceNameAnnotation: "hygon.com/hcu"},
 	}}
 	assert.Assert(t, m.mutateByNodeFlavor(context.Background(), node))
 	assert.Equal(t, v1.GetGpuResourceName(node), "")

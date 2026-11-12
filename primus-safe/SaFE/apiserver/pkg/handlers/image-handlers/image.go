@@ -1179,7 +1179,7 @@ func defaultSyncImageEnv() map[string]string {
 		DestTLSVerify:   "true",
 		SrcImageEnv:     "",
 		DestImageEnv:    "",
-		UpstreamDomain:  ApiServiceName,
+		UpstreamHostEnvKey:  ApiServiceName,
 	}
 }
 

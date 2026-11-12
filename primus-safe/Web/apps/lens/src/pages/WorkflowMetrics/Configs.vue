@@ -147,7 +147,7 @@
 
         <el-divider content-position="left">GitHub Repository</el-divider>
         <el-form-item label="Owner" prop="githubOwner">
-          <el-input v-model="formData.githubOwner" :placeholder="platformText('e.g. AMD-AGI', 'e.g. example-org')" />
+          <el-input v-model="formData.githubOwner" :placeholder="'e.g. example-org'" />
         </el-form-item>
         <el-form-item label="Repository" prop="githubRepo">
           <el-input v-model="formData.githubRepo" placeholder="e.g. Primus-Turbo" />
@@ -196,7 +196,6 @@
 </template>
 
 <script setup lang="ts">
-import { platformText } from '@/utils/platformText'
 
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'

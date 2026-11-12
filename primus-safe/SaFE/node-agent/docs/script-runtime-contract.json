@@ -67,6 +67,8 @@
     {"id":"209","file":"sys_resource_pressure_209.sh","execution":{"context":"host","namespaces":["mount","pid"]},"keyCommands":[{"names":["awk","nproc"],"source":"host"}],"missingSemantics":"required-command-missing-or-proc-data-unparseable=>exit2"},
     {"id":"210","file":"sys_edac_210.sh","execution":{"context":"host","namespaces":["mount"]},"keyCommands":[],"hostInterfaces":["/sys/devices/system/edac/mc"],"missingSemantics":"EDAC-absent=>exit0-not-applicable;present-but-unreadable-or-unparseable=>exit2"},
 
+    {"id":"211","file":"sys_run_nhc_211.sh","execution":{"context":"host","namespaces":["mount","uts","ipc","net"]},"keyCommands":[{"names":["python3","nsenter","timeout"],"source":"image"},{"names":["run_nhc"],"source":"vendor-host"}],"hostInterfaces":["/host/proc/1","run/lock/primusbench-run-nhc.lock"],"missingSemantics":"missing-or-unverified-host-NHC-or-incomplete-result=>exit2;all-findings-filtered=>exit3"},
+
     {"id":"301","file":"disk_nvme_count_301.sh","execution":{"context":"container","namespaces":[]},"keyCommands":[{"names":["nvme","python3"],"source":"image"}],"missingSemantics":"image-nvme-or-python3-missing=>exit2"},
     {"id":"302","file":"disk_nvme_health_302.sh","execution":{"context":"container","namespaces":[]},"keyCommands":[{"names":["nvme","python3"],"source":"image"}],"missingSemantics":"image-nvme-or-python3-missing=>exit2"},
     {"id":"303","file":"disk_wekafs_d_state_303.sh","execution":{"context":"host","namespaces":["mount","pid"]},"keyCommands":[{"names":["findmnt","ps","awk","grep","sed"],"source":"host"}],"missingSemantics":"required-command-missing=>exit2"},

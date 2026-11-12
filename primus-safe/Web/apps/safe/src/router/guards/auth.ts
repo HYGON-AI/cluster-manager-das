@@ -1,6 +1,5 @@
 // Modified by Hygon Information Technology Co., Ltd., 2026.
 
-import { platformText } from '@/utils/platformText'
 import { uiText as localizeUiText } from '@/i18n/locale'
 import type { Router } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -162,7 +161,7 @@ export default function setupAuthGuard(router: Router) {
       if (to.query.error === 'access_denied') {
         try {
           const result = await ElMessageBox.prompt(
-            localizeUiText(platformText("You don't have access yet. Enter your NTID or AMD email and we'll add you to the user group.\n\nNote: It may take up to 2 hours for Okta to sync after joining.", "You don't have access yet. Enter your NTID or enterprise email and we'll add you to the user group.\n\nNote: It may take up to 2 hours for Okta to sync after joining.")),
+            localizeUiText("You don't have access yet. Enter your NTID or enterprise email and we'll add you to the user group.\n\nNote: It may take up to 2 hours for Okta to sync after joining."),
             localizeUiText("Request Access"),
             {
               confirmButtonText: localizeUiText("Join"),

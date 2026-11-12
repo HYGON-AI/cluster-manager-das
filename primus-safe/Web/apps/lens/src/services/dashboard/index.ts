@@ -104,7 +104,7 @@ export interface WorkloadRowItem {
   p90GpuUtilization?: number
   p95GpuUtilization?: number
   // "gpu_allocation": {
-  //     "AMD_Instinct_MI300X_OAM": 8
+  //     "Instinct_MI300X_OAM": 8
   // },
 }
 

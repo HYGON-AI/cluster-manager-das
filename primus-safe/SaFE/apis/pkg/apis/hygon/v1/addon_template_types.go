@@ -20,8 +20,10 @@ const (
 	AddonTemplateHelm    AddonTemplateType = "helm"
 	AddonTemplateDefault AddonTemplateType = "default"
 
-	HygonHcuChip  GpuChipType = "hygon"
-	AmdGpuChip    GpuChipType = "amd"
+	HygonHcuChip GpuChipType = "hygon"
+	RocmGpuChip  GpuChipType = "rocm"
+	// LegacyGpuChip accepts older stored addon templates.
+	LegacyGpuChip GpuChipType = "amd"
 	NvidiaGpuChip GpuChipType = "nvidia"
 )
 

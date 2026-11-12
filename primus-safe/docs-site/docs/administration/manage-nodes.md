@@ -73,14 +73,14 @@ curl -X POST https://<your-console>/api/v1/nodes \
     "privateIP": "192.168.1.100",
     "port": 22,
     "flavorId": "gpu-large",
-    "templateId": "amd-gpu-template",
+    "templateId": "gpu-template",
     "sshSecretId": "ssh-secret-001",
     "labels": { "datacenter": "us-west" }
   }'
 ```
 
 - `hostname` defaults to `privateIP` if omitted.
-- Custom `labels` **cannot** use the `primus-safe.amd.com/` prefix (reserved).
+- Custom `labels` **cannot** use the `primus-safe.hygon.com/` prefix (reserved).
 - The node enters `Managing` and becomes `Ready` once addons finish.
 
 If a node gets stuck in `ManagedFailed`/`UnmanagedFailed`, retry without re-registering:
@@ -141,7 +141,7 @@ heavier as it touches every node.
 A node bound to a cluster that is later deleted can get wedged with a `deletionTimestamp` and the
 `primus-safe/node.finalizer`. It will neither finish deleting nor join. If it never actually
 joined Kubernetes, clear the finalizer to let it delete, then re-register it fresh:
-`kubectl patch node.amd.com <name> --type=merge -p '{"metadata":{"finalizers":null}}'`.
+`kubectl patch node.hygon.com <name> --type=merge -p '{"metadata":{"finalizers":null}}'`.
 :::
 
 ## Inspect capacity

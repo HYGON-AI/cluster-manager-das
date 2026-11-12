@@ -35,6 +35,7 @@ if [ -n "${AINIC_DRIVER_VERSION}" ] || [ -n "${PATH_TO_AINIC_TAR_PACKAGE}" ]; th
     exit 1
   fi
   export USING_AINIC=1
+  export LD_LIBRARY_PATH="/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   echo "INFO: AINIC support enabled (USING_AINIC=1)"
 fi
 

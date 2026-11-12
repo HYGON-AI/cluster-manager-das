@@ -215,7 +215,7 @@ func TestBuildResourceWeightUsesHygonHcuForLegacyGpuName(t *testing.T) {
 		Spec: v1.WorkloadSpec{
 			Resources: []v1.WorkloadResource{{
 				GPU:     "4",
-				GPUName: common.AmdGpu,
+				GPUName: common.LegacyGpu,
 				Replica: 1,
 			}},
 		},

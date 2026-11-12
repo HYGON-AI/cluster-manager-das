@@ -57,16 +57,8 @@ spec:
           imagePullPolicy: {{ default .Values.global.image_pull_policy .Values.job_manager.image_pull_policy }}
           command: ["/bin/sh", "/opt/primus-safe/job-manager/run.sh"]
           env:
-            - name: PRIMUSBENCH_MODEL_CODE_HOST_PATH
-              value: {{ default "" (default dict .Values.primusbench.modelCode).hostPath | quote }}
-            {{- if (default dict .Values.primusbench.source).hostPath }}
-            - name: PRIMUSBENCH_SOURCE_HOST_PATH
-              value: {{ default "" (default dict .Values.primusbench.source).hostPath | quote }}
-            {{- end }}
-            {{- if (default dict .Values.primusbench.cookbook).hostPath }}
-            - name: PRIMUSBENCH_COOKBOOK_HOST_PATH
-              value: {{ default "" (default dict .Values.primusbench.cookbook).hostPath | quote }}
-            {{- end }}
+            - name: PRIMUSBENCH_RESULT_ROOT
+              value: {{ .Values.primusbench.results.hostPath | quote }}
             - name: PRIMUSBENCH_IMAGE
               value: {{ .Values.primusbench.image | quote }}
             - name: PRIMUSBENCH_NHC_INIT_IMAGE

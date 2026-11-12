@@ -115,7 +115,7 @@ func TestBuildPrimusBenchTimeoutEnv(t *testing.T) {
 	req.ComputeTimeoutSecond = 300
 	req.StorageTimeoutSecond = 301
 	req.ModelTimeoutSecond = 1800
-	req.Model = &view.PrimusBenchModel{Source: "case", CaseId: "qwen3/train_qwen3_8B", DatasetPath: "/workspace/data/train", TokenizerPath: "/workspace/tokenizer", CheckpointPath: "/workspace/checkpoint"}
+	req.Model = &view.PrimusBenchModel{Source: "script", ScriptPath: "/workspace/train.sh", Image: "example/train:v1"}
 	env := buildPrimusBenchEnv(req, req.Suites)
 	assert.Equal(t, "600", env["PRIMUSBENCH_HEALTH_TIMEOUT_SECONDS"])
 	assert.Equal(t, "601", env["PRIMUSBENCH_NETWORK_TIMEOUT_SECONDS"])
@@ -138,16 +138,28 @@ func TestBuildPrimusBenchTimeoutEnv(t *testing.T) {
 func TestValidatePrimusBenchWorkspacePaths(t *testing.T) {
 	req := validPrimusBenchRequest()
 	req.Suites = []string{"model"}
-	req.Model = &view.PrimusBenchModel{
-		CaseId: "qwen3/train_qwen3_8B", DatasetPath: "/workspace/data/train",
-		TokenizerPath: "/workspace/tokenizer", CheckpointPath: "/workspace/checkpoint",
-	}
+	req.Model = &view.PrimusBenchModel{Source: "script", ScriptPath: "/workspace/train.sh", Image: "example/train:v1"}
 	workspace := &v1.Workspace{Spec: v1.WorkspaceSpec{Volumes: []v1.WorkspaceVolume{{MountPath: "/workspace"}}}}
 	_, err := validatePrimusBenchWorkspacePaths(req, workspace)
 	require.NoError(t, err)
-	req.Model.DatasetPath = "/unregistered/data"
+	req.Model.ScriptPath = "/unregistered/train.sh"
 	_, err = validatePrimusBenchWorkspacePaths(req, workspace)
 	assert.Error(t, err)
+}
+
+func TestValidatePrimusBenchScriptInputs(t *testing.T) {
+	req := validPrimusBenchRequest()
+	req.Model = &view.PrimusBenchModel{ScriptPath: "/workspace/train.sh", Image: "example/train:v1"}
+	require.NoError(t, validatePrimusBenchModel(req, true))
+	assert.Equal(t, "script", req.Model.Source)
+	req.Model.Image = ""
+	require.ErrorContains(t, validatePrimusBenchModel(req, true), "model image is required")
+	req.Model.Image = "example/train:v1"
+	req.Model.CaseId = "legacy/case"
+	require.ErrorContains(t, validatePrimusBenchModel(req, true), "user-provided training script")
+	req.Model.CaseId = ""
+	req.Model.ScriptPath = "/workspace/../etc/train.sh"
+	require.ErrorContains(t, validatePrimusBenchModel(req, true), "clean absolute .sh path")
 }
 
 func TestValidatePrimusBenchImageReference(t *testing.T) {

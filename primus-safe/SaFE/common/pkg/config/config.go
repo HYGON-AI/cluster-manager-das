@@ -475,7 +475,7 @@ func GetNotificationConfig() string {
 	return getFromFile(notificationSecretPath, "config")
 }
 
-// GetSystemHost returns the host of the system. e.g. tw325.primus-safe.amd.com
+// GetSystemHost returns the host of the system. e.g. safe.example.com
 func GetSystemHost() string {
 	subDomainConfig := GetSubDomain()
 	domainConfig := getString(domain, "")
@@ -696,7 +696,7 @@ func IsModelOptimizationEnable() bool {
 }
 
 // GetModelOptimizationClawBaseURL returns the base URL used to reach the
-// PrimusClaw backend, e.g. "https://core42.primus-safe.amd.com/claw-api/v1".
+// PrimusClaw backend, e.g. "https://safe.example.com/claw-api/v1".
 // Precedence: direct config key > secret file "claw_base_url" > derived from global.sub_domain + global.domain.
 func GetModelOptimizationClawBaseURL() string {
 	if v := getString(modelOptimizationClawBaseURL, ""); v != "" {

@@ -3,7 +3,16 @@
 # See LICENSE for license information.
 #
 
-set -e 
+_primus_hcu_display() {    case "${PRIMUS_SAFE_PLATFORM:-auto}" in
+        hcu|HCU|hygon) return 0 ;;
+        legacy|LEGACY) return 1 ;;
+    esac
+    if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
+    return 0
+}
+
+set -e
 
 if [ -d "/opt/rocBLAS" ]; then
   exit 0
@@ -52,14 +61,22 @@ if [ ! -e "build/deps/blis/lib/libblis.a" ] && [ ! -e "/usr/local/lib/libblis.a"
   echo "Pre-downloading AOCL BLIS for rocBLAS clients..."
   mkdir -p build/deps && cd build/deps
   BLIS_URL="https://github.com/amd/blis/releases/download/2.0/aocl-blis-mt-ubuntu-2.0.tar.gz"
+  wget_verbosity=-nv
+  if _primus_hcu_display; then
+    wget_verbosity=-q
+  fi
   for i in 1 2 3 4 5; do
-    rm -rf blis blis.tar.gz amd-blis-mt
-    if wget -nv -O blis.tar.gz "$BLIS_URL" 2>/dev/null && [ -s blis.tar.gz ]; then
-      tar -xvf blis.tar.gz
-      BLIS_DIR=$(tar -tf blis.tar.gz | head -1 | cut -d/ -f1)
-      mv "$BLIS_DIR" blis
-      rm -f blis.tar.gz
-      cd blis/lib && ln -sf libblis-mt.a libblis.a && cd ../..
+    if (
+      blis_tmp=$(mktemp -d "$PWD/.blis.XXXXXX") || exit 1
+      trap 'rm -rf -- "$blis_tmp"' EXIT
+      mkdir "$blis_tmp/extracted" &&
+        wget "$wget_verbosity" -O "$blis_tmp/blis.tar.gz" "$BLIS_URL" &&
+        tar -xf "$blis_tmp/blis.tar.gz" --strip-components=1 -C "$blis_tmp/extracted" &&
+        test -f "$blis_tmp/extracted/lib/libblis-mt.a" &&
+        ln -s libblis-mt.a "$blis_tmp/extracted/lib/libblis.a" &&
+        rm -rf -- blis &&
+        mv -- "$blis_tmp/extracted" blis
+    ); then
       echo "BLIS pre-downloaded successfully"
       break
     fi

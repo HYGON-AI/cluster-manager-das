@@ -59,5 +59,16 @@ cp -a . "$tmp/node-agent"
 (cd "$tmp/node-agent" && GOWORK=off go test ./... && GOWORK=off go vet ./...)
 ```
 
-权威脚本只有 `pkg/monitors/scripts/` 中的 59 项 HCU 检查和 `run_all.sh`；权威配置是 `config/monitors.yaml` 与 `config/fault-policy.yaml`。Chart 内嵌副本和父 `fault.yaml` 必须由 `hack/config_tool.py` 生成并通过一致性校验。
+### run_nhc 检测
+
+`sys_run_nhc_211` 默认开启，启动后先检查一次，之后默认每 20 分钟执行。在 Addon 部署 YAML 中可用
+`node_agent.nhc_interval_minutes` 调整周期（正整数，单位分钟）。宿主机需预装
+`/usr/local/bin/run_nhc`。程序缺失或不可执行时，211 记录执行错误，其他检查继续运行。
+
+修改 `pkg/monitors/nhc_result.py` 的 `filter_findings()` 或文件顶部的三个规则即可调整上报内容。
+可以用 `python3 pkg/monitors/nhc_result.py --parse-log /path/to/run_nhc.log` 验证旧日志。
+原始输出保留在节点运行目录的 `nhc/run_nhc.log`，每次最多 8 MiB，只保留最近一次。
+全部过滤时只记录本次观测，不上报故障或恢复。手动批量检测通过 `run_all.sh --include-nhc` 选用。
+
+权威脚本只有 `pkg/monitors/scripts/` 中的 60 项 HCU 检查和 `run_all.sh`；权威配置是 `config/monitors.yaml` 与 `config/fault-policy.yaml`。Chart 内嵌副本和父 `fault.yaml` 必须由 `hack/config_tool.py` 生成并通过一致性校验。
 模块内默认验证使用 `hack/verify.sh`，它不读取 Node Agent 目录之外的文件。仅在当前仍嵌入 Primus-SaFE 仓库时，另行执行 `hack/verify-integrated-parent.sh --parent-fault <父项目 fault.yaml 绝对路径>` 检查父 Chart 兼容性。

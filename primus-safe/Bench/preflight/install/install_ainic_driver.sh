@@ -10,17 +10,17 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
     if _primus_hcu_display; then printf '%s' "$2"; else printf '%s' "$1"; fi
 }
 # END PRIMUS HCU DISPLAY ADAPTER
-echo "$(_primus_platform_text "============== begin to install AMD AINIC Driver ==============" "============== begin to install HCU AINIC Driver ==============")"
+echo "$(_primus_platform_text "============== begin to install legacy AINIC Driver ==============" "============== begin to install HCU AINIC Driver ==============")"
 set -e
 
 WORKDIR="/opt"
@@ -92,4 +92,4 @@ cd ${WORKDIR}
 rm -f ${AINIC_TARBALL}
 rm -rf ${AINIC_DIR}
 
-echo "$(_primus_platform_text "============== install AMD AINIC Driver ${AINIC_DIR} successfully ==============" "============== install HCU AINIC Driver ${AINIC_DIR} successfully ==============")"
+echo "$(_primus_platform_text "============== install legacy AINIC Driver ${AINIC_DIR} successfully ==============" "============== install HCU AINIC Driver ${AINIC_DIR} successfully ==============")"

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { isInvalidLLMGatewayBindingKey } from './llmGatewayKey'
 
 describe('llmGatewayKey', () => {
-  it(platformText('rejects SaFE-style keys when binding an AMD LLM API key', 'rejects SaFE-style keys when binding an HCU LLM API key'), () => {
+  it(platformText('rejects SaFE-style keys when binding an accelerator LLM API key', 'rejects SaFE-style keys when binding an HCU LLM API key'), () => {
     expect(isInvalidLLMGatewayBindingKey('ak-123')).toBe(true)
     expect(isInvalidLLMGatewayBindingKey('SK_123')).toBe(true)
     expect(isInvalidLLMGatewayBindingKey('  sk_live_value  ')).toBe(true)

@@ -45,7 +45,11 @@ spec:
                 limits:
                   cpu: "48"
                   memory: 960Gi
-                  amd.com/gpu: "8"
+                  hygon.com/hcu: "8"
+                requests:
+                  cpu: "48"
+                  memory: 960Gi
+                  hygon.com/hcu: "8"
               volumeMounts:
                 - mountPath: /pfs
                   name: pfs
@@ -82,7 +86,12 @@ spec:
                 limits:
                   cpu: "48"
                   memory: 960Gi
-                  amd.com/gpu: "8"
+                  hygon.com/hcu: "8"
+                  rdma/hca: "1k"
+                requests:
+                  cpu: "48"
+                  memory: 960Gi
+                  hygon.com/hcu: "8"
                   rdma/hca: "1k"
               volumeMounts:
                 - mountPath: /pfs
@@ -144,7 +153,11 @@ spec:
                 limits:
                   cpu: "48"
                   memory: 960Gi
-                  amd.com/gpu: "8"
+                  hygon.com/hcu: "8"
+                requests:
+                  cpu: "48"
+                  memory: 960Gi
+                  hygon.com/hcu: "8"
               volumeMounts:
                 - mountPath: /pfs
                   name: pfs
@@ -249,15 +262,15 @@ spec:
               cpu: "64"
               ephemeral-storage: 100Gi
               memory: 200Gi
-              amd.com/gpu: "8"
-            requests:
-              cpu: "64"
-              ephemeral-storage: 50Gi
-              memory: 100Gi
-              amd.com/gpu: "8"
+              hygon.com/hcu: "8"
             volumeMounts:
               - name: shared-memory
                 mountPath: /dev/shm
+            requests:
+              cpu: "64"
+              ephemeral-storage: 100Gi
+              memory: 200Gi
+              hygon.com/hcu: "8"
       volumes:
         - emptyDir:
             medium: Memory
@@ -417,7 +430,7 @@ metadata:
   generateName: primus-safe-cicd-tnznd-xvt59-runner-
   generation: 1
   labels:
-    actions.github.com/organization: AMD-AGI
+    actions.github.com/organization: example-org
     actions.github.com/repository: Primus-SaFE
     actions.github.com/scale-set-name: primus-safe-cicd-tnznd
     actions.github.com/scale-set-namespace: tw-project2-control-plane
@@ -439,7 +452,7 @@ metadata:
   uid: 06d551f9-1c13-4405-9629-ce714942298a
 spec:
   githubConfigSecret: primus-safe-cicd
-  githubConfigUrl: https://github.com/AMD-AGI/Primus-SaFE
+  githubConfigUrl: https://github.com/example-org/Primus-SaFE
   runnerScaleSetId: 13
   spec:
     affinity:
@@ -513,7 +526,7 @@ metadata:
   - autoscalingrunnerset.actions.github.com/finalizer
   generation: 14
   labels:
-    actions.github.com/organization: AMD-AGI
+    actions.github.com/organization: example-org
     actions.github.com/repository: Primus-SaFE
     app.kubernetes.io/component: autoscaling-runner-set
     app.kubernetes.io/part-of: gha-rs
@@ -526,7 +539,7 @@ metadata:
   uid: 22071ca9-1ece-4fe9-8599-39802e752d12
 spec:
   githubConfigSecret: primus-safe-cicd
-  githubConfigUrl: https://github.com/AMD-AGI/Primus-SaFE
+  githubConfigUrl: https://github.com/example-org/Primus-SaFE
   maxRunners: 20
   minRunners: 0
   template:
@@ -567,7 +580,7 @@ spec:
         - name: IMAGE
           value: primussafe/buildah-runner:v2.329.0-3
         - name: GITHUB_CONFIG_URL
-          value: https://github.com/AMD-AGI/Primus-SaFE
+          value: https://github.com/example-org/Primus-SaFE
         - name: UNIFIED_JOB_ENABLE
           value: "false"
         - name: SCALE_RUNNER_SET_ID
@@ -586,7 +599,7 @@ spec:
           value: primus-safe-cicd
         - name: ADMIN_CONTROL_PLANE
           value: 10.32.80.102
-        image: harbor.tw325.primus-safe.amd.com/proxy/primussafe/cicd-runner-proxy:202512111845
+        image: registry.example.com/proxy/primussafe/cicd-runner-proxy:202512111845
         name: runner
         resources:
           limits:
@@ -1047,7 +1060,7 @@ var (
 				Replica:          1,
 				CPU:              "32",
 				GPU:              "4",
-				GPUName:          "amd.com/gpu",
+				GPUName:          "hygon.com/hcu",
 				Memory:           "256Gi",
 				SharedMemory:     "32Gi",
 				EphemeralStorage: "20Gi",
@@ -1093,7 +1106,7 @@ var (
 				Replica:          1,
 				CPU:              "32",
 				GPU:              "4",
-				GPUName:          "amd.com/gpu",
+				GPUName:          "hygon.com/hcu",
 				Memory:           "256Gi",
 				SharedMemory:     "32Gi",
 				EphemeralStorage: "20Gi",

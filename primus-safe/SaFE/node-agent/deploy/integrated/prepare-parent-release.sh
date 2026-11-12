@@ -43,8 +43,8 @@ printf '%s\n' "${secret}" > "${tmp}/secret.json"; chmod 0600 "${tmp}/secret.json
 python3 "${MODULE_DIR}/hack/reconstruct_helm_release.py" --secret-json "${tmp}/secret.json" --chart-out "${tmp}/chart" \
   --config-out "${tmp}/config.yaml" --manifest-out "${tmp}/stored-manifest.yaml" --hooks-out "${tmp}/hooks.json" > "${archive}/reconstruction-summary.json"
 [[ -f "${tmp}/chart/templates/configmap/fault.yaml" ]] || die 'stored parent chart has no templates/configmap/fault.yaml'
-# The installed parent release can carry an older AMD-era fault template.  The
-# Node Agent bundle is the sole authority for the current 59 HCU checks, so
+# The installed parent release can carry an older legacy fault template.  The
+# Node Agent bundle is the sole authority for the current 60 HCU checks, so
 # generate the replacement inside the reconstructed temporary chart.  This
 # deliberately does not edit SaFE/charts or any other parent source file.
 python3 "${MODULE_DIR}/hack/config_tool.py" --module-root "${MODULE_DIR}" \

@@ -56,7 +56,7 @@ func genMockNodeFlavor() *v1.NodeFlavor {
 		},
 		Spec: v1.NodeFlavorSpec{
 			Cpu: v1.CpuChip{
-				Product:  "AMD 9554",
+				Product:  "EPYC 9554",
 				Quantity: *resource.NewQuantity(256, resource.DecimalSI),
 			},
 			Memory: memQuantity,
@@ -140,7 +140,7 @@ func TestListNodes(t *testing.T) {
 	fakeClient := fake.NewClientBuilder().WithObjects(workspace, workload1, workload2, adminNode1, adminNode2, user, role).
 		WithStatusSubresource(workload1, workload2).WithScheme(scheme.Scheme).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, map[string]string{"node1": "8", "node2": "4"})}
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
 	c.Set(common.UserId, user.Name)
@@ -194,7 +194,7 @@ func TestListNodesSortsAvailableResourceBeforePagination(t *testing.T) {
 
 	fakeClient := fake.NewClientBuilder().WithObjects(workspace, low, high, mid, user, role).
 		WithScheme(scheme.Scheme).Build()
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
@@ -229,7 +229,7 @@ func TestSortNodesByNameDescending(t *testing.T) {
 
 func TestSortNodesAcceptsBothHcuResourceAliases(t *testing.T) {
 	lowResources := genMockNodeResource(64, 2*1024*1024*1024, 0)
-	delete(lowResources, common.AmdGpu)
+	delete(lowResources, common.LegacyGpu)
 	lowResources[corev1.ResourceName(common.HygonHcu)] = resource.MustParse("2")
 	highResources := lowResources.DeepCopy()
 	highResources[corev1.ResourceName(common.HygonHcu)] = resource.MustParse("8")
@@ -239,7 +239,7 @@ func TestSortNodesAcceptsBothHcuResourceAliases(t *testing.T) {
 
 	nodes := []*v1.Node{low, high}
 	err := h.sortNodes(context.Background(), &view.ListNodeRequest{
-		SortBy: common.AmdGpu,
+		SortBy: common.LegacyGpu,
 		Order:  "desc",
 	}, nodes, nil)
 	assert.NilError(t, err)
@@ -270,7 +270,7 @@ func TestSortNodesByAvailableResourceBranches(t *testing.T) {
 
 	fakeClient := fake.NewClientBuilder().WithObjects(workspace, usedNode, freeNode, blockedNode, workload, user, role).
 		WithStatusSubresource(workload).WithScheme(scheme.Scheme).Build()
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 	nodes := []*v1.Node{usedNode, freeNode, blockedNode}
 
 	err := h.sortNodes(context.Background(), &view.ListNodeRequest{
@@ -292,7 +292,7 @@ func TestPatchNode(t *testing.T) {
 	adminNode.Labels["key1"] = "val1"
 	fakeClient := fake.NewClientBuilder().WithObjects(nodeFlavor, adminNode, user, role).WithScheme(scheme.Scheme).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
 	c.Set(common.UserId, user.Name)
@@ -421,7 +421,7 @@ func TestRetryNodes_SingleNode(t *testing.T) {
 		WithObjects(node, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
 	c.Set(common.UserId, user.Name)
@@ -456,7 +456,7 @@ func TestRetryNodes_BatchNodes(t *testing.T) {
 		WithObjects(node1, node2, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
 	c.Set(common.UserId, user.Name)
@@ -485,7 +485,7 @@ func TestRetryNodes_EmptyNodeIds(t *testing.T) {
 		WithObjects(user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 	rsp := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rsp)
 	c.Set(common.UserId, user.Name)
@@ -541,7 +541,7 @@ func TestListNodes_SearchByName(t *testing.T) {
 		WithObjects(node1, node2, node3, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 
 	// Test search by name (partial match)
 	rsp := httptest.NewRecorder()
@@ -572,7 +572,7 @@ func TestListNodes_SearchByIP(t *testing.T) {
 		WithObjects(node1, node2, node3, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 
 	// Test search by IP (partial match)
 	rsp := httptest.NewRecorder()
@@ -601,7 +601,7 @@ func TestListNodes_SearchCaseInsensitive(t *testing.T) {
 		WithObjects(node1, node2, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 
 	// Test case-insensitive search
 	rsp := httptest.NewRecorder()
@@ -629,7 +629,7 @@ func TestListNodes_SearchNoMatch(t *testing.T) {
 		WithObjects(node1, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil)}
 
 	// Test search with no matches
 	rsp := httptest.NewRecorder()
@@ -662,7 +662,7 @@ func TestListNodes_SearchCombinedWithOtherFilters(t *testing.T) {
 		WithObjects(node1, node2, node3, user, role).
 		WithScheme(getTestScheme()).Build()
 
-	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient)}
+	h := Handler{Client: fakeClient, accessController: authority.NewAccessController(fakeClient), clientManager: nodeAllocationFixture(t, nil, cluster1, cluster2)}
 
 	// Test search combined with clusterId filter
 	rsp := httptest.NewRecorder()
@@ -785,8 +785,8 @@ func TestExportNodeToCSV(t *testing.T) {
 				},
 				ClusterId:      "c1",
 				Phase:          "Ready",
-				AvailResources: view.ResourceList{"amd.com/gpu": 4, "cpu": 64},
-				TotalResources: view.ResourceList{"amd.com/gpu": 8, "cpu": 128},
+				AvailResources: view.ResourceList{"hygon.com/hcu": 4, "cpu": 64},
+				TotalResources: view.ResourceList{"hygon.com/hcu": 8, "cpu": 128},
 				IsControlPlane: false,
 			},
 		},
@@ -807,12 +807,12 @@ func TestExportNodeToCSVPrefersHygonHcu(t *testing.T) {
 		Items: []view.NodeResponseItem{{
 			NodeBriefResponseItem: view.NodeBriefResponseItem{NodeId: "node-hcu"},
 			AvailResources: view.ResourceList{
-				common.AmdGpu:   2,
-				common.HygonHcu: 6,
+				common.LegacyGpu: 2,
+				common.HygonHcu:  6,
 			},
 			TotalResources: view.ResourceList{
-				common.AmdGpu:   4,
-				common.HygonHcu: 8,
+				common.LegacyGpu: 4,
+				common.HygonHcu:  8,
 			},
 		}},
 	}
@@ -828,7 +828,7 @@ func TestSubtractNodeResourcesAlignsHcuAliases(t *testing.T) {
 		corev1.ResourceCPU:                   resource.MustParse("16"),
 	}
 	used := corev1.ResourceList{
-		common.AmdGpu:      resource.MustParse("3"),
+		common.LegacyGpu:   resource.MustParse("3"),
 		corev1.ResourceCPU: resource.MustParse("4"),
 	}
 
@@ -837,7 +837,7 @@ func TestSubtractNodeResourcesAlignsHcuAliases(t *testing.T) {
 	cpu := result[corev1.ResourceCPU]
 	assert.Equal(t, hcu.Value(), int64(5))
 	assert.Equal(t, cpu.Value(), int64(12))
-	_, hasLegacy := result[common.AmdGpu]
+	_, hasLegacy := result[common.LegacyGpu]
 	assert.Equal(t, hasLegacy, false)
 }
 
@@ -1089,9 +1089,9 @@ func TestGetNodeFlavorAvailHandler(t *testing.T) {
 	nf := &v1.NodeFlavor{
 		ObjectMeta: metav1.ObjectMeta{Name: "flavor-1"},
 		Spec: v1.NodeFlavorSpec{
-			Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("128")},
+			Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("128")},
 			Memory: resource.MustParse("256Gi"),
-			Gpu:    &v1.GpuChip{Product: "MI300X", ResourceName: "amd.com/gpu", Quantity: resource.MustParse("8")},
+			Gpu:    &v1.GpuChip{Product: "MI300X", ResourceName: "hygon.com/hcu", Quantity: resource.MustParse("8")},
 		},
 	}
 	h, user := newAdminHandlerWithObjects(nf)
@@ -1120,4 +1120,31 @@ func TestGetWorkspaceDisplayName(t *testing.T) {
 
 	_, err = h.getWorkspaceDisplayName(context.Background(), "missing")
 	testifyassert.Error(t, err)
+}
+
+// nodeAllocationFixture supplies the data-plane Pods used by allocation accounting.
+func nodeAllocationFixture(t *testing.T, allocations map[string]string, clusterIDs ...string) *commonutils.ObjectManager {
+	t.Helper()
+	pods := k8sfake.NewSimpleClientset()
+	for name, count := range allocations {
+		_, err := pods.CoreV1().Pods("default").Create(context.Background(), &corev1.Pod{
+			ObjectMeta: metav1.ObjectMeta{Name: name + "-training"},
+			Spec: corev1.PodSpec{NodeName: name, Containers: []corev1.Container{{
+				Name: "training", Resources: corev1.ResourceRequirements{Requests: corev1.ResourceList{
+					corev1.ResourceName(common.HygonHcu): resource.MustParse(count),
+				}},
+			}}},
+			Status: corev1.PodStatus{Phase: corev1.PodRunning},
+		}, metav1.CreateOptions{})
+		testifyassert.NoError(t, err)
+	}
+	manager := commonutils.NewObjectManager()
+	if len(clusterIDs) == 0 {
+		clusterIDs = []string{"test-cluster"}
+	}
+	for _, clusterID := range clusterIDs {
+		factory := k8sclient.NewClientFactoryWithOnlyClient(context.Background(), clusterID, pods)
+		testifyassert.NoError(t, manager.Add(clusterID, factory))
+	}
+	return manager
 }

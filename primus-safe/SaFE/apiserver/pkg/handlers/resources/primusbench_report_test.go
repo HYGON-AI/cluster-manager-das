@@ -4,6 +4,7 @@ package resources
 
 import (
 	"encoding/json"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"os"
 	"path/filepath"
 	"testing"
@@ -118,7 +119,7 @@ func TestNormalizePrimusBenchAggregatePreservesStages(t *testing.T) {
 			"results": []any{map[string]any{
 				"name": "health.run_nhc", "suite": "health", "status": "FAILED",
 				"summary":  "fault",
-				"log_path": primusBenchReportRoot + "/ws/uid/attempt/logs/rank-0/health/run_nhc.log",
+				"log_path": commonprimusbench.ResultsRoot() + "/ws/uid/attempt/logs/rank-0/health/run_nhc.log",
 			}},
 		}},
 	}

@@ -62,7 +62,7 @@ const handleClick = () => {
 
     // Open GitHub after a short delay
     setTimeout(() => {
-      window.open('https://github.com/AMD-AGI/Primus-SaFE', '_blank', 'noopener,noreferrer')
+      window.open('https://github.com/HYGON-AI/cluster-manager-das', '_blank', 'noopener,noreferrer')
     }, 300)
   }
 }

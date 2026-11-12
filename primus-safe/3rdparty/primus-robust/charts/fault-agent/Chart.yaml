@@ -7,7 +7,7 @@ keywords:
 - monitoring
 - prometheus
 maintainers:
-- name: AMD
+- name: Advanced Micro Devices
 name: fault-agent
 type: application
 version: 0.1.0

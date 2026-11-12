@@ -10,10 +10,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -83,7 +83,7 @@ if [ -z "${AINIC_BUNDLE_PATH}" ]; then
   echo "AINIC_BUNDLE_PATH not set, installing bnxt driver..."
   run_script "install_bnxt_driver.sh"
 else
-  echo "$(_primus_platform_text "AINIC_BUNDLE_PATH set, installing AINIC driver and AMD ANP..." "AINIC_BUNDLE_PATH set, installing AINIC driver and HCU ANP...")"
+  echo "$(_primus_platform_text "AINIC_BUNDLE_PATH set, installing AINIC driver and legacy ANP..." "AINIC_BUNDLE_PATH set, installing AINIC driver and HCU ANP...")"
   AINIC_SCRIPTS=(
     "install_ainic_driver.sh"
     "install_anp.sh"

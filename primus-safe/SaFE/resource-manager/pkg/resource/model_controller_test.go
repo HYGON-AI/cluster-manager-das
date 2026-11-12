@@ -1036,7 +1036,7 @@ func TestModelStatusUpdateTime(t *testing.T) {
 
 // TestModelConstants tests model-related constants
 func TestModelConstants(t *testing.T) {
-	assert.Equal(t, ModelFinalizer, "model.amd.com/finalizer")
+	assert.Equal(t, ModelFinalizer, "model.hygon.com/finalizer")
 	assert.Equal(t, CleanupJobPrefix, "cleanup-")
 	assert.Equal(t, DownloadJobPrefix, "download-")
 }
@@ -1516,4 +1516,14 @@ func TestModelInitializeLocalPathsPrivate(t *testing.T) {
 	paths := r.initializeLocalPaths(context.Background(), model)
 	testifyassert.Len(t, paths, 1)
 	assert.Equal(t, "ws1", paths[0].Workspace)
+}
+
+func TestLegacyModelMetadataCompatibility(t *testing.T) {
+	model := genMockRemoteAPIModel("legacy-model")
+	model.SetFinalizers([]string{legacyModelFinalizer, "other.example/finalizer"})
+	model.SetAnnotations(map[string]string{legacyFailoverTriedAnnotation: "old-history"})
+	assert.Assert(t, hasModelFinalizer(model))
+	assert.Equal(t, modelFailoverHistory(model.GetAnnotations()), "old-history")
+	removeModelFinalizers(model)
+	assert.DeepEqual(t, model.GetFinalizers(), []string{"other.example/finalizer"})
 }

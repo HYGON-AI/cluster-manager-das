@@ -14,7 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"k8s.io/klog/v2"
 
-	"github.com/HYGON-AI-DAS/SAFE/apiserver/pkg/handlers/authority"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/apikey"
 	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
 )
 
@@ -39,7 +39,7 @@ func ApiKeyMiddleware(db dbclient.Interface) gin.HandlerFunc {
 			return
 		}
 
-		hashedKey := authority.HashApiKey(token, authority.GetApiKeySecret())
+		hashedKey := apikey.HashApiKey(token, apikey.GetApiKeySecret())
 		apiKey, err := db.GetApiKeyByKey(c.Request.Context(), hashedKey)
 		if err != nil || apiKey == nil {
 			klog.V(4).InfoS("api key validation failed", "error", err)

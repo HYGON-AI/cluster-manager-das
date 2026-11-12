@@ -4,10 +4,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_display_run() {
@@ -33,7 +33,7 @@ _primus_display_run() {
 # No registry credentials in this script; run harbor-login-k8s.sh (or docker login) first.
 #
 # Environment:
-#   HARBOR_REGISTRY   default harbor.oci-slc.primus-safe.amd.com
+#   HARBOR_REGISTRY   required: registry host, with port if needed
 #   HARBOR_PROJECT    default primussafe
 #   TAG_SUFFIX        default current YYYYMMDDHHMM (same suffix for all three images)
 #   AINIC_BUNDLE      path to ainic_bundle*.tar.gz (optional; skip --ainic if unset/empty)
@@ -44,7 +44,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BENCH_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-HARBOR_REGISTRY="${HARBOR_REGISTRY:-harbor.oci-slc.primus-safe.amd.com}"
+HARBOR_REGISTRY="${HARBOR_REGISTRY:?Set HARBOR_REGISTRY to the target registry host}"
 HARBOR_PROJECT="${HARBOR_PROJECT:-primussafe}"
 TAG_SUFFIX="${TAG_SUFFIX:-$(date +%Y%m%d%H%M)}"
 

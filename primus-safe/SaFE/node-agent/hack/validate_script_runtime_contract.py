@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the 59-script runtime/namespace/command-source contract.
+"""Validate the 60-script runtime/namespace/command-source contract.
 
 The catalog is intentionally data, not inferred documentation. This checker
 ties every row to the canonical monitor config and to observable shell syntax,
@@ -56,6 +56,7 @@ CONTAINER_NVME_SCRIPTS = {
 
 IMAGE_PROVIDER_PACKAGES = {
     "nsenter": "util-linux",
+    "timeout": "coreutils",
     "awk": "gawk",
     "ethtool": "ethtool",
     "ibv_devinfo": "ibverbs-utils",
@@ -149,19 +150,19 @@ def validate(module_root: Path) -> tuple[int, int, int]:
         raise ContractError("sourceKinds must be exactly image/host/vendor-host")
 
     monitor_values = config.get("monitors")
-    if not isinstance(monitor_values, dict) or len(monitor_values) != 59:
-        raise ContractError("canonical monitors.yaml must contain exactly 59 monitors")
+    if not isinstance(monitor_values, dict) or len(monitor_values) != 60:
+        raise ContractError("canonical monitors.yaml must contain exactly 60 monitors")
     expected = {
         value["script"]: str(value["id"])
         for value in monitor_values.values()
         if isinstance(value, dict) and "script" in value and "id" in value
     }
-    if len(expected) != 59:
+    if len(expected) != 60:
         raise ContractError("canonical config has duplicate or malformed script mappings")
 
     entries = catalog.get("scripts")
-    if not isinstance(entries, list) or len(entries) != 59:
-        raise ContractError("runtime catalog must contain exactly 59 script rows")
+    if not isinstance(entries, list) or len(entries) != 60:
+        raise ContractError("runtime catalog must contain exactly 60 script rows")
     actual: dict[str, str] = {}
     entry_by_file: dict[str, dict[str, Any]] = {}
     execution_by_file: dict[str, tuple[str, set[str]]] = {}
@@ -186,7 +187,21 @@ def validate(module_root: Path) -> tuple[int, int, int]:
         if not path.is_file():
             raise ContractError(f"{file_name}: script is missing")
         text = path.read_text(encoding="utf-8")
-        detected_context, detected_namespaces = detected_execution(text)
+        if file_name == "sys_run_nhc_211.sh":
+            if "../nhc_result.py" not in text:
+                raise ContractError("NHC monitor must delegate to nhc_result.py")
+            helper = (module_root / "pkg/monitors/nhc_result.py").read_text(encoding="utf-8")
+            text += "\n" + helper
+            namespaces = {"mount": "mnt", "uts": "uts", "ipc": "ipc", "net": "net"}
+            detected_namespaces = {
+                name for name, path in namespaces.items()
+                if f'"--{name}=/host/proc/1/ns/{path}"' in helper
+            }
+            if '"/usr/bin/nsenter"' not in helper or '"--root=/host/proc/1/root"' not in helper:
+                raise ContractError("NHC must execute in the host root through nsenter")
+            detected_context = "host"
+        else:
+            detected_context, detected_namespaces = detected_execution(text)
         execution = entry.get("execution")
         if not isinstance(execution, dict):
             raise ContractError(f"{file_name}: execution must be an object")

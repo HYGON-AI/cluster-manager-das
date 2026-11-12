@@ -21,10 +21,12 @@ class ImageOptInTests(unittest.TestCase):
             return subprocess.run(['bash', '-c', 'functions=$1; shift; source "$functions"\n' + body,
                                    'test', str(functions)], env=env, capture_output=True, text=True)
 
-    def test_unset_and_empty_skip_every_image_entrypoint_even_with_stale_archives(self):
-        for directory in (None, ''):
-            with self.subTest(directory=directory):
-                q = self.shell('''
+    def test_unset_uses_site_archive_directory(self):
+        q = self.shell('[[ "$IMAGE_ARCHIVE_DIR" == /public/home/zhaoyu/zhougf/safe-images ]]')
+        self.assertEqual(q.returncode, 0, q.stderr)
+
+    def test_explicit_empty_skips_every_image_entrypoint_even_with_stale_archives(self):
+        q = self.shell('''
 [[ -z "$IMAGE_ARCHIVE_DIR" && -z "$KUBERAY_IMAGE_ARCHIVE" ]]
 remote() { echo 'UNEXPECTED runtime access' >&2; return 88; }
 h() { echo 'UNEXPECTED image rendering' >&2; return 88; }
@@ -40,9 +42,9 @@ prepare_image_plan
 image_action missing-node check
 image_action missing-node load
 images
-''', directory)
-                self.assertEqual(q.returncode, 0, q.stderr)
-                self.assertIn('Skipping image phase', q.stdout)
+''', '')
+        self.assertEqual(q.returncode, 0, q.stderr)
+        self.assertIn('Skipping image phase', q.stdout)
 
     def test_configured_missing_directory_stops(self):
         q = self.shell('prepare_image_archives', '/definitely-missing-saFE-image-dir')

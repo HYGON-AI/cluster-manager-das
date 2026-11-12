@@ -251,15 +251,15 @@ func TestIsConcernedResourceRdma(t *testing.T) {
 
 func TestNormalizeGpuResourceCompatibility(t *testing.T) {
 	input := corev1.ResourceList{
-		common.HygonHcu: *resource.NewQuantity(8, resource.DecimalSI),
-		common.AmdGpu:   *resource.NewQuantity(4, resource.DecimalSI),
-		"example.com/x": *resource.NewQuantity(1, resource.DecimalSI),
+		common.HygonHcu:  *resource.NewQuantity(8, resource.DecimalSI),
+		common.LegacyGpu: *resource.NewQuantity(4, resource.DecimalSI),
+		"example.com/x":  *resource.NewQuantity(1, resource.DecimalSI),
 	}
 
 	result := Normalize(input)
 	testifyassert.Equal(t, "hygon.com/hcu", common.HygonHcu)
 	testifyassert.Equal(t, int64(8), qval(result, common.HygonHcu))
-	testifyassert.Equal(t, int64(4), qval(result, common.AmdGpu))
+	testifyassert.Equal(t, int64(4), qval(result, common.LegacyGpu))
 	testifyassert.NotContains(t, result, corev1.ResourceName("example.com/x"))
 }
 

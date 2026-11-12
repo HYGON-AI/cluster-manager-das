@@ -73,7 +73,7 @@ func checkResources(t *testing.T, obj *unstructured.Unstructured, workload *v1.W
 	assert.Equal(t, limits["memory"], workload.Spec.Resources[id].Memory)
 	assert.Equal(t, limits["ephemeral-storage"], workload.Spec.Resources[id].EphemeralStorage)
 	if workload.Spec.Resources[id].GPU != "" {
-		assert.Equal(t, limits[common.HygonHcu], workload.Spec.Resources[id].GPU)
+		assert.Equal(t, limits[workload.Spec.Resources[id].GPUName], workload.Spec.Resources[id].GPU)
 		for _, resourceName := range commonworkload.GetSelectedRdmaResourceNames(workload) {
 			assert.Equal(t, limits[resourceName], "1")
 		}
@@ -1497,7 +1497,7 @@ func TestBuildServiceSelector_NonDynamoKeepsK8sObjectIdLabel(t *testing.T) {
 	specService := &v1.Service{
 		Port: 8000,
 		ExtraSelectors: map[string]string{
-			"primus-safe.amd.com/pytorch-role": "master",
+			"example.org/pytorch-role": "master",
 		},
 	}
 
@@ -1505,7 +1505,7 @@ func TestBuildServiceSelector_NonDynamoKeepsK8sObjectIdLabel(t *testing.T) {
 
 	assert.Equal(t, selector[v1.K8sObjectIdLabel], "pyt-job-1",
 		"non-dynamo path keeps the SaFE-managed K8sObjectIdLabel selector")
-	assert.Equal(t, selector["primus-safe.amd.com/pytorch-role"], "master",
+	assert.Equal(t, selector["example.org/pytorch-role"], "master",
 		"ExtraSelectors merge through to the final selector")
 	_, hasDgdLabel := selector[common.DynamoOperatorGraphDeploymentNameLabel]
 	assert.Equal(t, hasDgdLabel, false,
@@ -1531,19 +1531,18 @@ func TestBuildObjectLabels(t *testing.T) {
 	assert.Equal(t, hasInternal, false)
 }
 
-func TestBuildObjectLabelsAddsWorkloadUIDOnlyForPyTorchJob(t *testing.T) {
+func TestBuildObjectLabelsCarriesWorkloadUIDForAllJobKinds(t *testing.T) {
 	pyTorch := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "train", UID: types.UID("safe-workload-uid")}}
 	pyTorch.Spec.GroupVersionKind.Kind = common.PytorchJobKind
 	labels := buildObjectLabels(pyTorch)
-	assert.Equal(t, labels[workloadUIDLabel], "safe-workload-uid")
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
 	assert.Equal(t, labels[v1.WorkloadIdLabel], "train")
 	assert.Equal(t, labels[v1.WorkloadDispatchCntLabel], "1")
 
 	deployment := pyTorch.DeepCopy()
 	deployment.Spec.GroupVersionKind.Kind = common.DeploymentKind
 	labels = buildObjectLabels(deployment)
-	_, found := labels[workloadUIDLabel]
-	assert.Equal(t, found, false)
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
 }
 
 func TestBuildPodLabelsCarriesPyTorchIdentity(t *testing.T) {
@@ -1551,7 +1550,7 @@ func TestBuildPodLabelsCarriesPyTorchIdentity(t *testing.T) {
 	w.Spec.GroupVersionKind.Kind = common.PytorchJobKind
 	labels := buildPodLabels(w)
 	assert.Equal(t, labels[v1.WorkloadIdLabel], "train")
-	assert.Equal(t, labels[workloadUIDLabel], "safe-workload-uid")
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
 	assert.Equal(t, labels[v1.WorkloadDispatchCntLabel], "1")
 }
 
@@ -1813,5 +1812,40 @@ func TestBuildRequiredMatchExpressionExcludedNodes(t *testing.T) {
 func TestPrimusBenchNHCAllowsWorkspaceProjectionFingerprint(t *testing.T) {
 	if _, ok := primusBenchNHCAllowedOwnerEnv["PRIMUSBENCH_WORKSPACE_PROJECTION_SHA256"]; !ok {
 		t.Fatal("workspace projection fingerprint must be accepted for guided PrimusBench owners")
+	}
+}
+
+func TestPrimusBenchModelProcessCountUsesReplicaAllocation(t *testing.T) {
+	for _, mode := range []string{"auto", "manual"} {
+		t.Run(mode, func(t *testing.T) {
+			workload := jobutils.TestWorkloadData.DeepCopy()
+			v1.SetAnnotation(workload, v1.PrimusBenchGuidedAnnotation, v1.TrueStr)
+			workload.Labels["primus-safe.io/primusbench-role"] = "model"
+			workload.Spec.Env["PRIMUSBENCH_NODE_GROUP_MODE"] = mode
+			workload.Spec.Env["NPROC_PER_NODE"] = "99"
+			workload.Spec.Resources = append(workload.Spec.Resources[:1], workload.Spec.Resources[0])
+			workload.Spec.Resources[0].GPU = "2"
+			workload.Spec.Resources[1].GPU = "4"
+			for role, count := range []string{"2", "4"} {
+				container := map[string]interface{}{"env": []interface{}{
+					map[string]interface{}{"name": "NPROC_PER_NODE", "value": "99"},
+				}}
+				obj := &unstructured.Unstructured{Object: map[string]interface{}{"containers": []interface{}{container}}}
+				assert.NilError(t, modifyContainers(obj, workload, nil, []string{"containers"}, role))
+				updated, found, err := unstructured.NestedSlice(obj.Object, "containers")
+				assert.NilError(t, err)
+				assert.Equal(t, found, true)
+				container = updated[0].(map[string]interface{})
+				seen := 0
+				for _, raw := range container["env"].([]interface{}) {
+					env := raw.(map[string]interface{})
+					if env["name"] == "NPROC_PER_NODE" {
+						seen++
+						assert.Equal(t, env["value"], count)
+					}
+				}
+				assert.Equal(t, seen, 1)
+			}
+		})
 	}
 }

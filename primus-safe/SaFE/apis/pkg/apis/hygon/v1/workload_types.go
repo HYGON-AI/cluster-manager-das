@@ -86,7 +86,7 @@ type WorkloadResource struct {
 	CPU string `json:"cpu"`
 	// Requested accelerator card count (e.g., 8); the gpu JSON field is retained for compatibility.
 	GPU string `json:"gpu,omitempty"`
-	// This field is set internally, e.g. hygon.com/hcu (preferred) or amd.com/gpu (legacy).
+	// This field is set internally, e.g. hygon.com/hcu (preferred) or legacy plugin resource (legacy).
 	GPUName string `json:"gpuName,omitempty"`
 	// Requested Memory size (e.g., 128Gi)
 	Memory string `json:"memory"`

@@ -229,7 +229,7 @@ func (opts *syncOptions) run(args []string, stdout io.Writer) (retErr error) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := upstreamData(opts.UpstreamDomain, destination, data); err != nil {
+				if err := publishUpstreamEvent(opts.UpstreamHost, destination, data); err != nil {
 					logrus.WithError(err).Error("Error sending upsteam data")
 				}
 			case p, ok := <-options.Progress:
@@ -237,7 +237,7 @@ func (opts *syncOptions) run(args []string, stdout io.Writer) (retErr error) {
 					return
 				}
 				if data.applyProgress(p) {
-					if err := upstreamData(opts.UpstreamDomain, destination, data); err != nil {
+					if err := publishUpstreamEvent(opts.UpstreamHost, destination, data); err != nil {
 						logrus.WithError(err).Error("Error sending upsteam data")
 					}
 				}
@@ -342,5 +342,5 @@ type syncOptions struct {
 	KeepGoing                bool                       `yaml:"keep_going"`                   // Whether or not to abort the sync if there are any errors during syncing the images
 	AppendSuffix             string                     `yaml:"append_suffix"`                // Suffix to append to destination image tag
 
-	UpstreamDomain string `yaml:"upstream_domain"` // Domain to send upstream data to
+	UpstreamHost string `yaml:"upstream_domain"` // Domain to send upstream data to
 }

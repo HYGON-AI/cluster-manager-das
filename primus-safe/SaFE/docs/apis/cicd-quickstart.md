@@ -8,6 +8,8 @@ This document is self-contained: follow the sections in order to **build an imag
 
 The build context directory must include this Dockerfile. The `setup-certs` step depends on a network script referenced in the Dockerfile; if your environment cannot reach that URL, switch to an internal certificate approach or remove the corresponding `RUN` line.
 
+Copy Web/apps/safe/public/setup-certs into the Docker build context as setup-certs/.
+
 ```dockerfile
 FROM ubuntu:22.04
 
@@ -20,7 +22,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libicu-dev libssl-dev libkrb5-dev zlib1g-dev \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL https://raw.githubusercontent.com/AMD-AGI/Primus-SaFE/main/Scripts/setup-certs/setup.sh | bash
+COPY setup-certs/ /tmp/setup-certs/
+RUN bash /tmp/setup-certs/setup.sh && rm -rf /tmp/setup-certs
 
 # Unprivileged user: the Actions runner refuses to run as root by default and
 # dropping root limits blast radius if a job is compromised.
@@ -130,7 +133,7 @@ Replace `your-name`, `your-workspace`, `https://github.com/OWNER/REPO`, `IMAGE`,
     "UNIFIED_JOB_ENABLE": "false",
     "GITHUB_CONFIG_URL": "https://github.com/OWNER/REPO",
     "RESOURCES": "{\"replica\":1,\"cpu\":\"4\",\"gpu\":\"0\",\"memory\":\"16Gi\",\"sharedMemory\":\"8Gi\",\"ephemeralStorage\":\"100Gi\"}",
-    "IMAGE": "harbor.core42.primus-safe.amd.com/proxy/primussafe/hyperloom-runner:2.333.1",
+    "IMAGE": "registry.example.com/proxy/primussafe/hyperloom-runner:2.333.1",
     "ENTRYPOINT": "L2FjdGlvbnMtcnVubmVyL3J1bi5zaA=="
   },
   "githubAuth": {

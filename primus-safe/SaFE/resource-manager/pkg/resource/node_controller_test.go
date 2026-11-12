@@ -113,12 +113,12 @@ func genMockNodeFlavor() *v1.NodeFlavor {
 		},
 		Spec: v1.NodeFlavorSpec{
 			Cpu: v1.CpuChip{
-				Product:  "AMD 9554",
+				Product:  "EPYC 9554",
 				Quantity: *resource.NewQuantity(256, resource.DecimalSI),
 			},
 			Memory: memQuantity,
 			Gpu: &v1.GpuChip{
-				ResourceName: common.AmdGpu,
+				ResourceName: common.HygonHcu,
 				Product:      "MI300X",
 				Quantity:     *resource.NewQuantity(8, resource.DecimalSI),
 			},

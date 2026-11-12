@@ -8,6 +8,7 @@
 package ops_job
 
 import (
+	"encoding/json"
 	"context"
 	"encoding/base64"
 	"testing"
@@ -281,4 +282,30 @@ func TestUpdateCondition(t *testing.T) {
 	r := newBaseReconciler(t, job)
 	cond := &metav1.Condition{Type: "Test", Status: metav1.ConditionTrue, Reason: "ok", Message: "m"}
 	assert.NoError(t, r.updateCondition(context.Background(), job, cond))
+}
+
+func TestParsePrimusBenchSentinelConfiguredResultsRoot(t *testing.T) {
+	t.Setenv("PRIMUSBENCH_RESULT_ROOT", "/shared/bench/result")
+	controller := true
+	workload := &v1.Workload{
+		ObjectMeta: metav1.ObjectMeta{OwnerReferences: []metav1.OwnerReference{
+			{Kind: v1.OpsJobKind, UID: types.UID("job-1"), Controller: &controller},
+		}},
+		Spec: v1.WorkloadSpec{Workspace: "ws"},
+	}
+	v1.SetAnnotation(workload, primusBenchAttemptAnnotation, "attempt-1")
+	pointer := map[string]string{
+		"schemaVersion": "primusbench.result",
+		"jobUID":        "job-1", "attemptID": "attempt-1", "status": "FAILED",
+		"reportPath": "/shared/bench/result/ws/job-1/attempt-1/report.json",
+	}
+	data, err := json.Marshal(pointer)
+	assert.NoError(t, err)
+	message := parsePrimusBenchSentinel([]byte(primusBenchSentinelPrefix+base64.RawURLEncoding.EncodeToString(data)), workload)
+	assert.Contains(t, message, pointer["reportPath"])
+	assert.Contains(t, message, "\"status\":\"FAILED\"")
+	pointer["reportPath"] = "/var/lib/primus-safe/primusbench-results/ws/job-1/attempt-1/report.json"
+	data, err = json.Marshal(pointer)
+	assert.NoError(t, err)
+	assert.Empty(t, parsePrimusBenchSentinel([]byte(primusBenchSentinelPrefix+base64.RawURLEncoding.EncodeToString(data)), workload))
 }

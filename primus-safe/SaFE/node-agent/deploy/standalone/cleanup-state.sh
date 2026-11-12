@@ -6,7 +6,6 @@ readonly HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=lib/common.sh
 source "${HERE}/lib/common.sh"
 
-readonly FAULT_RESOURCE='faults.amd.com'
 readonly FAULT_GUARD="${MODULE_DIR}/hack/fault_ownership_guard.py"
 readonly CLEANUP_GUARD="${MODULE_DIR}/hack/cleanup_state_guard.py"
 
@@ -35,15 +34,7 @@ uid=$(cluster_uid)
   die "cleanup ownership guard is missing, unreadable, or a symlink: ${CLEANUP_GUARD}"
 
 collect_primus_faults() {
-  local crd_name
-  crd_name=$(kubectl get crd "${FAULT_RESOURCE}" --ignore-not-found --request-timeout=15s -o name)
-  if [[ "${crd_name}" == "customresourcedefinition.apiextensions.k8s.io/${FAULT_RESOURCE}" ]]; then
-    kubectl get "${FAULT_RESOURCE}" --request-timeout=30s -o json
-  elif [[ -z "${crd_name}" ]]; then
-    printf '{"apiVersion":"amd.com/v1","items":[],"kind":"FaultList"}\n'
-  else
-    die "unexpected CRD lookup result for ${FAULT_RESOURCE}: ${crd_name}"
-  fi
+  python3 "${MODULE_DIR}/hack/fault_api.py"
 }
 
 resource_manager_workloads() {

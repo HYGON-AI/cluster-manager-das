@@ -98,7 +98,7 @@ func TestCanScheduleWorkloadWithLegacyRequestAndHygonCapacity(t *testing.T) {
 
 	ws := &v1.Workspace{ObjectMeta: metav1.ObjectMeta{Name: "ws"}}
 	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
-	request := corev1.ResourceList{common.AmdGpu: resource.MustParse("4")}
+	request := corev1.ResourceList{common.LegacyGpu: resource.MustParse("4")}
 	left := corev1.ResourceList{corev1.ResourceName(common.HygonHcu): resource.MustParse("8")}
 
 	ok, reason, err := r.canScheduleWorkload(context.Background(), w, ws, nil, request, left)

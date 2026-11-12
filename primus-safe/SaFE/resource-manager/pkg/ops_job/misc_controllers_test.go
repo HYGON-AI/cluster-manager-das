@@ -207,17 +207,19 @@ func TestIsMatchGpuChip(t *testing.T) {
 	hygonNode := &v1.Node{ObjectMeta: metav1.ObjectMeta{
 		Annotations: map[string]string{v1.GpuResourceNameAnnotation: common.HygonHcu},
 	}}
-	legacyAmdNode := &v1.Node{ObjectMeta: metav1.ObjectMeta{
-		Annotations: map[string]string{v1.GpuResourceNameAnnotation: common.AmdGpu},
+	legacyGpuNode := &v1.Node{ObjectMeta: metav1.ObjectMeta{
+		Annotations: map[string]string{v1.GpuResourceNameAnnotation: common.LegacyGpu},
 	}}
 	nvidiaNode := &v1.Node{ObjectMeta: metav1.ObjectMeta{
 		Annotations: map[string]string{v1.GpuResourceNameAnnotation: common.NvidiaGpu},
 	}}
 
 	assert.True(t, isMatchGpuChip(string(v1.HygonHcuChip), hygonNode))
-	assert.False(t, isMatchGpuChip(string(v1.HygonHcuChip), legacyAmdNode))
-	assert.True(t, isMatchGpuChip(string(v1.AmdGpuChip), legacyAmdNode))
-	assert.False(t, isMatchGpuChip(string(v1.AmdGpuChip), hygonNode))
+	assert.False(t, isMatchGpuChip(string(v1.HygonHcuChip), legacyGpuNode))
+	assert.True(t, isMatchGpuChip(string(v1.LegacyGpuChip), legacyGpuNode))
+	assert.True(t, isMatchGpuChip(string(v1.RocmGpuChip), legacyGpuNode))
+	assert.False(t, isMatchGpuChip(string(v1.RocmGpuChip), hygonNode))
+	assert.False(t, isMatchGpuChip(string(v1.LegacyGpuChip), hygonNode))
 	assert.True(t, isMatchGpuChip(string(v1.NvidiaGpuChip), nvidiaNode))
 	assert.False(t, isMatchGpuChip(string(v1.NvidiaGpuChip), hygonNode))
 	assert.True(t, isMatchGpuChip("", hygonNode))

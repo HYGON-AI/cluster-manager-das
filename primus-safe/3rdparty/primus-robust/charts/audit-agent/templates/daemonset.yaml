@@ -22,6 +22,27 @@ spec:
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       serviceAccountName: {{ .Release.Name }}
+      {{- if .Values.config.bpf.enabled }}
+      initContainers:
+        - name: prepare-bpf
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              for dir in /opt/*/bpf; do
+                if [ -r "$dir/auditwatch.bpf.o" ]; then
+                  cp -a "$dir/." /var/lib/audit-agent/bpf/
+                  exit 0
+                fi
+              done
+              echo "Audit Agent BPF object not found in the configured image" >&2
+              exit 1
+          volumeMounts:
+            - name: bpf-objects
+              mountPath: /var/lib/audit-agent/bpf
+      {{- end }}
       containers:
         - name: audit-agent
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
@@ -44,6 +65,11 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if .Values.config.bpf.enabled }}
+            - name: bpf-objects
+              mountPath: /var/lib/audit-agent/bpf
+              readOnly: true
+            {{- end }}
             - name: config
               mountPath: /etc/audit-agent
             - name: host-proc
@@ -74,6 +100,10 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 10
       volumes:
+        {{- if .Values.config.bpf.enabled }}
+        - name: bpf-objects
+          emptyDir: {}
+        {{- end }}
         - name: config
           configMap:
             name: {{ .Release.Name }}-config

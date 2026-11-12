@@ -62,10 +62,6 @@ spec:
           env:
             - name: PRIMUSBENCH_HCU_IMAGE
               value: {{ .Values.primusbench.image | quote }}
-            - name: PRIMUSBENCH_MODEL_CATALOG_FILE
-              value: /etc/primusbench/catalog.json
-            - name: PRIMUSBENCH_MODEL_CATALOG_SHA256
-              value: {{ .Values.primusbench.catalogSha256 | quote }}
             - name: PRIMUSBENCH_V2_CREATE_ENABLED
               value: {{ default false .Values.primusbench.v2CreateEnabled | quote }}
             {{- if (default false $primusbenchResults.enabled) }}
@@ -80,9 +76,6 @@ spec:
               readOnly: true
             - name: server-config
               mountPath: /opt/primus-safe/apiserver/config
-              readOnly: true
-            - name: primusbench-catalog
-              mountPath: /etc/primusbench
               readOnly: true
             {{- if (default false $primusbenchResults.enabled) }}
             - name: primusbench-results
@@ -195,9 +188,6 @@ spec:
         - name: server-config
           configMap:
             name: {{ .Release.Name }}-apiserver
-        - name: primusbench-catalog
-          configMap:
-            name: {{ .Release.Name }}-primusbench-catalog
         {{- if (default false $primusbenchResults.enabled) }}
         - name: primusbench-results
           hostPath:

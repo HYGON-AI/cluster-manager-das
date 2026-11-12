@@ -14,13 +14,13 @@ ARG APP_HOME=/preprocess
 ARG BNXT_DRIVER_PATH=
 ARG AINIC_DRIVER_PATH=
 
-# Optional prebuilt RCCL and AMD ANP directories (relative to build context)
-# When specified, directories will be copied to ${APP_HOME}/apps/rccl and ${APP_HOME}/apps/amd-anp
+# Optional prebuilt RCCL and ANP directories (relative to build context)
+# When specified, directories will be copied to ${APP_HOME}/apps/rccl and ${APP_HOME}/apps/anp
 # Usage:
 #   --build-arg RCCL_PATH=./path/to/rccl
-#   --build-arg AMD_ANP_PATH=./path/to/amd-anp
+#   --build-arg ANP_PATH=./path/to/anp
 ARG RCCL_PATH=
-ARG AMD_ANP_PATH=
+ARG ANP_PATH=
 ARG PRIMUS_SAFE_PLATFORM=hcu
 
 RUN mkdir -p ${APP_HOME} && mkdir -p ${APP_HOME}/scripts && mkdir -p ${APP_HOME}/drivers && mkdir -p ${APP_HOME}/apps && chmod -R 750 ${APP_HOME}
@@ -28,6 +28,7 @@ RUN mkdir -p ${APP_HOME} && mkdir -p ${APP_HOME}/scripts && mkdir -p ${APP_HOME}
 COPY ./SaFE/docker/preprocess/*.sh ${APP_HOME}/
 COPY ./SaFE/docker/preprocess/*.py ${APP_HOME}/
 COPY ./SaFE/docker/preprocess/scripts/*.sh ${APP_HOME}/scripts/
+COPY ./Web/apps/safe/public/setup-certs/ ${APP_HOME}/setup-certs/
 
 # +x so ./launcher.sh works; exec /bin/sh /path/launcher.sh does not require +x on the script.
 RUN find "${APP_HOME}" -type f -name '*.sh' -exec chmod +x {} +
@@ -60,11 +61,11 @@ RUN --mount=type=bind,source=.,target=/build_context \
         echo "RCCL_PATH not specified or directory not found, skipping."; \
     fi
 
-# Copy AMD ANP directory if path is specified
+# Copy the ANP directory if path is specified
 RUN --mount=type=bind,source=.,target=/build_context \
-    if [ -n "${AMD_ANP_PATH}" ] && [ -d "/build_context/${AMD_ANP_PATH}" ]; then \
-        cp -r "/build_context/${AMD_ANP_PATH}" "${APP_HOME}/apps/amd-anp" && \
-        echo "$(if [ "${PRIMUS_SAFE_PLATFORM:-hcu}" = amd ]; then printf '%s' "Copied AMD ANP from ${AMD_ANP_PATH} to ${APP_HOME}/apps/amd-anp"; else printf '%s' "Copied ANP files into the HCU preprocessing bundle."; fi)"; \
+    if [ -n "${ANP_PATH}" ] && [ -d "/build_context/${ANP_PATH}" ]; then \
+        cp -r "/build_context/${ANP_PATH}" "${APP_HOME}/apps/anp" && \
+        echo "Copied ANP files into the preprocessing bundle."; \
     else \
-        echo "$(if [ "${PRIMUS_SAFE_PLATFORM:-hcu}" = amd ]; then printf '%s' "AMD_ANP_PATH not specified or directory not found, skipping."; else printf '%s' "HCU ANP source is not configured or its directory is missing, skipping."; fi)"; \
+        echo "ANP source directory was not provided, skipping."; \
     fi

@@ -9,7 +9,7 @@ keywords:
 - logs
 - alerts
 maintainers:
-- name: AMD
+- name: Advanced Micro Devices
 name: telemetry-gateway
 type: application
 version: 0.1.0

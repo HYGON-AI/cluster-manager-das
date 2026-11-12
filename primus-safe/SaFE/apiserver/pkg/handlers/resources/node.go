@@ -361,7 +361,7 @@ func preferredAcceleratorValue(resources view.ResourceList) int64 {
 	if value, ok := resources[common.HygonHcu]; ok {
 		return value
 	}
-	return resources[common.AmdGpu]
+	return resources[common.LegacyGpu]
 }
 
 // ExportNodeByQuery can export nodes based on the provided query parameteres.
@@ -545,11 +545,11 @@ func (h *Handler) sortNodes(ctx context.Context, query *view.ListNodeRequest, no
 			avail = quantity.MultiResource(node.Status.Resources, 0)
 		}
 		avail = quantity.NonNegative(avail)
-		if resourceName == corev1.ResourceName(common.HygonHcu) || resourceName == corev1.ResourceName(common.AmdGpu) {
+		if resourceName == corev1.ResourceName(common.HygonHcu) || resourceName == corev1.ResourceName(common.LegacyGpu) {
 			if quantityValue, ok := avail[corev1.ResourceName(common.HygonHcu)]; ok {
 				return quantityValue.Value()
 			}
-			quantityValue := avail[common.AmdGpu]
+			quantityValue := avail[common.LegacyGpu]
 			return quantityValue.Value()
 		}
 		quantityValue := avail[resourceName]
@@ -570,7 +570,7 @@ func (h *Handler) sortNodes(ctx context.Context, query *view.ListNodeRequest, no
 
 func isNodeResourceSort(sortBy string) bool {
 	switch sortBy {
-	case common.HygonHcu, string(common.AmdGpu), "cpu", "memory", "ephemeral-storage", "rdma/hca":
+	case common.HygonHcu, string(common.LegacyGpu), "cpu", "memory", "ephemeral-storage", "rdma/hca":
 		return true
 	default:
 		return commonconfig.IsRdmaResourceName(sortBy)
@@ -579,7 +579,7 @@ func isNodeResourceSort(sortBy string) bool {
 
 func validateNodeSortBy(sortBy string) error {
 	switch sortBy {
-	case "", "nodeId", "name", common.HygonHcu, string(common.AmdGpu), "cpu", "memory", "ephemeral-storage", "rdma/hca":
+	case "", "nodeId", "name", common.HygonHcu, string(common.LegacyGpu), "cpu", "memory", "ephemeral-storage", "rdma/hca":
 		return nil
 	default:
 		if commonconfig.IsRdmaResourceName(sortBy) {
@@ -1394,7 +1394,7 @@ func cvtToNodeResponseItem(node *v1.Node, usedResource *resourceInfo, contribute
 	return result
 }
 
-// subtractNodeResources aligns the AMD/Hygon aliases to the key exposed by the
+// subtractNodeResources aligns the legacy/Hygon aliases to the key exposed by the
 // node before subtracting usage. If both total keys exist, Hygon HCU wins.
 func subtractNodeResources(available, used corev1.ResourceList) corev1.ResourceList {
 	if len(available) == 0 || len(used) == 0 {
@@ -1406,9 +1406,9 @@ func subtractNodeResources(available, used corev1.ResourceList) corev1.ResourceL
 	targetName := corev1.ResourceName("")
 	if _, ok := alignedAvailable[corev1.ResourceName(common.HygonHcu)]; ok {
 		targetName = corev1.ResourceName(common.HygonHcu)
-		delete(alignedAvailable, common.AmdGpu)
-	} else if _, ok := alignedAvailable[common.AmdGpu]; ok {
-		targetName = corev1.ResourceName(common.AmdGpu)
+		delete(alignedAvailable, common.LegacyGpu)
+	} else if _, ok := alignedAvailable[common.LegacyGpu]; ok {
+		targetName = corev1.ResourceName(common.LegacyGpu)
 	}
 	if targetName == "" {
 		return quantity.SubResource(alignedAvailable, alignedUsed)
@@ -1416,14 +1416,14 @@ func subtractNodeResources(available, used corev1.ResourceList) corev1.ResourceL
 
 	if accelerator, ok := alignedUsed[corev1.ResourceName(common.HygonHcu)]; ok {
 		alignedUsed[targetName] = accelerator.DeepCopy()
-	} else if accelerator, ok := alignedUsed[common.AmdGpu]; ok {
+	} else if accelerator, ok := alignedUsed[common.LegacyGpu]; ok {
 		alignedUsed[targetName] = accelerator.DeepCopy()
 	}
 	if targetName != corev1.ResourceName(common.HygonHcu) {
 		delete(alignedUsed, corev1.ResourceName(common.HygonHcu))
 	}
-	if targetName != corev1.ResourceName(common.AmdGpu) {
-		delete(alignedUsed, common.AmdGpu)
+	if targetName != corev1.ResourceName(common.LegacyGpu) {
+		delete(alignedUsed, common.LegacyGpu)
 	}
 	return quantity.SubResource(alignedAvailable, alignedUsed)
 }

@@ -1,6 +1,8 @@
 # First installation defaults using the existing validated images.
 # Override global.public_host and global.storage_class for the installation site.
 global:
+  # Set to legacy for legacy display text and namespace defaults.
+  platform: hcu
   existing_cluster_only: true
   existing_cluster_name: k8s
   # Empty uses primus-safe.install.cluster=<existing_cluster_name>.
@@ -35,24 +37,13 @@ cd:
   gpu_type: ''
 apiserver:
   service_account_name: ''
-  image: primus-safe/apiserver:hcu-naming-20261102-v1
+  image: primus-safe/apiserver:primusbench-groups-results-20261111-v1
   replicas: 1
   cpu: 2000m
   memory: 4Gi
   node_port: 32495
 primusbench:
-  # Separate model environment; the platform checks/runtime image stays unchanged.
-  modelImage: primus-safe/primusbench-model:py312-hcu-20261103-v1
-  modelCode:
-    hostPath: /path/to/code/bench_check/Megatron-LM-das
-  source:
-    hostPath: /path/to/code/bench_check/primusbench
-  cookbook:
-    hostPath: /path/to/code/bench_check/train-cookbook-das
-  # install.sh passes the selected catalog file with --set-file.
-  catalogJSON: ""
-  image: primus-safe/primusbench-runtime:hcu-naming-20261102-v1
-  catalogSha256: 383a521d4e179d1159a4e4a3f2f254d1eae156d13ff6170a6c779dcec339dcfa
+  image: primus-safe/primusbench-runtime:primusbench-script-20261111-v1
   v2CreateEnabled: true
   nhc:
     initImage: ''
@@ -67,8 +58,8 @@ tracing:
   enable: true
 resource_manager:
   service_account_name: ''
-  image: primus-safe/resource-manager:model-hcu-20261103-v1
-  addon_runner_image: primus-safe/addon-runner:sha256-6a7b33f62f4c
+  image: primus-safe/resource-manager:primusbench-model-report-20261111-v2
+  addon_runner_image: primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1
   # Bootstrap compatibility only: the controller replaces this list from SaFE
   # installation membership. Never grants nodes/status outside that node set.
   addon_canary_nodes: []
@@ -77,7 +68,7 @@ resource_manager:
   memory: 4Gi
 job_manager:
   service_account_name: ''
-  image: primus-safe/job-manager:ray-analysis-recovery-20261106-v1
+  image: primus-safe/job-manager:primusbench-model-report-20261111-v1
   image_pull_policy: ''
   replicas: 1
   cpu: 2000m
@@ -91,7 +82,7 @@ webhooks:
   cpu: 2000m
   memory: 4Gi
 web:
-  image: primus-safe/safe-web:user-guide-build-20261103-v3
+  image: primus-safe/safe-web:primusbench-model-report-20261111-v1
   nodeSelector: {}
   api_upstream: http://primus-safe-apiserver.primus-safe.svc.cluster.local:8088
   grafana_upstream: http://grafana-service.primus-safe.svc.cluster.local:3000

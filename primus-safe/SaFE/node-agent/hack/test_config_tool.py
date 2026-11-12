@@ -20,8 +20,8 @@ SPEC.loader.exec_module(CONFIG_TOOL)
 class ConfigToolTest(unittest.TestCase):
     def test_canonical_bundle(self):
         monitors, policies = CONFIG_TOOL.validate_bundle(MODULE_ROOT)
-        self.assertEqual(59, len(monitors["monitors"]))
-        self.assertEqual(59, len(policies["policies"]))
+        self.assertEqual(60, len(monitors["monitors"]))
+        self.assertEqual(60, len(policies["policies"]))
 
     def test_policy_change_invalidates_digest(self):
         monitors, policies = CONFIG_TOOL.validate_bundle(MODULE_ROOT)

@@ -8,7 +8,7 @@
 # With TP=1, PP=1, EP=1: any number of nodes >= 1 works (pure DP).
 # Adjust TP/PP for larger models that require tensor/pipeline parallelism.
 
-work_group: ${PRIMUS_TEAM:amd}
+work_group: ${PRIMUS_TEAM:hcu}
 user_name: ${PRIMUS_USER:root}
 exp_name: ${PRIMUS_EXP_NAME:qwen3_8B-bench}
 workspace: ${PRIMUS_WORKSPACE:./output}

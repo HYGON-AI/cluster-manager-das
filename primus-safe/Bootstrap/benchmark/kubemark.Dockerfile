@@ -13,7 +13,7 @@ ENV GOPATH="/workspace/primus-safe/go"
 WORKDIR /workspace/primus-safe
 RUN git clone https://github.com/kubernetes/kubernetes.git && \
     cd kubernetes && \
-    GOOS=linux GOARCH=amd64  go build -o /workspace/primus-safe/kubemark ./cmd/kubemark/hollow-node.go
+    GOOS=linux go build -o /workspace/primus-safe/kubemark ./cmd/kubemark/hollow-node.go
 
 FROM ${REGISTRY}/library/ubuntu:22.04
 RUN apt-get update

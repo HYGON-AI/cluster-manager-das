@@ -328,6 +328,16 @@ func modifyContainers(obj *unstructured.Unstructured,
 	for i := range containers {
 		container := containers[i].(map[string]interface{})
 		modifyEnv(container, env, commonworkload.IsEnabledHostNetwork(workload, resourceId))
+		if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
+			workload.Labels["primus-safe.io/primusbench-role"] == "model" &&
+			workload.Spec.Resources[resourceId].HasGpu() {
+			// The resource role carries the allocation per node, even for a multi-node group.
+			container["env"], err = upsertPrimusBenchEnv(container["env"].([]interface{}),
+				"NPROC_PER_NODE", workload.Spec.Resources[resourceId].GPU)
+			if err != nil {
+				return err
+			}
+		}
 		modifyVolumeMounts(container, workload, workspace, resourceId)
 		modifyPrivilegedSecurity(container, workload)
 		name := jobutils.NestedStringSilently(container, []string{"name"})
@@ -576,14 +586,13 @@ func modifyImageSecrets(obj *unstructured.Unstructured, workload *v1.Workload, p
 // For OpsJob types, runs as root user. For privileged workloads, also sets privileged mode.
 func modifyPrivilegedSecurity(container map[string]interface{}, workload *v1.Workload) {
 	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+		model := workload.Labels["primus-safe.io/primusbench-role"] == "model"
 		container["securityContext"] = map[string]interface{}{
-			// Guided checks need the full privilege boundary for host NHC; model
-			// workloads retain the normal HCU capability profile.
-			"privileged":               true,
+			"privileged":               !model,
 			"runAsNonRoot":             false,
 			"runAsUser":                int64(0),
 			"runAsGroup":               int64(0),
-			"allowPrivilegeEscalation": true,
+			"allowPrivilegeEscalation": !model,
 			"capabilities": map[string]interface{}{
 				// These are the three additions used by the cluster's working
 				// HCU workloads; Docker's default capability set is retained.
@@ -663,7 +672,16 @@ func sanitizeGuidedPrimusBenchPod(obj *unstructured.Unstructured, workload *v1.W
 	podSpec := getPodSpec(workload)
 	initPath := buildPodSpecPath(templatePath, podSpec, "initContainers")
 	unstructured.RemoveNestedField(obj.Object, initPath...)
+	model := workload.Labels["primus-safe.io/primusbench-role"] == "model"
 	blocked := map[string]struct{}{"shared-data": {}, "varlog": {}}
+	if model {
+		blocked["primusbench-host-ssh"] = struct{}{}
+		for _, field := range []string{"hostPID", "hostIPC", "automountServiceAccountToken"} {
+			if err := jobutils.SetNestedField(obj.Object, false, buildPodSpecPath(templatePath, podSpec, field)); err != nil {
+				return err
+			}
+		}
+	}
 	volumePath := buildPodSpecPath(templatePath, podSpec, "volumes")
 	volumes, found, err := jobutils.NestedSlice(obj.Object, volumePath)
 	if err != nil {
@@ -685,15 +703,11 @@ func sanitizeGuidedPrimusBenchPod(obj *unstructured.Unstructured, workload *v1.W
 			return err
 		}
 	}
-	sshSecret := strings.TrimSpace(workload.Spec.Env["PRIMUSBENCH_HOST_SSH_SECRET"])
-	if sshSecret == "" {
-		sshSecret = "primus-safe-ssh-proxy"
-	}
-	if !found {
-		volumes = []interface{}{}
-		found = true
-	}
-	if found {
+	if !model {
+		sshSecret := strings.TrimSpace(workload.Spec.Env["PRIMUSBENCH_HOST_SSH_SECRET"])
+		if sshSecret == "" {
+			sshSecret = "primus-safe-ssh-proxy"
+		}
 		volumes = append(volumes, map[string]interface{}{"name": "primusbench-host-ssh", "secret": map[string]interface{}{"secretName": sshSecret, "defaultMode": int64(0440)}})
 		if err = jobutils.SetNestedField(obj.Object, volumes, volumePath); err != nil {
 			return err
@@ -710,7 +724,9 @@ func sanitizeGuidedPrimusBenchPod(obj *unstructured.Unstructured, workload *v1.W
 			continue
 		}
 		mounts, _ := container["volumeMounts"].([]interface{})
-		mounts = append(mounts, map[string]interface{}{"name": "primusbench-host-ssh", "mountPath": "/run/primusbench-ssh", "readOnly": true})
+		if !model {
+			mounts = append(mounts, map[string]interface{}{"name": "primusbench-host-ssh", "mountPath": "/run/primusbench-ssh", "readOnly": true})
+		}
 		filtered := make([]interface{}, 0, len(mounts))
 		for _, mountRaw := range mounts {
 			mount, ok := mountRaw.(map[string]interface{})
@@ -762,6 +778,10 @@ func modifyHostNetwork(obj *unstructured.Unstructured, workload *v1.Workload, pa
 
 // modifyHostPid configures host PID and IPC settings for OpsJob preflight operations.
 func modifyHostPid(obj *unstructured.Unstructured, workload *v1.Workload, templatePath []string) error {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
+		workload.Labels["primus-safe.io/primusbench-role"] == "model" {
+		return nil
+	}
 	guidedChecks := v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
 		workload.Labels["primus-safe.io/primusbench-role"] == "checks"
 	if !v1.IsPrivileged(workload) && !guidedChecks {
@@ -978,7 +998,7 @@ func buildEnvironment(workload *v1.Workload, workspace *v1.Workspace, resourceId
 			result = addEnvVar(result, workload, "RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING", "0")
 			result = addEnvVar(result, workload, "NCCL_GDR_FLUSH_DISABLE", "1")
 			result = addEnvVar(result, workload, "NCCL_IGNORE_CPU_AFFINITY", "1")
-			result = addEnvVar(result, workload, "LD_LIBRARY_PATH", "/opt/amd-anp/build:/opt/rccl/build/release:/opt/rocm/lib")
+			result = addEnvVar(result, workload, "LD_LIBRARY_PATH", "/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib")
 		} else {
 			gidIndex := "3"
 			if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
@@ -987,6 +1007,7 @@ func buildEnvironment(workload *v1.Workload, workspace *v1.Workspace, resourceId
 			result = addEnvVar(result, workload, "NCCL_IB_GID_INDEX", gidIndex)
 		}
 		result = addEnvVar(result, workload, "GPUS_PER_NODE", workload.Spec.Resources[resourceId].GPU)
+
 	}
 
 	if workload.Spec.IsSupervised {
@@ -1610,7 +1631,7 @@ func normalizeDynamoDGD(obj *unstructured.Unstructured, adminWorkload *v1.Worklo
 }
 
 // normalizeInferaIDEP is the Infera analogue of normalizeDynamoDGD.
-// It finalizes a freshly-rendered InferaDeployment (infera.amd.com/v1alpha1)
+// It finalizes a freshly-rendered InferaDeployment from the operator API
 // so the standalone Infera operator can reconcile it. Like the dynamo path
 // it operates on the role-agnostic slots services.role0..role4 produced by the
 // generic dispatcher flow, rewriting each slot in place.

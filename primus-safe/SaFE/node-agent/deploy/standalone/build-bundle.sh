@@ -5,10 +5,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -136,7 +136,10 @@ trap cleanup EXIT
 # immutable output tag, even when the user supplied convenient mutable tags.
 runtime_arch=$(docker image inspect "${runtime_image_id}" --format '{{.Architecture}}')
 builder_arch=$(docker image inspect "${builder_image_id}" --format '{{.Architecture}}')
-[[ "${runtime_arch}" == amd64 && "${builder_arch}" == amd64 ]] || die "$(_primus_platform_text 'builder and runtime images must both be linux/amd64' 'builder and runtime images must both use Linux x86-64')"
+[[ "${runtime_arch}" == "${builder_arch}" ]] || die "builder and runtime images must have the same architecture"
+builder_machine=$(docker run --rm --pull=never --network=none --platform linux/x86_64 \
+  --entrypoint uname "${builder_image_id}" -m)
+[[ "${builder_machine}" == x86_64 ]] || die "builder and runtime images must both use Linux x86-64"
 builder_go_version=$(docker run --rm --pull=never --entrypoint /usr/local/go/bin/go \
   "${builder_image_id}" env GOVERSION)
 [[ "${builder_go_version}" == go1.25.5 ]] ||
@@ -197,7 +200,7 @@ jq -n \
   --arg builderImageRef "${BUILDER_IMAGE}" --arg builderImageId "${builder_image_id}" \
   --arg runtimeImageRef "${RUNTIME_IMAGE}" --arg runtimeImageId "${runtime_image_id}" \
   --arg aptMirror "${APT_MIRROR}" \
-  --arg runtimePackageLockSha256 "${runtime_lock_sha}" --arg targetOS linux --arg targetArch amd64 \
+  --arg runtimePackageLockSha256 "${runtime_lock_sha}" --arg targetOS linux --arg targetArch "${builder_arch}" \
   --arg goProxy "${GOPROXY}" --arg goSumDB "${GOSUMDB}" --arg dockerVersion "${docker_version}" \
   '{schemaVersion:$schemaVersion,
     builderImage:{requestedRef:$builderImageRef,imageId:$builderImageId},
@@ -240,7 +243,7 @@ if docker image inspect "${image_ref}" >/dev/null 2>&1; then
   existing_build=$(docker image inspect "${image_ref}" --format '{{index .Config.Labels "io.primus-safe.node-agent.build-digest"}}')
   existing_source=$(docker image inspect "${image_ref}" --format '{{index .Config.Labels "io.primus-safe.node-agent.source-digest"}}')
   existing_version=$(docker image inspect "${image_ref}" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
-  [[ "${existing_arch}" == amd64 && "${existing_build}" == "${build_digest}" &&
+  [[ "${existing_arch}" == "${builder_arch}" && "${existing_build}" == "${build_digest}" &&
      "${existing_source}" == "${build_digest}" && "${existing_version}" == "${version}" ]] ||
     die "immutable tag exists with a different identity; refusing overwrite: ${image_ref}"
   image_exists=true

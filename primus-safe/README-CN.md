@@ -2,13 +2,13 @@
 
 [English](README.md) | 简体中文
 
-Primus-SaFE 是面向海光 HCU 集群的 Kubernetes 训练容错与观测平台。本仓库基于 [AMD 上游 Primus-SaFE](https://github.com/AMD-AGI/Primus-SaFE) 适配，当前使用说明聚焦 **PyTorchJob 分布式训练**和 **RayJob 承载的 Slime 训练**：提交任务、配置失败重试、定位训练异常，并在同一控制台查看日志、资源曲线和节点状态。
+Primus-SaFE 是面向海光 HCU 集群的 Kubernetes 训练容错与观测平台。本仓库基于 [Advanced Micro Devices 上游 Primus-SaFE](third_party/provenance.json) 适配，当前使用说明聚焦 **PyTorchJob 分布式训练**和 **RayJob 承载的 Slime 和 verl 训练**：提交任务、配置失败重试、定位训练异常，并在同一控制台查看日志、资源曲线和节点状态。
 
 任务通过 SaFE `Workload` 统一管理，再生成 Kubeflow `PyTorchJob` 或 KubeRay `RayJob`。训练重启后能否从已有进度继续，取决于训练脚本是否保存并加载 checkpoint；平台不会替训练框架自动实现断点续训。
 
 ## 许可证与 HYGON 修改归属
 
-本仓库基于 [AMD-AGI/Primus-SaFE](https://github.com/AMD-AGI/Primus-SaFE)
+本仓库基于 [Advanced Micro Devices / Primus-SaFE](third_party/provenance.json)
 的 `main` 分支开发，固定上游基线为 `96275cea7ad9eddc91b852400c34275101f2d34c`。
 Modified by Hygon Information Technology Co., Ltd., 2026.
 海光贡献包括 HCU 资源与调度适配、训练恢复、日志分析与通知集成、节点筛选与监测、
@@ -24,7 +24,7 @@ Modified by Hygon Information Technology Co., Ltd., 2026.
 | 能力 | 如何使用 | 在哪里查看 |
 | --- | --- | --- |
 | PyTorch 训练容错 | 创建 PyTorch 任务，开启自动重启并设置重启次数；训练脚本配置 checkpoint 保存与恢复 | **训练 → PyTorch**（`/training`）→ 任务详情的状态、时间线、Pod 和日志 |
-| Slime 训练容错 | 以 RayJob 提交 Slime 启动命令，配置统一重启预算和持久化训练输出 | **训练 → RayJob**（`/rayjob`）→ 任务详情的状态、时间线、Pod 和日志 |
+| RayJob 训练容错 | 以 RayJob 提交 Slime 或 verl 启动命令，配置统一重启预算和持久化训练输出 | **训练 → RayJob**（`/rayjob`）→ 任务详情的状态、时间线、Pod 和日志 |
 | cluster_manager 日志监控、解析与飞书通知集成 | 接入既有日志链路，部署 `training-analysis`、`training-notification`，为任务开启通知 | 任务详情的**日志**、PyTorch 日志旁的故障时间线、**训练通知**卡片，以及飞书机器人消息 |
 | 训练前节点筛选（基准测试） | 在 **Bench / 基准测试**选择候选节点和检测套件，按结果选择训练节点或排除异常节点 | `/preflight`（系统管理）或 `/preflight/ws`（工作空间）→ 测试详情、逐节点结果、报告和日志 |
 | PyTorch TensorBoard | 开启 TensorBoard，填写训练实际写入的事件文件目录 | PyTorch 任务详情 → **TensorBoard** |
@@ -33,38 +33,9 @@ Modified by Hygon Information Technology Co., Ltd., 2026.
 
 菜单名称随页面语言变化；上表路径可用于定位入口。管理菜单需要对应权限。
 
-## 下载源码与子模块
+## 下载源码
 
-本仓库通过 Git 子模块引用以下项目：
-
-| 本地路径 | 下载地址 | 跟踪分支 | 本次固定提交 |
-| --- | --- | --- | --- |
-| `3rdparty/Megatron-LM-das` | [HYGON-AI/Megatron-LM-das](https://github.com/HYGON-AI/Megatron-LM-das) | `core_v0.18.2` | `52b4450c3ea3031615aa1e324334c5268a2ee6a7` |
-| `3rdparty/train-cookbook-das` | [HYGON-AI/train-cookbook-das](https://github.com/HYGON-AI/train-cookbook-das) | 默认分支 `main` | `d46ae0ef4d821d6ecaa68a6f0ceb40ec3c00deb0` |
-
-首次下载时，把 `<primus-safe-url>` 换成实际使用的 primus-safe 仓库地址：
-
-```bash
-git clone --recurse-submodules <primus-safe-url> primus-safe
-cd primus-safe
-```
-
-已经下载 primus-safe 的用户，在仓库根目录执行：
-
-```bash
-git submodule sync --recursive
-git submodule update --init --recursive -- 3rdparty/Megatron-LM-das 3rdparty/train-cookbook-das
-```
-
-普通 `update --init` 下载 primus-safe 记录的提交，不会自动追踪最新代码。需要主动更新训练手册到 `main` 最新提交时，先确认该目录没有本地修改，再执行：
-
-```bash
-git submodule update --remote -- 3rdparty/train-cookbook-das
-```
-
-更新后，主仓库的子模块指针会变化；由维护者将新指针提交到 primus-safe，其他用户才会下载到这一版本。下载和初始化不需要向两个子模块仓库提交代码。
-
-如果这两个目录已经有现场修改，先检查 `git -C <目录> status` 并备份，避免直接使用 `--force` 覆盖。未提交到子模块上游的现场修改不会随子模块下载分发。
+克隆发布仓库后，按 [INSTALL_SOURCE.md](INSTALL_SOURCE.md) 安装。PrimusBench 提供健康、算力、网络和存储检查。在“创建基准测试”的原表单选择 model，填写训练脚本路径和镜像。安装平台无需下载 Megatron-LM-das 和 train-cookbook-das。
 
 ## 未安装 HCU 组件的集群
 
@@ -101,6 +72,8 @@ DRA 不属于上面三个常规组件的默认安装步骤；不要直接对整�
 
 ## 安装与首次使用
 
+手头没有镜像包，可以自己从源码构建。到[镜像构建手册](docs/image-build/README.md)选你需要的组件，构建后把镜像保存成 tar 包，再按下面的安装步骤导入。
+
 完整安装步骤见 **[INSTALL_SOURCE.md](INSTALL_SOURCE.md)**。该手册包含现场参数、镜像导入、训练控制器、平台部署、组件模板和验收命令。按其顺序在同一个 Bash 会话执行，本文只概述流程：
 
 1. **准备环境**：已有 Kubernetes、海光设备驱动和共享存储；准备 kubectl、Helm、源码与离线镜像，按手册第 1–2 节填写现场路径、节点、入口地址和 StorageClass。
@@ -119,12 +92,13 @@ DRA 不属于上面三个常规组件的默认安装步骤；不要直接对整�
 
 | 任务类型 | 页面 Entrypoint 参考 | `kubectl apply` 使用的 YAML |
 | --- | --- | --- |
-| PyTorchJob | [`pytorchjob-entrypoint`](docs/examples/pytorchjob/pytorchjob-entrypoint) | [`pytorchjob-safe.yaml`](docs/examples/pytorchjob/pytorchjob-safe.yaml) |
-| Slime / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/rayjob-safe.yaml) |
+| Megatron / PyTorchJob | [`pytorchjob-entrypoint`](docs/examples/pytorchjob/pytorchjob-entrypoint) | [`pytorchjob-safe.yaml`](docs/examples/pytorchjob/pytorchjob-safe.yaml) |
+| Slime / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/slime/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/slime/rayjob-safe.yaml) |
+| verl / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/verl/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/verl/rayjob-safe.yaml) |
 
-RayJob 目录还提供页面示例引用的 Slime 启动脚本 [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh)。使用前应将该脚本及其框架依赖放到训练容器内实际可见的对应路径。
+RayJob 目录还提供页面示例引用的 Slime 启动脚本 [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh)。使用前应将该脚本及其框架依赖放到训练容器内实际可见的对应路径。
 
-**两个 YAML 文件目前均设置 `spec.maxRetry: 0`，即关闭自动重启；需要重试时请自行修改**，例如改为 `3`。页面创建任务时，重启次数在高级选项中单独设置，粘贴 Entrypoint 不会设置该次数。
+**示例 YAML 均设置 `spec.maxRetry: 0`，即关闭自动重启；需要重试时请自行修改**，例如改为 `3`。页面创建任务时，重启次数在高级选项中单独设置，粘贴 Entrypoint 不会设置该次数。
 
 ## 创建 PyTorch 训练任务
 
@@ -183,22 +157,22 @@ kubectl apply -f /tmp/my-pytorch-safe.yaml
 4. 在高级选项中开启自动重启并设置次数；在 Slime 启动脚本中配置 checkpoint 的持久化与恢复，按需开启通知。
 5. 提交后在任务详情查看 Head / Worker / Submitter Pod、训练日志、时间线及资源监控。业务报错优先结合 Submitter 和相关训练 Pod 日志定位。
 
-页面字段参考：**[rayjob-entrypoint](docs/examples/rayjob/rayjob-entrypoint)**。该文件是带标签的填写说明，不是一段可以整体执行的脚本，应分别填写：
+页面字段参考：**[rayjob-entrypoint](docs/examples/rayjob/slime/rayjob-entrypoint)**。该文件是带标签的填写说明，不是一段可以整体执行的脚本，应分别填写：
 
 - **“顶部”命令** → **Ray Job Entrypoint**：填写其中的 `bash .../run_safe_rayjob_qwen3_4b.sh` 命令。页面中填写普通命令文本，无需自行转为 Base64。
 - **`head:` 部分** → **Head 的 Entrypoint／启动脚本**：填写环境初始化内容。
 - **“镜像”** → Head 镜像输入框：示例为 `zhougf_safe_slime:20251020`。
 
-使用前查看配套的 [Slime 启动脚本](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh)，按任务修改工作目录、模型、数据、输出路径和设备分配。脚本还依赖实际 Slime 环境中的 `common_env.sh` 和 `run_qwen3_4b.sh`；在页面中填写脚本路径不会将这些文件上传到容器。
+使用前查看配套的 [Slime 启动脚本](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh)，按任务修改工作目录、模型、数据、输出路径和设备分配。脚本还依赖实际 Slime 环境中的 `common_env.sh` 和 `run_qwen3_4b.sh`；在页面中填写脚本路径不会将这些文件上传到容器。
 
 ### 从终端创建
 
 在已配置目标集群 `kubectl` 的后端／管理节点上，使用下面的完整 YAML 创建任务。
 
-完整示例：**[rayjob-safe.yaml](docs/examples/rayjob/rayjob-safe.yaml)**，对应现场 Slime / Qwen3-4B 训练入口。
+完整示例：**[rayjob-safe.yaml](docs/examples/rayjob/slime/rayjob-safe.yaml)**，对应现场 Slime / Qwen3-4B 训练入口。
 
 ```bash
-cp docs/examples/rayjob/rayjob-safe.yaml /tmp/my-ray-safe.yaml
+cp docs/examples/rayjob/slime/rayjob-safe.yaml /tmp/my-ray-safe.yaml
 ${EDITOR:-vi} /tmp/my-ray-safe.yaml
 ```
 
@@ -206,7 +180,7 @@ ${EDITOR:-vi} /tmp/my-ray-safe.yaml
 
 - `spec.entryPoints`：Head 环境初始化脚本。示例加载 `spec.env.RAY_FRAMEWORK_ENV_FILE` 指定的文件，并检查模型文件。
 - `spec.env.RAY_FRAMEWORK_ENV_FILE`：将 `/absolute/path/to/framework/common_env.sh` 替换为容器内实际可见的框架环境脚本。
-- `spec.env.RAY_TRAINING_SCRIPT`：将 `/absolute/path/to/framework/train.sh` 替换为实际 Slime 启动脚本路径；可调整配套的 [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh) 后放入已挂载的共享目录。
+- `spec.env.RAY_TRAINING_SCRIPT`：将 `/absolute/path/to/framework/train.sh` 替换为实际 Slime 启动脚本路径；可调整配套的 [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) 后放入已挂载的共享目录。
 - `spec.env.RAY_JOB_ENTRYPOINT`：实际 Ray 应用命令的 **Base64 字符串**。示例中的编码命令会读取 `RAY_TRAINING_SCRIPT` 环境变量，仅修改该脚本路径无需重新编码；修改命令本身时才需重新编码。
 
 使用自定义命令时，例如生成其编码值后填入 YAML：
@@ -224,6 +198,16 @@ kubectl apply -f /tmp/my-ray-safe.yaml
 ```
 
 平台会从该 Workload 生成 RayJob。当前 RayJob 使用**统一应用重启预算**：`maxRetry=N` 表示首次启动之后最多重启 N 次，KubeRay 原生恢复与 SaFE 卡住兜底共用额度；`0` 也关闭 KubeRay 原生重试。原生进入失败终态后，不再启动另一轮外层重试。具体版本要求与恢复规则见安装手册第 20 节。
+
+## 创建 verl / RayJob 训练任务
+
+在 **训练 → RayJob** 创建任务，按 [页面填写示例](docs/examples/rayjob/verl/rayjob-entrypoint) 设置顶部的 **Ray Job Entrypoint** 和 Head 初始化命令。有 Worker 时也填写初始化命令。启动脚本使用 `--rayjob` 连接 KubeRay 创建的集群。
+
+也可以提交 [verl YAML](docs/examples/rayjob/verl/rayjob-safe.yaml)。示例使用单节点 8 张 HCU。提交前检查工作空间、账号和镜像，并确认容器能访问 verl 脚本、模型与数据。
+
+```bash
+kubectl apply -f docs/examples/rayjob/verl/rayjob-safe.yaml
+```
 
 ## 查看训练状态与容错过程
 
@@ -296,6 +280,8 @@ kubectl get trainingnotificationsubscriptions.notifications.primus-safe.io
 
 `node-agent` 在目标节点后台持续运行，按已启用的规则检查设备、CPU/内存、磁盘、网络等健康状态，并按集成策略上报节点条件与故障。监测不依赖用户一直打开浏览器。
 
+安装或升级 Node Agent 时，主 Chart、`addon-runner` 镜像和 Node Agent Chart 应来自同一发布版本。安装器会检查 `primus-safe-fault` 里的故障策略，让节点和控制面按同一套规则处理故障。遇到 `live policy annotation mismatch` 时，先核对安装镜像内置的策略和线上配置，再用匹配的镜像重试。镜像配置见[安装手册](INSTALL_SOURCE.md)。
+
 - **使用**：按安装手册第 16 节安装 integrated 模式组件，确认覆盖目标训练节点；规则与处置以现场配置为准。
 - **查看**：在 **Nodes / 节点**看可用性、状态及当前任务，点击节点看详情和日志；管理员在 **Faults / 故障**看故障记录，训练异常再与任务日志关联排查。
 - **后台核查**：管理员可执行下面的只读命令；节点健康监测和训练前基准测试应配合使用。
@@ -311,6 +297,6 @@ kubectl get faults.hygon.com
 
 ## 示例来源与许可证
 
-[训练示例](docs/examples/)在 `pytorchjob/` 和 `rayjob/` 子目录中分别提供页面 Entrypoint 参考、Slime 启动脚本及终端 YAML。示例包含现场镜像、账号标识和共享路径，使用前按本文修改副本。两个 YAML 当前均为 `maxRetry: 0`，重启次数请按需自行修改。
+[训练示例](docs/examples/)在 `pytorchjob/` 和 `rayjob/` 子目录中分别提供Megatron、Slime 和 verl 的页面 Entrypoint 参考及终端 YAML，另附 Slime 和 verl 的启动脚本。示例包含现场镜像、账号标识和共享路径，使用前按本文修改副本。示例 YAML 均为 `maxRetry: 0`，重启次数请按需自行修改。
 
-本项目基于 AMD 上游 Primus-SaFE 进行海光适配，采用 **Apache License 2.0**，详见 [LICENSE](LICENSE)。
+本项目基于 Advanced Micro Devices 上游 Primus-SaFE 进行海光适配，采用 **Apache License 2.0**，详见 [LICENSE](LICENSE)。

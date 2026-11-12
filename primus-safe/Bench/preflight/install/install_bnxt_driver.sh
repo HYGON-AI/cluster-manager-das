@@ -3,10 +3,14 @@
 # See LICENSE for license information.
 #
 
+# The source package regenerates Autotools files with autogen.sh before configure.
 package="libbnxt_re-234.0.154.0"
 echo "==============  begin to install $package =============="
 
-full_package="$package.tar.gz"
+full_package="$package.tar"
+if [ ! -f "${full_package}" ]; then
+  full_package="$package.tar.gz"
+fi
 if [ ! -f "${full_package}" ]; then
   echo "Error: ${full_package} not found in current directory"
   exit 1
@@ -42,7 +46,7 @@ else
   echo "Skipping kernel headers installation in container environment"
 fi
 
-tar xzf "${full_package}" -C /tmp/ && \
+tar xf "${full_package}" -C /tmp/ && \
 mv /usr/lib/x86_64-linux-gnu/libibverbs/libbnxt_re-rdmav34.so /usr/lib/x86_64-linux-gnu/libibverbs/libbnxt_re-rdmav34.so.inbox && \
 cd /tmp/$package/ && sh ./autogen.sh && ./configure && \
 make clean && make all && make install && \

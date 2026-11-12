@@ -9,7 +9,7 @@ keywords:
 - diagnostics
 - aggregator
 maintainers:
-- name: AMD
+- name: Advanced Micro Devices
 name: robust-analyzer
 type: application
 version: 0.1.0

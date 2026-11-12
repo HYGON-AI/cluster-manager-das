@@ -129,30 +129,7 @@ export interface PrimusBenchReportResponse {
   legacyOutput?: Record<string, unknown>
 }
 
-export interface PrimusBenchModelCase {
-  id: string
-  family: string
-  label: string
-  script: string
-  sourceRevision?: string
-  referenceAvailable?: boolean
-  dimensions?: Record<string, unknown>
-  references?: Array<{
-    dimensions?: Record<string, unknown>
-    throughput?: number
-    unit?: string
-    source?: string
-  }>
-}
 
-export interface PrimusBenchModelCatalog {
-  schemaVersion: 'primusbench.model-catalog/v1'
-  generatedAt: string | null
-  sourceRevision: string | null
-  catalogSha256: string
-  imageDigest: string
-  cases: PrimusBenchModelCase[]
-}
 
 export interface SubmitPrimusBenchRequest {
   name: string
@@ -173,17 +150,11 @@ export interface SubmitPrimusBenchRequest {
   }
   stress?: { enabled: boolean; minutes?: number }
   model?: {
-    source: 'case' | 'script'
-    caseId: string
-    scriptPath?: string
-    image?: string
-    datasetPath: string
-    tokenizerPath: string
-    checkpointPath: string
-    enableLoad: boolean
-    enableSave: boolean
+    source: 'script'
+    scriptPath: string
+    image: string
     nodesPerGroup?: PrimusBenchNodeGroupSize
-    nodeGroupMode?: PrimusBenchNodeGroupMode
+    nodeGroupMode?: 'auto' | 'manual'
     nodeGroups?: string[][]
   }
 }

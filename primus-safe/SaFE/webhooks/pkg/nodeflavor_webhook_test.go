@@ -111,7 +111,7 @@ func TestNodeFlavorValidateImmutableFields(t *testing.T) {
 func TestIsValidGpuResource(t *testing.T) {
 	assert.Equal(t, GpuResourceWhiteList[0], common.HygonHcu)
 	assert.Assert(t, isValidGpuResource(common.HygonHcu))
-	assert.Assert(t, !isValidGpuResource(common.AmdGpu))
+	assert.Assert(t, !isValidGpuResource(common.LegacyGpu))
 	assert.Assert(t, !isValidGpuResource(common.NvidiaGpu))
 	assert.Assert(t, !isValidGpuResource("foo"))
 }

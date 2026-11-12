@@ -17,7 +17,7 @@ ENV GOPATH="/workspace/primus-safe/go"
 COPY ./SaFE /workspace/primus-safe
 WORKDIR /workspace/primus-safe
 RUN mkdir -p dist/logs
-RUN GOOS=linux GOARCH=amd64  go build -o dist/job_manager ./job-manager/cmd/main.go
+RUN GOOS=linux go build -o dist/job_manager ./job-manager/cmd/main.go
 
 FROM ${REGISTRY}/library/ubuntu:22.04
 ARG APP_HOME=/opt/primus-safe/job-manager

@@ -50,6 +50,7 @@ cp -a "$NOTIFICATION_SRC/charts/training-notification" "$BUILD/bundle/charts/tra
 for dir in deploy hack config charts; do cp -a "$SRC/SaFE/node-agent/$dir" "$BUILD/bundle/node-agent/$dir"; done
 mkdir -p "$BUILD/bundle/node-agent/pkg/monitors"
 cp -a "$SRC/SaFE/node-agent/pkg/monitors/scripts" "$BUILD/bundle/node-agent/pkg/monitors/scripts"
+cp "$SRC/SaFE/node-agent/pkg/monitors/nhc_result.py" "$BUILD/bundle/node-agent/pkg/monitors/"
 mkdir -p "$BUILD/bundle/node-agent/docs" "$BUILD/bundle/node-agent/installer"
 cp "$SRC/SaFE/node-agent/docs/script-runtime-contract.json" "$BUILD/bundle/node-agent/docs/"
 cp "$SRC/SaFE/node-agent/installer/runtime-packages.txt" "$BUILD/bundle/node-agent/installer/"
@@ -75,6 +76,8 @@ DOCKER_BUILDKIT=0 docker build --pull=false --network=host \
   -f "$HERE/Dockerfile.backend-incremental" -t "primus-safe/resource-manager:$TAG" "$BUILD"
 DOCKER_BUILDKIT=0 docker build --pull=false --network=host \
   --build-arg BASE_IMAGE="$HOOK_BASE" \
+  --build-arg APK_MIRROR="${APK_MIRROR:-}" \
+  --build-arg TARGETARCH="$(docker image inspect "$HOOK_BASE" --format '{{.Architecture}}')" \
   -f "$HERE/Dockerfile.runner" -t "primus-safe/addon-runner:$TAG" "$BUILD"
 fi
 # Reuse the existing workspace and pnpm store. Only the SaFE app is rebuilt;

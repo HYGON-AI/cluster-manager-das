@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"os"
 	"path/filepath"
 	"sort"
@@ -102,7 +103,7 @@ func flatPrimusBenchReportPath(workload *v1.Workload, message string) (string, s
 		attempt = strings.TrimSpace(v1.GetAnnotation(workload, primusBenchAttemptAnnotation))
 	}
 	if path == "" && uid != "" && attempt != "" && validPrimusBenchPathSegment(workload.Spec.Workspace) {
-		path = filepath.Join(primusBenchResultsRoot, workload.Spec.Workspace, uid, attempt, "report.json")
+		path = filepath.Join(commonprimusbench.ResultsRoot(), workload.Spec.Workspace, uid, attempt, "report.json")
 	}
 	return path, attempt
 }
@@ -116,7 +117,7 @@ func (r *PreflightJobReconciler) aggregateFlatPrimusBenchReport(ctx context.Cont
 	}
 	message := r.getWorkloadCompletionMessage(ctx, workload)
 	reportPath, attempt := flatPrimusBenchReportPath(workload, message)
-	if reportPath == "" || !strings.HasPrefix(filepath.Clean(reportPath), filepath.Clean(primusBenchResultsRoot)+string(os.PathSeparator)) {
+	if reportPath == "" || !strings.HasPrefix(filepath.Clean(reportPath), filepath.Clean(commonprimusbench.ResultsRoot())+string(os.PathSeparator)) {
 		return fmt.Errorf("PrimusBench report path unavailable or outside result root")
 	}
 	reportDir := filepath.Dir(reportPath)
@@ -214,7 +215,7 @@ func (r *PreflightJobReconciler) aggregateFlatPrimusBenchReport(ctx context.Cont
 	if overall == "" {
 		overall = "HEALTHY"
 	}
-	if workload.Status.Phase != v1.WorkloadSucceeded && flatPrimusBenchStatusSeverity(overall) == 0 {
+	if workload.Status.Phase != v1.WorkloadSucceeded && flatPrimusBenchStatusSeverity(overall) < flatPrimusBenchStatusSeverity("TIMEOUT") {
 		overall = "FAILED"
 	}
 	owner := metav1.GetControllerOf(workload)
@@ -258,7 +259,7 @@ func (r *PreflightJobReconciler) aggregateFlatPrimusBenchReport(ctx context.Cont
 	pointer := map[string]any{"schemaVersion": report.SchemaVersion, "jobUID": report.JobUID, "attemptID": attempt, "status": report.Status, "reportPath": reportPath, "finishedAt": report.FinishedAt, "trust": "legacy-complete"}
 	pointerBytes, _ := json.Marshal(pointer)
 	phase := v1.OpsJobSucceeded
-	if report.Status != "HEALTHY" {
+	if flatPrimusBenchStatusSeverity(report.Status) >= flatPrimusBenchStatusSeverity("TIMEOUT") {
 		phase = v1.OpsJobFailed
 	}
 	return r.setJobCompleted(ctx, job, phase, fmt.Sprintf("PrimusBench completed: status=%s", report.Status), primusBenchOutputsWithResult(job, string(pointerBytes)))

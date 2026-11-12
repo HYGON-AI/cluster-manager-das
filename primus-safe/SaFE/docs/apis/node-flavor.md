@@ -4,7 +4,7 @@
 
 NodeFlavor defines a node's hardware configuration, such as CPU, HCU device, memory, storage, and network resources. It represents a description of the expected configuration for a node.
 
-For API compatibility, HCU attributes still use the JSON field name `gpu`. Hygon clusters should set `gpu.resourceName` to `hygon.com/hcu`; `amd.com/gpu` remains supported only as the legacy AMD compatibility resource key.
+For API compatibility, HCU attributes still use the JSON field name `gpu`. Hygon clusters should set `gpu.resourceName` to `hygon.com/hcu`; the extended resource name advertised by the legacy device plugin remains supported only as the legacy compatibility resource key.
 
 ## API List
 
@@ -54,7 +54,7 @@ For API compatibility, HCU attributes still use the JSON field name `gpu`. Hygon
 | cpu.quantity | string | Yes | CPU cores (resource.Quantity), e.g. "256" |
 | memory | string | Yes | Memory size (resource.Quantity), e.g. "1024Gi" |
 | gpu.product | string | No | HCU product name. The field remains `gpu` for API compatibility, e.g. `HYGON_HCU_MODEL` |
-| gpu.resourceName | string | Conditionally | Kubernetes device resource name when `gpu` is set. Use `hygon.com/hcu` for Hygon HCU devices; `amd.com/gpu` is the legacy AMD compatibility key |
+| gpu.resourceName | string | Conditionally | Kubernetes device resource name when `gpu` is set. Use `hygon.com/hcu` for Hygon HCU devices; the extended resource name advertised by the legacy device plugin is the legacy compatibility key |
 | gpu.quantity | string | Conditionally | HCU device count (resource.Quantity) when `gpu` is set, e.g. "8" |
 | rootDisk.type | string | No | Root disk type, e.g. "ssd", "sata", "nvme" |
 | rootDisk.quantity | string | Conditionally | Root disk size (resource.Quantity) when rootDisk is set |

@@ -20,7 +20,7 @@ spec:
   url: oci://{{ .Values.global.helm_registry }}/primussafe/gpu-operator-charts
   version: v1.4.0
   type: helm
-  helmDefaultNamespace: kube-amd-gpu
+  helmDefaultNamespace: {{ if eq (lower (default "hcu" .Values.global.platform)) "legacy" }}kube-amd-gpu{{ else }}kube-accelerator-operator{{ end }}
   helmDefaultValues: |
     controllerManager:
       manager:

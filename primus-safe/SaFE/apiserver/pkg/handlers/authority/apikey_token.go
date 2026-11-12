@@ -11,12 +11,10 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -30,7 +28,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/HYGON-AI-DAS/SAFE/common/pkg/apikey"
-	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
 	commoncrypto "github.com/HYGON-AI-DAS/SAFE/common/pkg/crypto"
 	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
 	commonerrors "github.com/HYGON-AI-DAS/SAFE/common/pkg/errors"
@@ -97,25 +94,14 @@ func GenerateApiKey() (string, error) {
 // GetApiKeySecret returns the crypto secret for API key hashing
 // Returns the secret bytes or nil if not configured
 func GetApiKeySecret() []byte {
-	secret := commonconfig.GetCryptoKey()
-	if secret == "" {
-		return nil
-	}
-	return []byte(secret)
+	return apikey.GetApiKeySecret()
 }
 
 // HashApiKey computes HMAC-SHA256 hash of an API key for secure storage
 // The hash is stored in database instead of the plaintext key
 // If secret is nil, it falls back to simple SHA-256 hash
 func HashApiKey(apiKey string, secret []byte) string {
-	if len(secret) == 0 {
-		// Fallback to SHA-256 if no secret configured
-		hash := sha256.Sum256([]byte(apiKey))
-		return hex.EncodeToString(hash[:])
-	}
-	h := hmac.New(sha256.New, secret)
-	h.Write([]byte(apiKey))
-	return hex.EncodeToString(h.Sum(nil))
+	return apikey.HashApiKey(apiKey, secret)
 }
 
 // GenerateKeyHint creates a partial key hint for user display

@@ -33,7 +33,7 @@ RUN apt-get update -y && \
 RUN pip install --upgrade pip setuptools wheel setuptools-rust --break-system-packages
 
 
-# Install AMD AINIC driver (set AINIC_DRIVER_VERSION to skip/change version)
+# Install AINIC driver (set AINIC_DRIVER_VERSION to skip/change version)
 # GPU_ARCH: target GPU architecture (e.g., gfx942, gfx950) - required for Docker builds without GPU access
 # Use --build-context to override source dirs:
 #   docker buildx build --build-context ainic=/path/to/ainic --build-context torchtitan=/path/to/torchtitan --build-context torchft=/path/to/torchft .

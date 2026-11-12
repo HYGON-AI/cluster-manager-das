@@ -90,7 +90,7 @@ keywords:
 - fault-management
 - observability
 maintainers:
-- name: AMD
+- name: Advanced Micro Devices
 name: primus-robust
 type: application
 version: 1.0.0

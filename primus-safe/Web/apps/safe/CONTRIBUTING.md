@@ -48,7 +48,7 @@ Before you begin, ensure you have:
 
 2. **Set up upstream remote**
    ```bash
-   git remote add upstream https://github.com/AMD-AGI/primus-safe-web.git
+   git remote add upstream https://github.com/HYGON-AI/cluster-manager-das.git
    ```
 
 3. **Create a development branch**

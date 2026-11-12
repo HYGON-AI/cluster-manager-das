@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	ctrlruntimefake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -248,6 +250,7 @@ func Test_deleteWorkload(t *testing.T) {
 	mockDBClient := mockdb.NewMockInterface(ctrl)
 
 	h := Handler{
+		clientManager:    workloadCleanupFixture(t, clusterId, workspaceId),
 		Client:           fakeCtrlClient,
 		clientSet:        fakeClientSet,
 		dbClient:         mockDBClient,
@@ -772,6 +775,7 @@ func Test_deleteWorkloadImpl(t *testing.T) {
 	mockDBClient := mockdb.NewMockInterface(ctrl)
 
 	h := Handler{
+		clientManager:    workloadCleanupFixture(t, clusterId, workspaceId),
 		Client:           fakeCtrlClient,
 		clientSet:        fakeClientSet,
 		dbClient:         mockDBClient,
@@ -1166,6 +1170,9 @@ func Test_getWorkloadPodContainers(t *testing.T) {
 func Test_createWorkload_NormalWorkload(t *testing.T) {
 	workspaceId := "test-workspace"
 
+	workspace := genMockWorkspace("test-cluster", "test-flavor")
+	workspace.Name = workspaceId
+	cluster := &v1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "test-cluster"}}
 	user := genMockUser()
 	role := genMockRole()
 	controlPlaneNode := &corev1.Node{
@@ -1189,7 +1196,7 @@ func Test_createWorkload_NormalWorkload(t *testing.T) {
 	_ = v1.AddToScheme(mockScheme)
 
 	fakeCtrlClient := ctrlruntimefake.NewClientBuilder().
-		WithObjects(user, role, controlPlaneNode).
+		WithObjects(user, role, controlPlaneNode, workspace, cluster).
 		WithScheme(mockScheme).
 		WithStatusSubresource(&v1.Workload{}, controlPlaneNode).
 		Build()
@@ -1372,6 +1379,7 @@ func Test_handleBatchWorkloads_BatchDelete(t *testing.T) {
 	mockDBClient := mockdb.NewMockInterface(ctrl)
 
 	h := Handler{
+		clientManager:    workloadCleanupFixture(t, clusterId, workspaceId),
 		Client:           fakeCtrlClient,
 		clientSet:        fakeClientSet,
 		dbClient:         mockDBClient,
@@ -2064,4 +2072,40 @@ func TestCompactDispatchNodesAndRanks(t *testing.T) {
 	nodes, ranks := compactDispatchNodesAndRanks([]string{"", "n1", "n2"}, []string{"skip", "0", "1"})
 	testifyassert.Equal(t, []string{"n1", "n2"}, nodes)
 	testifyassert.Equal(t, []string{"0", "1"}, ranks)
+}
+
+// workloadCleanupFixture provides the empty data-plane resources used by deletion
+// tests. Unexpected operations fail instead of silently bypassing cleanup.
+func workloadCleanupFixture(t *testing.T, clusterID, workspace string) *commonutils.ObjectManager {
+	t.Helper()
+	paths := map[string]bool{
+		"/apis/kubeflow.org/v1/namespaces/" + workspace + "/pytorchjobs":                               false,
+		"/apis/analysis.primus-safe.io/v1alpha1/namespaces/" + workspace + "/traininganalysissessions": false,
+	}
+	var requestsMu sync.Mutex
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestsMu.Lock()
+		defer requestsMu.Unlock()
+		if _, ok := paths[r.URL.Path]; !ok || r.Method != http.MethodGet {
+			t.Errorf("unexpected cleanup request: %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		paths[r.URL.Path] = true
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"apiVersion": "v1", "kind": "List", "items": []interface{}{}})
+	}))
+	t.Cleanup(func() {
+		server.Close()
+		for path, visited := range paths {
+			if !visited {
+				t.Errorf("cleanup did not query %s", path)
+			}
+		}
+	})
+	factory, err := k8sclient.NewClientFactoryFromConfig(context.Background(), clusterID, &rest.Config{Host: server.URL}, 0)
+	assert.NilError(t, err)
+	manager := commonutils.NewObjectManager()
+	assert.NilError(t, manager.Add(clusterID, factory))
+	return manager
 }

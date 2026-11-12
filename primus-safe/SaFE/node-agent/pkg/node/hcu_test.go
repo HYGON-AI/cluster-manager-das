@@ -32,7 +32,7 @@ func TestHCUDetectionAndQuantity(t *testing.T) {
 			if got.Value() != tc.count {
 				t.Fatalf("count=%d, want %d", got.Value(), tc.count)
 			}
-			if n.IsMatchGpuChip("amd") {
+			if n.IsMatchGpuChip("amd") || n.IsMatchGpuChip("rocm") {
 				t.Fatal("HCU must retain its own accelerator classification")
 			}
 		})

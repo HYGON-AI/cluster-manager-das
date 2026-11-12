@@ -207,3 +207,6 @@ docker build -t primussafe/primusbench:{{TAG}} .
 This project is licensed under the terms described in the `LICENSE` file.
 
 
+
+
+For a full Bench image, set PRIMUS_REPOSITORY to the Git source you use for Primus before running build/build.sh. PRIMUS_TURBO_REPOSITORY enables the optional Turbo build. The configured branch and commit still select the versions. The model benchmark can reuse the Primus checkout already built into the image. To fetch a separate checkout, set MODEL_BENCHMARK_PRIMUS_REPO.

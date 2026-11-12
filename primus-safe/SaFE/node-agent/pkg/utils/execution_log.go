@@ -190,7 +190,7 @@ func RedactTextLimit(value string, maxBytes int) string {
 // The raw Script field remains available for exact diagnosis and is never executed
 // from this display value.
 func ExecutionScriptDisplay(record ExecutionErrorRecord) string {
-	if !strings.EqualFold(os.Getenv("PRIMUS_SAFE_PLATFORM"), "amd") && record.MonitorID == "010" {
+	if !strings.EqualFold(os.Getenv("PRIMUS_SAFE_PLATFORM"), "legacy") && record.MonitorID == "010" {
 		return "HSL link check (monitor 010)"
 	}
 	return filepath.Base(record.Script)

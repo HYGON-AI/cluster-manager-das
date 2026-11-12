@@ -27,7 +27,8 @@ import (
 	"sigs.k8s.io/scheduler-plugins/pkg/util"
 )
 
-const NodeRackLabel = "topology.amd.com/rack"
+const NodeRackLabel = "topology.hygon.com/rack"
+const legacyNodeRackLabel = "topology.amd.com/rack"
 
 type rackNode struct {
 	rack  string
@@ -118,7 +119,10 @@ func (t *TopologyIPSort) rackNodeCache(ctx context.Context, state *framework.Cyc
 		}
 	}
 	for _, n := range nodes {
-		rack := n.Node().Labels[NodeRackLabel]
+		rack, exists := n.Node().Labels[NodeRackLabel]
+		if !exists {
+			rack = n.Node().Labels[legacyNodeRackLabel]
+		}
 		if t.handle.RunFilterPlugins(ctx, state, pod, n).IsSuccess() {
 			insertRack(rack, node{
 				name: n.Node().Name,

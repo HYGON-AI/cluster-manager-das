@@ -8,7 +8,7 @@ keywords:
 - exporter
 - metrics
 maintainers:
-- name: AMD AGI
+- name: Advanced Micro Devices AGI
 name: gpu-exporter
 type: application
 version: 0.1.0

@@ -64,12 +64,12 @@ type SnapshotSummary struct {
 }
 
 type PendingTransaction struct {
-	Epoch          int64     `json:"epoch"`
-	PartitionKey   string    `json:"partitionKey"`
-	ProposedCursor int64     `json:"proposedCursor"`
-	ChangedEvents  []string  `json:"changedEvents,omitempty"`
-	ChangedShards  []string  `json:"changedShards,omitempty"`
-	PreparedAt     time.Time `json:"preparedAt"`
+	Epoch         int64     `json:"epoch"`
+	PartitionKey  string    `json:"partitionKey"`
+	NextCursor    int64     `json:"proposedCursor"`
+	ChangedEvents []string  `json:"changedEvents,omitempty"`
+	ChangedShards []string  `json:"changedShards,omitempty"`
+	PreparedAt    time.Time `json:"preparedAt"`
 }
 
 type SubmitterBackfillCursor struct {

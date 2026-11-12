@@ -233,8 +233,8 @@ func TestReqValid(t *testing.T) {
 }
 
 func TestGlobalNewSystemContext(t *testing.T) {
-	ctx := (&GlobalOptions{OverrideArch: "amd64"}).newSystemContext()
-	if ctx.ArchitectureChoice != "amd64" {
+	ctx := (&GlobalOptions{OverrideArch: "ppc64le"}).newSystemContext()
+	if ctx.ArchitectureChoice != "ppc64le" {
 		t.Errorf("ArchitectureChoice = %q", ctx.ArchitectureChoice)
 	}
 	if ctx.DockerInsecureSkipTLSVerify != types.OptionalBoolUndefined {
@@ -384,15 +384,15 @@ func TestDestinationReference(t *testing.T) {
 	}
 }
 
-func TestUpstreamData(t *testing.T) {
+func TestPublishUpstreamEvent(t *testing.T) {
 	// 200 response succeeds
 	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	defer ok.Close()
 	domain := strings.TrimPrefix(ok.URL, "http://")
-	if err := upstreamData(domain, "repo/image", &UpstreamEvent{}); err != nil {
-		t.Errorf("upstreamData(200) = %v", err)
+	if err := publishUpstreamEvent(domain, "repo/image", &UpstreamEvent{}); err != nil {
+		t.Errorf("publishUpstreamEvent(200) = %v", err)
 	}
 
 	// non-200 response returns an error
@@ -400,12 +400,12 @@ func TestUpstreamData(t *testing.T) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer bad.Close()
-	if err := upstreamData(strings.TrimPrefix(bad.URL, "http://"), "repo/image", &UpstreamEvent{}); err == nil {
+	if err := publishUpstreamEvent(strings.TrimPrefix(bad.URL, "http://"), "repo/image", &UpstreamEvent{}); err == nil {
 		t.Error("expected error for non-200 status")
 	}
 
 	// unreachable host returns an error
-	if err := upstreamData("127.0.0.1:0", "repo/image", &UpstreamEvent{}); err == nil {
+	if err := publishUpstreamEvent("127.0.0.1:0", "repo/image", &UpstreamEvent{}); err == nil {
 		t.Error("expected error for unreachable host")
 	}
 }

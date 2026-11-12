@@ -45,8 +45,6 @@ CHECKPOINT_PATH=${CHECKPOINT_PATH:?"CHECKPOINT_PATH is required"}
 : "${NODE_RANK:?NODE_RANK is required}"
 : "${MASTER_ADDR:?MASTER_ADDR is required}"
 : "${MASTER_PORT:?MASTER_PORT is required}"
-# Compatibility input; the HCU allocation takes precedence.
-: "${PRIMUSBENCH_ASSIGNED_HCU_COUNT:=${PRIMUSBENCH_ASSIGNED_DCU_COUNT:-}}"
 : "${PRIMUSBENCH_ASSIGNED_HCU_COUNT:?allocation proof is required}"
 NPROC_PER_NODE=${NPROC_PER_NODE:-${PRIMUSBENCH_ASSIGNED_HCU_COUNT}}
 if (( NNODES < 1 || NODE_RANK < 0 || NODE_RANK >= NNODES || NPROC_PER_NODE < 1 )); then

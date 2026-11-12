@@ -743,7 +743,7 @@
               <el-row :gutter="20">
                 <el-col :span="12">
                   <el-form-item label="GitHub Owner" required>
-                    <el-input v-model="basicInfoForm.githubOwner" :placeholder="platformText('e.g. AMD-AGI', 'e.g. example-org')" />
+                    <el-input v-model="basicInfoForm.githubOwner" :placeholder="'e.g. example-org'" />
                   </el-form-item>
                 </el-col>
                 <el-col :span="12">
@@ -1096,7 +1096,6 @@
 </template>
 
 <script setup lang="ts">
-import { platformText } from '@/utils/platformText'
 
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

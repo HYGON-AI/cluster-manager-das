@@ -29,8 +29,7 @@ REPO_DIR="${REPO_DIR:-$MOUNT_DIR/Primus-SaFE}"
 NAMESPACE="primus-safe"
 
 PRIMUS_VALUES="$REPO_DIR/SaFE/charts/primus-safe/values.yaml"
-NODE_AGENT_VALUES="$REPO_DIR/SaFE/node-agent/charts/node-agent/values.yaml"
-NODE_AGENT_CHART="$REPO_DIR/SaFE/node-agent/charts/node-agent"
+source "$REPO_DIR/SaFE/bootstrap/node-agent-upgrade.sh"
 ENV_FILE="$REPO_DIR/SaFE/bootstrap/.env"
 
 # Convert string to boolean
@@ -94,17 +93,12 @@ if [ -n "$COMPONENT_TAGS" ]; then
     done
 fi
 
-# Update node-agent values
-if [ -n "$NODE_AGENT_TAGS" ]; then
-    IFS=';' read -ra AGENTS <<< "$NODE_AGENT_TAGS"
-    for agent in "${AGENTS[@]}"; do
-        if [ -n "$agent" ]; then
-            KEY=$(echo $agent | cut -d= -f1)
-            VAL=$(echo $agent | cut -d= -f2)
-            update_yaml "node_agent.$KEY" "$VAL" "$NODE_AGENT_VALUES"
-            echo "✓ Updated node_agent.$KEY in node-agent/values.yaml"
-        fi
-    done
+# Keep request values separate from the checkout and from the persisted .env.
+export PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE=0
+if [[ "$HAS_NODE_AGENT" == true ]]; then
+    export PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE=1
+    export PRIMUS_SAFE_CD_NODE_AGENT_TAGS="${NODE_AGENT_TAGS:-}"
+    export PRIMUS_SAFE_CD_NODE_AGENT_IMAGE="${NODE_AGENT_IMAGE_REFERENCE_OVERRIDE:-${NODE_AGENT_IMAGE:-}}"
 fi
 
 # ==========================================
@@ -248,8 +242,8 @@ wait_deployment_ready "primus-safe-web" "$NAMESPACE" ""
 echo ""
 echo "Checking DaemonSet status..."
 # Skip node-agent verification if install_node_agent=n
-if [[ "${install_node_agent:-y}" == "n" ]]; then
-    echo "⏭️  Skipping node-agent verification (install_node_agent=n)"
+if [[ "$HAS_NODE_AGENT" != true || "${install_node_agent:-y}" == n ]]; then
+    echo "Skipping node-agent verification because no upgrade was requested"
 else
     wait_daemonset_ready "primus-safe-node-agent" "$NAMESPACE" ""
 fi
@@ -343,77 +337,19 @@ EOF
         echo "✓ Connected to cluster $CLUSTER_ID"
         KUBECONFIG_OPT="--kubeconfig=$KUBECONFIG_FILE"
         
-        # Update node-agent if needed (skip if install_node_agent=n)
-        if [ "$HAS_NODE_AGENT" = "true" ]; then
-            if [[ "${install_node_agent:-y}" == "n" ]]; then
-                echo "⏭️  Skipping node-agent update on $CLUSTER_ID (install_node_agent=n)"
-            else
-              echo "Updating node-agent on $CLUSTER_ID..."
-
-              NODE_AGENT_TMP_VALUES="$NODE_AGENT_CHART/.values.yaml"
-              cp "$NODE_AGENT_CHART/values.yaml" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s|image: \".*\"|image: \"$NODE_AGENT_IMAGE\"|" "$NODE_AGENT_TMP_VALUES"
-
-              # Replace image_registry with proxy_image_registry from .env
-              if [ -n "${proxy_image_registry:-}" ]; then
-                  safe_image=$(printf '%s\n' "$proxy_image_registry" | sed 's/[&/\]/\\&/g')
-                  sed -i '/node_agent:/,/^[a-z]/ s/image_registry: .*/image_registry: "'"$safe_image"'"/' "$NODE_AGENT_TMP_VALUES"
-                  echo "  ✓ Updated image_registry to $proxy_image_registry"
-              fi
-
-              if [ -n "${node_agent_nfs_server:-}" ]; then
-                  sed -i "s|nfs_server: \".*\"|nfs_server: \"${node_agent_nfs_server}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-
-              if [ -n "${node_agent_nfs_server_path:-}" ]; then
-                  sed -i "s|nfs_server_path: \".*\"|nfs_server_path: \"${node_agent_nfs_server_path}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-
-              if [ -n "${node_agent_nfs_mount:-}" ]; then
-                  sed -i "s|nfs_mount: \".*\"|nfs_mount: \"${node_agent_nfs_mount}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-              if [ -n "${node_agent_nfs_type:-}" ]; then
-                  sed -i "s|nfs_type: \".*\"|nfs_type: \"${node_agent_nfs_type}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-
-              if [ -n "${node_agent_all_nfs_path:-}" ]; then
-                sed -i "s|all_nfs_path: \".*\"|all_nfs_path: \"${node_agent_all_nfs_path}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-
-              if [ -n "${node_agent_resolv_search_domain:-}" ]; then
-                  sed -i "s|resolv_search_domain: \".*\"|resolv_search_domain: \"${node_agent_resolv_search_domain}\"|" "$NODE_AGENT_TMP_VALUES"
-              fi
-
-              # Apply .env configurations to node-agent values
-              sed -i "s/nccl_socket_ifname: \".*\"/nccl_socket_ifname: \"$ethernet_nic\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/^.*sub_domain:.*/  sub_domain: \"$sub_domain\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/nccl_ib_hca: \".*\"/nccl_ib_hca: \"$rdma_nic\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/image_pull_secret: \".*\"/image_pull_secret: \"${NAMESPACE}-image\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/gpu_driver: \".*\"/gpu_driver: \"${node_agent_gpu_driver:-6.12.12}\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/rocm_version: \".*\"/rocm_version: \"${node_agent_rocm_version:-6.4}\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/net_bnxt_load_204: \".*\"/net_bnxt_load_204: \"${node_agent_toggle_net_bnxt_load_204:-off}\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/net_ainic_load_205: \".*\"/net_ainic_load_205: \"${node_agent_toggle_net_ainic_load_205:-off}\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/net_ainic_devices_208: \".*\"/net_ainic_devices_208: \"${node_agent_toggle_net_ainic_devices_208:-off}\"/" "$NODE_AGENT_TMP_VALUES"
-              # WekaFS CSI container check defaults to "on" — see the
-              # matching note in bootstrap/upgrade.sh for the rationale.
-              sed -i "s/sys_csi_wekafs_309: \".*\"/sys_csi_wekafs_309: \"${node_agent_toggle_sys_csi_wekafs_309:-on}\"/" "$NODE_AGENT_TMP_VALUES"
-              sed -i "s/disk_nfs_exist_check_402: \".*\"/disk_nfs_exist_check_402: \"${node_agent_toggle_disk_nfs_exist_check_402:-off}\"/" "$NODE_AGENT_TMP_VALUES"
-              echo "  ✓ Applied .env configurations to node-agent values"
-
-              helm $KUBECONFIG_OPT upgrade -i node-agent "$NODE_AGENT_CHART" \
-                  -n $NAMESPACE --create-namespace \
-                  -f "$NODE_AGENT_TMP_VALUES" \
-                  || echo "⚠ helm upgrade failed for $CLUSTER_ID, continuing..."
-
-              rm -f "$NODE_AGENT_TMP_VALUES"
-
-              # Verify node-agent DaemonSet using precise check
-              wait_daemonset_ready "primus-safe-node-agent" "$NAMESPACE" "$KUBECONFIG_OPT"
-
-              echo "✓ node-agent updated on $CLUSTER_ID"
-            fi
+        if [[ "$HAS_NODE_AGENT" == true && "${install_node_agent:-y}" != n ]]; then
+            (
+                export KUBECONFIG="$KUBECONFIG_FILE"
+                agent_tmp=$(mktemp -d)
+                trap 'rm -f -- "$agent_tmp/values.json" "$agent_tmp/options" "$agent_tmp/parent.json"; rmdir -- "$agent_tmp"' EXIT
+                helm get values primus-safe -n "$NAMESPACE" --all -o json > "$agent_tmp/parent.json"
+                build_node_agent_wrapper_args "$agent_tmp/values.json" "$agent_tmp/options"
+                node_agent_prepare_policy "$REPO_DIR/SaFE/charts/primus-safe" "$agent_tmp/parent.json"
+                node_agent_rollout_integrated
+            )
+            echo "Node-agent updated on $CLUSTER_ID"
         fi
-        
+
         # Update CICD if needed
         if [ "$HAS_CICD" = "true" ]; then
             echo "Updating CICD on $CLUSTER_ID..."

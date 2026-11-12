@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"io"
 	"net/http"
 	"os"
@@ -26,7 +27,6 @@ import (
 )
 
 const (
-	primusBenchReportRoot   = "/var/lib/primus-safe/primusbench-results"
 	primusBenchReportKeyEnv = "PRIMUSBENCH_REPORT_HMAC_KEY_FILE"
 )
 
@@ -277,7 +277,7 @@ func (h *Handler) servePrimusBenchReport(pointer primusBenchPointer, workspace s
 			!validPrimusBenchPathSegment(pointer.AttemptID) {
 			return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "invalid legacy PrimusBench report identity")
 		}
-		expected = fmt.Sprintf("%s/%s/%s/%s/report.json", primusBenchReportRoot, workspace, pointer.JobUID, pointer.AttemptID)
+		expected = fmt.Sprintf("%s/%s/%s/%s/report.json", commonprimusbench.ResultsRoot(), workspace, pointer.JobUID, pointer.AttemptID)
 		if pointer.ReportPath != expected {
 			return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "legacy PrimusBench report path does not match its identity")
 		}
@@ -287,14 +287,14 @@ func (h *Handler) servePrimusBenchReport(pointer primusBenchPointer, workspace s
 			!validPrimusBenchPathSegment(pointer.VerifiedAttemptID) || !validPrimusBenchPathSegment(pointer.VerifiedRunEpoch) {
 			return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "invalid PrimusBench report identity")
 		}
-		expected = fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", primusBenchReportRoot, workspace,
+		expected = fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", commonprimusbench.ResultsRoot(), workspace,
 			pointer.VerifiedJobUID, pointer.VerifiedAttemptID, pointer.VerifiedRunEpoch)
 		if pointer.VerifiedReportPath != expected || pointer.ReportPath != expected {
 			return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "PrimusBench report path does not match its verified identity")
 		}
 		segments = []string{workspace, pointer.VerifiedJobUID, pointer.VerifiedAttemptID, "runs", pointer.VerifiedRunEpoch, "report.json"}
 	}
-	payload, err := readPrimusBenchReportAnchored(primusBenchReportRoot, segments)
+	payload, err := readPrimusBenchReportAnchored(commonprimusbench.ResultsRoot(), segments)
 	if err != nil {
 		if errors.Is(err, errPrimusBenchReportOversize) {
 			return nil, commonerrors.NewRequestEntityTooLargeError(err.Error())
@@ -587,12 +587,12 @@ func (h *Handler) readPrimusBenchAggregateChildReport(group map[string]any, work
 	if jobUID != parentUID || !validPrimusBenchPathSegment(jobUID) || !validPrimusBenchPathSegment(attemptID) {
 		return nil, fmt.Errorf("invalid aggregate child identity")
 	}
-	standardPath := fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", primusBenchReportRoot, workspace, jobUID, attemptID, runEpoch)
+	standardPath := fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", commonprimusbench.ResultsRoot(), workspace, jobUID, attemptID, runEpoch)
 	groupPath := ""
 	if groupID != "" && validPrimusBenchPathSegment(groupID) {
-		groupPath = fmt.Sprintf("%s/%s/%s/groups/%s/%s/runs/%s/report.json", primusBenchReportRoot, workspace, jobUID, groupID, attemptID, runEpoch)
+		groupPath = fmt.Sprintf("%s/%s/%s/groups/%s/%s/runs/%s/report.json", commonprimusbench.ResultsRoot(), workspace, jobUID, groupID, attemptID, runEpoch)
 	}
-	legacyPath := fmt.Sprintf("%s/%s/%s/%s/report.json", primusBenchReportRoot, workspace, jobUID, attemptID)
+	legacyPath := fmt.Sprintf("%s/%s/%s/%s/report.json", commonprimusbench.ResultsRoot(), workspace, jobUID, attemptID)
 	if reportPath == "" {
 		reportPath = legacyPath
 	}
@@ -603,13 +603,13 @@ func (h *Handler) readPrimusBenchAggregateChildReport(group map[string]any, work
 	if !legacy && reportPath != standardPath && (groupPath == "" || reportPath != groupPath) {
 		return nil, fmt.Errorf("aggregate child report path does not match identity")
 	}
-	segments := strings.Split(strings.TrimPrefix(reportPath, primusBenchReportRoot+"/"), "/")
+	segments := strings.Split(strings.TrimPrefix(reportPath, commonprimusbench.ResultsRoot()+"/"), "/")
 	for _, segment := range segments {
 		if !validPrimusBenchPathSegment(segment) {
 			return nil, fmt.Errorf("aggregate child report path contains an invalid segment")
 		}
 	}
-	payload, err := readPrimusBenchReportAnchored(primusBenchReportRoot, segments)
+	payload, err := readPrimusBenchReportAnchored(commonprimusbench.ResultsRoot(), segments)
 	if err != nil {
 		return nil, err
 	}
@@ -793,7 +793,7 @@ func decodeAggregateStages(value any) ([]primusBenchStageView, error) {
 			if metricsErr != nil {
 				return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, metricsErr.Error())
 			}
-			if item.LogPath != "" && (strings.Contains(item.LogPath, "..") || !strings.HasPrefix(item.LogPath, primusBenchReportRoot+"/")) {
+			if item.LogPath != "" && (strings.Contains(item.LogPath, "..") || !strings.HasPrefix(item.LogPath, commonprimusbench.ResultsRoot()+"/")) {
 				return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "aggregate stage result log path is invalid")
 			}
 			view.Results = append(view.Results, primusBenchResultView{
@@ -832,7 +832,7 @@ func decodeAggregateNodes(value any) ([]primusBenchNodeView, error) {
 			if metricsErr != nil {
 				return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, metricsErr.Error())
 			}
-			if item.LogPath != "" && (strings.Contains(item.LogPath, "..") || !strings.HasPrefix(item.LogPath, primusBenchReportRoot+"/")) {
+			if item.LogPath != "" && (strings.Contains(item.LogPath, "..") || !strings.HasPrefix(item.LogPath, commonprimusbench.ResultsRoot()+"/")) {
 				return nil, primusBenchArtifactError(http.StatusUnprocessableEntity, "aggregate result log path is invalid")
 			}
 			view.Results = append(view.Results, primusBenchResultView{
@@ -950,7 +950,7 @@ func sanitizePrimusBenchAggregateValue(value any, depth int, key string) (any, e
 		}
 		lowerKey := strings.ToLower(key)
 		if typed != "" && strings.Contains(lowerKey, "path") &&
-			(!strings.HasPrefix(typed, primusBenchReportRoot+"/") || strings.Contains(typed, "..")) {
+			(!strings.HasPrefix(typed, commonprimusbench.ResultsRoot()+"/") || strings.Contains(typed, "..")) {
 			return nil, fmt.Errorf("PrimusBench aggregate path is invalid")
 		}
 		return typed, nil

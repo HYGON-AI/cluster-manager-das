@@ -857,9 +857,9 @@ func TestNewImportImageJobPlatformSpecific(t *testing.T) {
 	job, err := newImportImageJob(1, "job-1", "syncer:latest", []string{"ps1"}, &ImportImageEnv{
 		SourceImageName: "docker.io/library/alpine:latest",
 		DestImageName:   "harbor.io/p/alpine:latest",
-		OsArch:          "linux/amd64",
+		OsArch:          "linux/ppc64le",
 		Os:              "linux",
-		Arch:            "amd64",
+		Arch:            "ppc64le",
 	}, "u1", "")
 	require.NoError(t, err)
 	require.NotNil(t, job)
@@ -891,7 +891,7 @@ func TestDispatchImportImageJob(t *testing.T) {
 
 	c := ginCtx(t, http.MethodPost, "", nil)
 	job, err := h.dispatchImportImageJob(c, &model.Image{ID: 1, CreatedBy: "u1"},
-		&model.ImageImportJob{SrcTag: "src:tag", DstName: "dst:tag", Os: "linux", Arch: "amd64"}, nil)
+		&model.ImageImportJob{SrcTag: "src:tag", DstName: "dst:tag", Os: "linux", Arch: "ppc64le"}, nil)
 	require.NoError(t, err)
 	require.NotNil(t, job)
 
@@ -920,7 +920,7 @@ func TestRetryDispatchImportImageJobSuccess(t *testing.T) {
 	m := mock_client.NewMockInterface(ctrl)
 	m.EXPECT().GetImage(gomock.Any(), int32(5)).Return(&model.Image{ID: 5, CreatedBy: "u1"}, nil)
 	m.EXPECT().GetImportImageByImageID(gomock.Any(), int32(5)).
-		Return(&model.ImageImportJob{ID: 9, ImageID: 5, SrcTag: "src:tag", DstName: "dst:tag", Os: "linux", Arch: "amd64"}, nil)
+		Return(&model.ImageImportJob{ID: 9, ImageID: 5, SrcTag: "src:tag", DstName: "dst:tag", Os: "linux", Arch: "ppc64le"}, nil)
 	m.EXPECT().UpsertImage(gomock.Any(), gomock.Any()).Return(nil)
 	m.EXPECT().UpsertImageImportJob(gomock.Any(), gomock.Any()).Return(nil)
 
@@ -1014,7 +1014,7 @@ func TestGetImportingLogsDBFallback(t *testing.T) {
 	m.EXPECT().GetImage(gomock.Any(), int32(1)).Return(&model.Image{ID: 1}, nil)
 	// JobName empty -> returns DB log without touching OpenSearch.
 	m.EXPECT().GetImportImageByImageID(gomock.Any(), int32(1)).
-		Return(&model.ImageImportJob{ID: 1, ImageID: 1, Log: "log line", Os: "linux", Arch: "amd64"}, nil)
+		Return(&model.ImageImportJob{ID: 1, ImageID: 1, Log: "log line", Os: "linux", Arch: "ppc64le"}, nil)
 
 	h := registryTestHandler(t, m)
 	res, err := h.getImportingLogs(ginCtx(t, http.MethodGet, "", gin.Params{{Key: "id", Value: "1"}}))
@@ -1331,14 +1331,14 @@ func TestExtractPlatformDigestOCIIndex(t *testing.T) {
 		Manifests: []imagespecv1.Descriptor{
 			{
 				Digest:   "sha256:abc",
-				Platform: &imagespecv1.Platform{OS: "linux", Architecture: "amd64"},
+				Platform: &imagespecv1.Platform{OS: "linux", Architecture: "ppc64le"},
 			},
 		},
 	}
 	raw, err := json.Marshal(index)
 	testifyassert.NoError(t, err)
 
-	digest, err := h.extractPlatformDigest(raw, imagespecv1.MediaTypeImageIndex, "linux", "amd64")
+	digest, err := h.extractPlatformDigest(raw, imagespecv1.MediaTypeImageIndex, "linux", "ppc64le")
 	testifyassert.NoError(t, err)
 	assert.Equal(t, "sha256:abc", digest.String())
 }
@@ -1357,14 +1357,14 @@ func TestExtractPlatformDigestNoMatch(t *testing.T) {
 	raw, err := json.Marshal(index)
 	testifyassert.NoError(t, err)
 
-	_, err = h.extractPlatformDigest(raw, imagespecv1.MediaTypeImageIndex, "linux", "amd64")
+	_, err = h.extractPlatformDigest(raw, imagespecv1.MediaTypeImageIndex, "linux", "ppc64le")
 	testifyassert.Error(t, err)
 }
 
 // TestExtractPlatformDigestBadIndex verifies parse errors are reported.
 func TestExtractPlatformDigestBadIndex(t *testing.T) {
 	h := &ImageHandler{}
-	_, err := h.extractPlatformDigest([]byte("bad"), imagespecv1.MediaTypeImageIndex, "linux", "amd64")
+	_, err := h.extractPlatformDigest([]byte("bad"), imagespecv1.MediaTypeImageIndex, "linux", "ppc64le")
 	testifyassert.Error(t, err)
 }
 
@@ -1568,7 +1568,7 @@ func TestDefaultSyncImageEnv(t *testing.T) {
 	assert.Equal(t, StringValueTrue, env[DEBUG])
 	assert.Equal(t, "docker", env[SourceType])
 	assert.Equal(t, "docker", env[DestinationType])
-	assert.Equal(t, ApiServiceName, env[UpstreamDomain])
+	assert.Equal(t, ApiServiceName, env[UpstreamHostEnvKey])
 }
 
 func TestDecodeJsonb(t *testing.T) {

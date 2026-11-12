@@ -64,13 +64,13 @@ func TestRedactTextUsesUTF8SafeIdempotentLimit(t *testing.T) {
 func TestExecutionScriptDisplayPreservesAuditIdentity(t *testing.T) {
 	raw := "/checks/gpu_hsl_link_010.sh"
 	record := ExecutionErrorRecord{MonitorID: "010", Script: raw}
-	for _, platform := range []string{"hcu", "amd"} {
+	for _, platform := range []string{"hcu", "legacy"} {
 		t.Setenv("PRIMUS_SAFE_PLATFORM", platform)
 		got := ExecutionScriptDisplay(record)
 		if platform == "hcu" && got != "HSL link check (monitor 010)" {
 			t.Fatalf("unexpected label: %s", got)
 		}
-		if platform == "amd" && got != filepath.Base(raw) {
+		if platform == "legacy" && got != filepath.Base(raw) {
 			t.Fatalf("legacy label changed: %s", got)
 		}
 		if record.Script != raw {

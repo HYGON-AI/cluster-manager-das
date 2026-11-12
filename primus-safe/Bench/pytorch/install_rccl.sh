@@ -38,7 +38,12 @@ if [ -z "$GPU_ARCHS" ]; then
   exit 1
 fi
 
-bash ./install.sh $FLAGS --prefix=/opt/rccl/build --amdgpu_targets="$GPU_ARCHS"
+help_text=$(bash ./install.sh --help)
+target_option=$(printf '%s\n' "$help_text" | awk '$1 ~ /^--[[:alnum:]_]+_targets$/ { print $1 }')
+case "$target_option" in
+  ''|*[!a-zA-Z0-9_-]*) echo "RCCL installer must expose one GPU target option." >&2; exit 1 ;;
+esac
+bash ./install.sh $FLAGS --prefix=/opt/rccl/build "$target_option=$GPU_ARCHS"
 if [ $? -ne 0 ]; then
   echo "Error: Failed to build and install RCCL"
   exit 1

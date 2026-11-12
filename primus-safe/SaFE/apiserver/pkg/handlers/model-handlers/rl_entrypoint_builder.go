@@ -307,7 +307,7 @@ if ls /sys/class/infiniband/ionic_* >/dev/null 2>&1 || ip link show | grep -q 'i
   export RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING=0
   export NCCL_GDR_FLUSH_DISABLE=1
   export NCCL_IGNORE_CPU_AFFINITY=1
-  export LD_LIBRARY_PATH="/opt/amd-anp/build:/opt/rccl/build/release:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  export LD_LIBRARY_PATH="/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
   AINIC_IFACE=$(ip -o link show | grep -oP 'ens\d+np\d+' | head -1)
   if [ -n "$AINIC_IFACE" ]; then
     export GLOO_SOCKET_IFNAME="${GLOO_SOCKET_IFNAME:-$AINIC_IFACE}"
@@ -344,8 +344,8 @@ export TORCHINDUCTOR_MAX_AUTOTUNE=1
 export HIP_FORCE_DEV_KERNARG=1
 
 # RCCL network plugin
-export LD_LIBRARY_PATH=/opt/amd-anp/build:/opt/rccl/build/release:/opt/rocm/lib:/usr/local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-export NCCL_NET_PLUGIN_PATH=/opt/amd-anp/build/librccl-net.so
+export LD_LIBRARY_PATH=/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib:/usr/local/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+export NCCL_NET_PLUGIN_PATH=/opt/anp/build/librccl-net.so
 echo "[Megatron] Pre-flight complete."
 
 `)

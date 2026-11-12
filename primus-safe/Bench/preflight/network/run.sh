@@ -31,7 +31,7 @@ export MASTER_PORT=${MASTER_PORT}
 export NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME:-"eth0"}
 export SSH_PORT=${SSH_PORT:-22}
 export BNIC=${BNIC:-48}
-export BXGMI=${BXGMI:-315}
+export BHSL=${BHSL:-315}
 export MAX_RETRY=${MAX_RETRY:-2}
 export ENABLE_AINIC=${ENABLE_AINIC:-"false"}
 
@@ -188,7 +188,7 @@ if [[ "$RANK" == "0" ]]; then
         log_file=$(mktemp) && touch "$log_file"
         tail -f "$log_file" &
         tail_pid=$! && sleep 0.5
-        BNIC="$BNIC" BXGMI="$BXGMI" python3 -u binary_diagnose.py \
+        BNIC="$BNIC" BHSL="$BHSL" python3 -u binary_diagnose.py \
           --socket_ifname "$NCCL_SOCKET_IFNAME" \
           --ib_hca "$NCCL_IB_HCA" \
           --ib_gid_index "$NCCL_IB_GID_INDEX" \

@@ -27,7 +27,7 @@ import (
 
 const (
 	DefaultTimeout       = 300
-	ExpectedMonitorCount = 59
+	ExpectedMonitorCount = 60
 	MonitorIDRule        = `^[0-9]{3}$`
 )
 
@@ -280,7 +280,7 @@ func (b *Bundle) Validate(scriptDir string) error {
 		}
 		ids[config.ID] = name
 		if _, expected := expectedIDs[config.ID]; !expected {
-			return fmt.Errorf("monitor %s id is outside the 59-ID HCU contract", config.ID)
+			return fmt.Errorf("monitor %s id is outside the 60-ID HCU contract", config.ID)
 		}
 		if prior, duplicate := scripts[config.Script]; duplicate {
 			return fmt.Errorf("duplicate script %s in %s and %s", config.Script, prior, name)
@@ -313,7 +313,7 @@ func (b *Bundle) Validate(scriptDir string) error {
 		}
 	}
 	if len(ids) != len(expectedIDs) {
-		return fmt.Errorf("configured IDs do not exactly cover the 59-ID HCU contract")
+		return fmt.Errorf("configured IDs do not exactly cover the 60-ID HCU contract")
 	}
 	return nil
 }
@@ -345,7 +345,7 @@ func expectedMonitorIDs() map[string]struct{} {
 	for value := 101; value <= 125; value++ {
 		result[fmt.Sprintf("%03d", value)] = struct{}{}
 	}
-	for value := 201; value <= 210; value++ {
+	for value := 201; value <= 211; value++ {
 		result[fmt.Sprintf("%03d", value)] = struct{}{}
 	}
 	for value := 301; value <= 309; value++ {
@@ -364,7 +364,7 @@ func canonicalDigest(value interface{}) (string, error) {
 }
 
 // ValidateIntegratedPolicyDirectory computes the same digest as
-// hack/config_tool.py from the 59 script policies in a live flat ConfigMap.
+// hack/config_tool.py from the 60 script policies in a live flat ConfigMap.
 // Primus-SaFE extension entries (501/502/Kubernetes conditions) are ignored.
 func ValidateIntegratedPolicyDirectory(path, expectedDigest string) error {
 	generationDir, token, projected, err := resolveGeneration(path)

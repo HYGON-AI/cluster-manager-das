@@ -17,8 +17,7 @@ metadata:
 data:
   grafana-operator.json: |-
 {{- $dashboard := .Files.Get "files/dashboard.json" }}
-{{- if eq (default "hcu" .Values.acceleratorPlatform) "amd" }}
-{{- $dashboard = replace "HSL Bandwidth" "XGMI Bandwidth" $dashboard }}
+{{- if eq (default "hcu" .Values.acceleratorPlatform) "legacy" }}
 {{- end }}
 {{- $dashboard | nindent 4 }}
 {{- end -}}

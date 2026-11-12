@@ -60,8 +60,8 @@ func GetOrCreatePlatformKey(ctx context.Context, db dbclient.Interface, userId, 
 		return "", commonerrors.NewInternalError("failed to generate platform key")
 	}
 
-	secret := getCryptoSecret()
-	hashedKey := hashPlainToken(plainToken, secret)
+	secret := GetApiKeySecret()
+	hashedKey := HashApiKey(plainToken, secret)
 	keyHint := generateKeyHint(plainToken)
 	encryptedKey, err := encryptPlainToken(plainToken, secret)
 	if err != nil {
@@ -109,7 +109,7 @@ func decryptPlatformRecord(record *dbclient.ApiKey, userId string) (string, erro
 	if record.EncryptedKey == nil || *record.EncryptedKey == "" {
 		return "", commonerrors.NewInternalError("platform key has no encrypted value")
 	}
-	plaintext, err := decryptPlainToken(*record.EncryptedKey, getCryptoSecret())
+	plaintext, err := decryptPlainToken(*record.EncryptedKey, GetApiKeySecret())
 	if err != nil {
 		klog.ErrorS(err, "failed to decrypt platform key", "userId", userId)
 		return "", commonerrors.NewInternalError("failed to decrypt platform key")
@@ -131,7 +131,8 @@ func setStoredKeyHash(record *dbclient.ApiKey, hashed string) {
 	record.ApiKey = hashed
 }
 
-func getCryptoSecret() []byte {
+// GetApiKeySecret returns the configured key used to hash API keys.
+func GetApiKeySecret() []byte {
 	secret := commonconfig.GetCryptoKey()
 	if secret == "" {
 		return nil
@@ -148,7 +149,8 @@ func generatePlainToken() (string, error) {
 	return tokenPrefix + encoded, nil
 }
 
-func hashPlainToken(plainToken string, secret []byte) string {
+// HashApiKey returns the persisted hash used to look up API keys.
+func HashApiKey(plainToken string, secret []byte) string {
 	if len(secret) == 0 {
 		hash := sha256.Sum256([]byte(plainToken))
 		return hex.EncodeToString(hash[:])

@@ -495,7 +495,7 @@ func GetDynamoBackendFramework(w *v1.Workload) string {
 }
 
 // IsInferaDeployment returns true if the workload is an InferaDeployment.
-// InferaDeployment renders a infera.amd.com/v1alpha1 InferaDeployment
+// InferaDeployment renders an InferaDeployment using the operator API
 // reconciled by the standalone Infera operator (the Infera analogue of
 // DynamoDeployment). Roles/KV-backend/framework reuse the Dynamo constants.
 func IsInferaDeployment(w *v1.Workload) bool {

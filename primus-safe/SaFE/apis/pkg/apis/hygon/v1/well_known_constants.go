@@ -20,10 +20,10 @@ const (
 	DisplayNameLabel = PrimusSafePrefix + "display.name"
 	// HygonHcuResourceName is the preferred Kubernetes extended-resource key for Hygon HCU devices.
 	HygonHcuResourceName = "hygon.com/hcu"
-	// LegacyAmdGpuResourceName remains available for existing AMD GPU clusters and manifests.
-	LegacyAmdGpuResourceName = "amd.com/gpu"
+	// LegacyGpuResourceName remains available for existing legacy GPU clusters and manifests.
+	LegacyGpuResourceName = "amd.com/gpu"
 	// Corresponding accelerator resource name in Kubernetes ResourceList, e.g. hygon.com/hcu,
-	// amd.com/gpu, or nvidia.com/gpu. The annotation and API field keep their gpu names for compatibility.
+	// other device-plugin resource keys. The annotation and API field keep their gpu names for compatibility.
 	GpuResourceNameAnnotation = PrimusSafePrefix + "gpu.resource.name"
 	GpuProductAnnotation      = PrimusSafePrefix + "gpu.product"
 	// the label for Control-plane node
@@ -200,7 +200,7 @@ const (
 
 	// infera (InferaDeployment workload kind). The Infera analogue
 	// of the dynamo.* annotations above: same semantics, but the dispatcher
-	// renders a infera.amd.com/v1alpha1 InferaDeployment reconciled by the
+	// renders an InferaDeployment using the operator API reconciled by the
 	// standalone Infera operator (no upstream nvidia.com dynamo operator).
 	InferaPrefix = PrimusSafePrefix + "infera."
 	// service-roles: comma-separated role names positionally matching

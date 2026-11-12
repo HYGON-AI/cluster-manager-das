@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 
 import unittest
+import json
+import re
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -34,14 +39,14 @@ class LifecycleWiringTest(unittest.TestCase):
         standalone = self.text("deploy/standalone/install.sh")
         integrated = self.text("deploy/integrated/install.sh")
         for script in (migration, standalone, integrated):
-            self.assertIn("faults.amd.com", script)
+            self.assertIn("hack/fault_api.py", script)
             self.assertNotIn('spec.names.kind=="Fault"', script)
             self.assertNotIn("kubectl get faults -A", script)
         self.assertIn("Fault no longer has provable Node Agent ownership", migration)
         self.assertIn("kubectl_delete_uid.py", migration)
         self.assertIn('--resource-version "${current_rv}"', migration)
-        self.assertIn("--api-version amd.com/v1 --kind Fault", migration)
-        self.assertNotIn('kubectl delete "${FAULT_RESOURCE}"', migration)
+        self.assertIn('--api-version "${fault_version}" --kind Fault', migration)
+        self.assertNotIn('kubectl delete "${fault_resource}"', migration)
 
     def test_migration_quiescence_detects_renamed_writers_and_consumers(self):
         migration = self.text("deploy/standalone/prepare-node-agent-migration.sh")
@@ -199,13 +204,14 @@ class LifecycleWiringTest(unittest.TestCase):
             self.assertNotIn(forbidden, common)
             self.assertNotIn(forbidden, standalone)
             self.assertNotIn(forbidden, integrated)
-        for relative in ("../bootstrap/install.sh", "../bootstrap/upgrade.sh", "../bootstrap/cd-deploy.sh"):
-            wrapper = self.text(relative)
-            self.assertNotIn("node_agent_build_digest", wrapper)
-            self.assertNotIn("node_agent_image_id", wrapper)
-            self.assertNotIn("node_agent_image_tar_sha256", wrapper)
-            self.assertNotIn("node_agent_image_attestation_dir", wrapper)
-            self.assertIn("registry node-agent image pull policy must be IfNotPresent or Always", wrapper)
+        wrapper = self.text("../bootstrap/node-agent-upgrade.sh")
+        self.assertIn("registry node-agent image pull policy must be IfNotPresent or Always", wrapper)
+        self.assertIn("offline node-agent image pull policy must be IfNotPresent or Never", wrapper)
+        for relative in ("../bootstrap/install.sh", "../bootstrap/upgrade.sh",
+                         "../bootstrap/cd-deploy.sh", "../bootstrap/node-agent-upgrade.sh",
+                         "../addons/install-builtin.sh"):
+            for forbidden in ("build_digest", "image_id", "image_tar_sha256", "image_attestation_dir"):
+                self.assertNotIn(f"node_agent_{forbidden}", self.text(relative))
 
     def test_build_publishes_only_one_image_tar(self):
         build = self.text("deploy/standalone/build-bundle.sh")
@@ -349,8 +355,7 @@ class LifecycleWiringTest(unittest.TestCase):
         script = self.text("deploy/integrated/prove-resource-manager.sh")
         self.assertIn("faults.hygon.com", script)
         self.assertIn("fault.hygon.com", script)
-        self.assertNotIn("faults.amd.com", script)
-        self.assertNotIn("fault.amd.com", script)
+        self.assertEqual({"faults.hygon.com", "fault.hygon.com"}, set(re.findall(r"\bfaults?\.[a-z0-9.-]+", script)))
         self.assertNotIn('fault.hygon.com "${fault_name}" -n', script)
 
     def test_integrated_rollout_binds_the_actual_rm_canary_receipt(self):
@@ -430,35 +435,48 @@ class LifecycleWiringTest(unittest.TestCase):
     def test_cd_node_agent_overrides_reach_local_upgrade(self):
         cd = self.text("../bootstrap/cd-deploy.sh")
         upgrade = self.text("../bootstrap/upgrade.sh")
-        flag = "PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE"
-        self.assertIn(f"export {flag}=1", cd)
-        self.assertIn(f'${{{flag}:-0}}', upgrade)
-        fields = (
-            "RDMA_NAME",
-            "NODE_SELECTOR",
-            "IMAGE",
-            "IMAGE_REGISTRY",
-            "IMAGE_REFERENCE",
-            "IMAGE_PULL_SECRET",
-            "IMAGE_PULL_POLICY",
-            "IMAGE_MODE",
-            "STATE_ROOT",
-            "JOURNAL_DIR",
-        )
-        for field in fields:
-            variable = f"PRIMUS_SAFE_CD_NODE_AGENT_{field}"
-            self.assertIn(f'export {variable}="', cd)
-            self.assertIn(f'${{{variable}-}}', upgrade)
-
+        self.assertIn("export PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE=1", cd)
+        self.assertIn("export PRIMUS_SAFE_CD_NODE_AGENT_TAGS=", cd)
+        self.assertIn("export PRIMUS_SAFE_CD_NODE_AGENT_IMAGE=", cd)
         source = upgrade.index("source .env")
-        overlay = upgrade.index(f'${{{flag}:-0}}')
-        build = upgrade.index("build_node_agent_wrapper_args", overlay)
+        build = upgrade.index("build_node_agent_wrapper_args", source)
         prepare = upgrade.index("node_agent_prepare_policy", build)
-        rollout = upgrade.index("node_agent_rollout_integrated", prepare)
-        self.assertLess(source, overlay)
-        self.assertLess(overlay, build)
-        self.assertLess(build, prepare)
-        self.assertLess(prepare, rollout)
+        parent = upgrade.index('install_or_upgrade_helm_chart "$chart_name"', prepare)
+        rollout = upgrade.index("node_agent_rollout_integrated", parent)
+        self.assertLess(source, build)
+        self.assertLess(prepare, parent)
+        self.assertLess(parent, rollout)
+        self.assertNotIn("upgrade -i node-agent", cd)
+
+        # Model the persisted values and a CD request that changes the target
+        # image and intentionally clears an existing pull secret.
+        live = {"node_agent": {
+            "node_selector": {"hygon.com/hcu": True},
+            "image_reference": "site/node-agent:sha256-0123456789ab",
+            "image_mode": "offline", "image_pull_policy": "IfNotPresent",
+            "image_pull_secret": "old-secret", "rdma_name": "rdma/hca",
+            "state_root": "/public/demo/node-agent/state",
+            "journal_root": "/public/demo/node-agent/journal",
+        }}
+        helper = ROOT.parent / "bootstrap" / "node-agent-upgrade.sh"
+        env = {**os.environ, "AGENT_LIVE_VALUES": json.dumps(live),
+               "PRIMUS_SAFE_CD_NODE_AGENT_OVERRIDE": "1",
+               "PRIMUS_SAFE_CD_NODE_AGENT_TAGS": "image_pull_secret=;node_selector=role=trainer",
+               "PRIMUS_SAFE_CD_NODE_AGENT_IMAGE": "site/node-agent:sha256-abcdef012345"}
+        script = r'''source "$1"
+NAMESPACE=primus-safe
+helm() { printf '%s' "$AGENT_LIVE_VALUES"; }
+build_node_agent_wrapper_args "$2/values.json" "$2/options"
+printf '%s\0' "${NODE_AGENT_WRAPPER_ARGS[@]}"
+'''
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(["bash", "-ec", script, "bash", str(helper), tmp],
+                                    env=env, check=True, capture_output=True)
+        argv = result.stdout.decode().split("\0")[:-1]
+        for flag, expected in (("--image", env["PRIMUS_SAFE_CD_NODE_AGENT_IMAGE"]),
+                               ("--image-pull-secret", ""), ("--selector", "role=trainer"),
+                               ("--rdma-name", "rdma/hca")):
+            self.assertEqual(argv[argv.index(flag) + 1], expected)
 
     def test_parent_installer_does_not_echo_secret_values(self):
         install = self.text("../bootstrap/install.sh")

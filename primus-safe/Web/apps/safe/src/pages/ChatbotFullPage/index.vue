@@ -410,14 +410,14 @@
                       v-model="message.customReason"
                       type="text"
                       :placeholder="$t('chatbotfullpage.pages_chatbotfullpage_index.add_custom_reason_cceca33e')"
-                      @keypress.enter="addCustomFeedbackReason(message)"
+                      @keypress.enter="appendFeedbackReason(message)"
                       class="custom-reason-input"
                     />
                     <el-button
                       v-if="message.customReason?.trim()"
                       size="small"
                       type="primary"
-                      @click="addCustomFeedbackReason(message)"
+                      @click="appendFeedbackReason(message)"
                     > {{ $t('chatbotfullpage.pages_chatbotfullpage_index.add_61cc55aa') }} </el-button>
                   </div>
                 </div>
@@ -1858,7 +1858,7 @@ const toggleFeedbackReason = (message: Message, reason: string) => {
 }
 
 // Add custom feedback reason
-const addCustomFeedbackReason = (message: Message) => {
+const appendFeedbackReason = (message: Message) => {
   const customReason = message.customReason?.trim()
   if (!customReason) return
 

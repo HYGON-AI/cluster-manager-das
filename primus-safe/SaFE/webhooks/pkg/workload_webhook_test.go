@@ -700,7 +700,7 @@ func TestValidateCronJobs(t *testing.T) {
 }
 
 func TestMutateResources(t *testing.T) {
-	gpuResourceName := "amd.com/gpu"
+	gpuResourceName := "hygon.com/hcu"
 	workspaceWithGpu := &v1.Workspace{
 		ObjectMeta: metav1.ObjectMeta{
 			Annotations: map[string]string{
@@ -1089,7 +1089,7 @@ func TestMutateStickyNodes_AllConditionsPass(t *testing.T) {
 func TestValidateResourceEnough_CpuFlavorWithGpuRequest(t *testing.T) {
 	// NodeFlavor: CPU-only (no GPU)
 	nf := &v1.NodeFlavor{
-		ObjectMeta: metav1.ObjectMeta{Name: "amd-cpu"},
+		ObjectMeta: metav1.ObjectMeta{Name: "test-cpu"},
 		Spec: v1.NodeFlavorSpec{
 			Cpu:    v1.CpuChip{Quantity: resource.MustParse("32")},
 			Memory: resource.MustParse("256Gi"),
@@ -1109,7 +1109,7 @@ func TestValidateResourceEnough_CpuFlavorWithGpuRequest(t *testing.T) {
 			res: &v1.WorkloadResource{
 				CPU:              "1",
 				GPU:              "1",
-				GPUName:          "amd.com/gpu",
+				GPUName:          "hygon.com/hcu",
 				Memory:           "2Gi",
 				SharedMemory:     "1Gi",
 				EphemeralStorage: "3Gi",
@@ -1291,7 +1291,7 @@ func TestWorkspaceMutateCommonGpuProductError(t *testing.T) {
 	m := &WorkspaceMutator{Client: c}
 	ws := validWorkspace("ws1")
 	ws.Spec.NodeFlavor = "missing"
-	v1.SetAnnotation(ws, v1.GpuResourceNameAnnotation, "amd.com/gpu") // skip mutateByNodeFlavor lookup
+	v1.SetAnnotation(ws, v1.GpuResourceNameAnnotation, "hygon.com/hcu") // skip mutateByNodeFlavor lookup
 	assert.Assert(t, m.mutateOnCreation(context.Background(), ws) != nil)
 }
 
@@ -1608,7 +1608,7 @@ func TestOpsJobMutateJobSpecWithResource(t *testing.T) {
 		},
 	}
 	m.mutateJobSpec(context.Background(), job)
-	assert.Equal(t, job.Spec.Resource.GPUName, common.HygonHcu)
+	assert.Equal(t, job.Spec.Resource.GPUName, flavor.Spec.Gpu.ResourceName)
 	assert.Equal(t, job.Spec.Resource.Replica, 1)
 }
 
@@ -1978,7 +1978,7 @@ func TestNodeRichMutate(t *testing.T) {
 	node.Spec.Cluster = pointer.String("cluster1")
 	v1.SetLabel(node, v1.NodeFlavorIdLabel, "flavor1")
 	assert.Assert(t, m.mutateOnCreation(context.Background(), node))
-	assert.Equal(t, v1.GetGpuResourceName(node), common.HygonHcu)
+	assert.Equal(t, v1.GetGpuResourceName(node), gpuFlavor("flavor1").Spec.Gpu.ResourceName)
 }
 
 // TestWorkloadValidateServiceNodePort covers nodePort service validation branches.

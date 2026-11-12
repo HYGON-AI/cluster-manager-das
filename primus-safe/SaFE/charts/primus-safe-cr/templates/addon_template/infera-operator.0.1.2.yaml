@@ -3,7 +3,7 @@
 # See LICENSE for license information.
 #
 # Infera operator addon — reconciles InferaDeployment
-# (infera.amd.com/v1alpha1) into Deployments / LeaderWorkerSets for the
+# (the Infera operator API) into Deployments / LeaderWorkerSets for the
 # InferaDeployment workload kind. Standalone (no NVIDIA dynamo operator).
 #
 # GAIE (Gateway API Inference Extension): when a deployment sets

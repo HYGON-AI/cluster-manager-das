@@ -25,7 +25,7 @@ SCHEMA_VERSION = "primus-safe.node-agent.config/v1"
 MONITOR_IDS = {
     *(f"{value:03d}" for value in range(1, 16)),
     *(f"{value:03d}" for value in range(101, 126)),
-    *(f"{value:03d}" for value in range(201, 211)),
+    *(f"{value:03d}" for value in range(201, 212)),
     *(f"{value:03d}" for value in range(301, 310)),
 }
 CRON_RE = re.compile(r"^@every\s+[1-9][0-9]*(?:ms|s|m|h)$")
@@ -91,9 +91,9 @@ def validate_bundle(module_root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     policies = policy_doc.get("policies")
     if not isinstance(monitors, dict) or not isinstance(policies, dict):
         raise ConfigError("monitors and policies must be objects")
-    if len(monitors) != 59 or len(policies) != 59:
+    if len(monitors) != 60 or len(policies) != 60:
         raise ConfigError(
-            f"expected 59 monitors and policies, got {len(monitors)} and {len(policies)}"
+            f"expected 60 monitors and policies, got {len(monitors)} and {len(policies)}"
         )
 
     monitor_ids: set[str] = set()
@@ -154,7 +154,7 @@ def validate_bundle(module_root: Path) -> tuple[dict[str, Any], dict[str, Any]]:
         policy_ids.add(policy_id)
 
     if monitor_ids != MONITOR_IDS or policy_ids != MONITOR_IDS:
-        raise ConfigError("configured IDs do not exactly cover the 59-ID HCU contract")
+        raise ConfigError("configured IDs do not exactly cover the 60-ID HCU contract")
 
     expected_policy_digest = sha256(policies)
     expected_revision = sha256({"monitors": monitors, "policies": policies})
@@ -322,7 +322,7 @@ def main() -> int:
         print(policy_doc["revision"])
     else:
         print(
-            "validated 59 HCU monitors; "
+            "validated 60 HCU monitors; "
             f"revision={policy_doc['revision']} "
             f"scriptPolicyDigest={policy_doc['scriptPolicyDigest']}"
         )

@@ -47,7 +47,7 @@ cleanup: delete the bench job via its row action
 
 For deeper, standalone hardware/performance benchmarking outside the platform, use **Primus-Bench**
 (bare-metal / SLURM / Kubernetes) — see
-[`Bench/README.md`](https://github.com/AMD-AGI/Primus-SaFE/blob/main/Bench/README.md).
+[`Bench/README.md`](https://github.com/HYGON-AI/cluster-manager-das/blob/feat/vendor-primus-safe/primus-safe/Bench/README.md).
 
 ## In-flight monitoring
 

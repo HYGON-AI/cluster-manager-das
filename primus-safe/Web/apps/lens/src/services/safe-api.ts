@@ -61,28 +61,28 @@ export interface WorkspaceDetail {
   managers: any[]
   isDefault: boolean
   totalQuota: {
-    'amd.com/gpu': number
+    [resourceName: string]: number
     cpu: number
     'ephemeral-storage': number
     memory: number
     'rdma/hca': number
   }
   availQuota: {
-    'amd.com/gpu': number
+    [resourceName: string]: number
     cpu: number
     'ephemeral-storage': number
     memory: number
     'rdma/hca': number
   }
   abnormalQuota: {
-    'amd.com/gpu': number
+    [resourceName: string]: number
     cpu: number
     'ephemeral-storage': number
     memory: number
     'rdma/hca': number
   }
   usedQuota: {
-    'amd.com/gpu': number
+    [resourceName: string]: number
     cpu: number
     'ephemeral-storage': number
     memory: number

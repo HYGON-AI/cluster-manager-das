@@ -63,7 +63,7 @@ func TestCvtToAddonTemplateResponseItem(t *testing.T) {
 			},
 		},
 		{
-			name: "required template with AMD GPU",
+			name: "required template with legacy GPU",
 			template: &v1.AddonTemplate{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:              "rocm-driver",
@@ -73,8 +73,8 @@ func TestCvtToAddonTemplateResponseItem(t *testing.T) {
 					Type:        v1.AddonTemplateHelm,
 					Category:    "Driver",
 					Version:     "5.7.0",
-					Description: "AMD ROCm driver",
-					GpuChip:     v1.AmdGpuChip,
+					Description: "ROCm driver",
+					GpuChip:     v1.LegacyGpuChip,
 					Required:    true,
 				},
 			},
@@ -82,7 +82,7 @@ func TestCvtToAddonTemplateResponseItem(t *testing.T) {
 				assert.Equal(t, "rocm-driver", result.AddonTemplateId)
 				assert.Equal(t, "Driver", result.Category)
 				assert.Equal(t, "5.7.0", result.Version)
-				assert.Equal(t, string(v1.AmdGpuChip), result.GpuChip)
+				assert.Equal(t, string(v1.LegacyGpuChip), result.GpuChip)
 				assert.True(t, result.Required)
 			},
 		},

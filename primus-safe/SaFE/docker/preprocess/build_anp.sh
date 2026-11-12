@@ -6,7 +6,7 @@
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 # See LICENSE for license information.
 #
-# This script is called by build_ainic.sh with AMD_ANP_VERSION and ROCM_VERSION
+# This script is called by build_ainic.sh with ANP_VERSION and ROCM_VERSION
 #
 
 # BEGIN PRIMUS HCU DISPLAY ADAPTER
@@ -14,10 +14,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -41,8 +41,8 @@ _primus_display_run() {
 set -e
 
 # Check required parameters
-if [ -z "${AMD_ANP_VERSION}" ]; then
-  echo "$(_primus_platform_text "Error: AMD_ANP_VERSION not specified." "Error: ANP version is not configured for HCU.")"
+if [ -z "${ANP_VERSION}" ]; then
+  echo "$(_primus_platform_text "Error: ANP_VERSION not specified." "Error: ANP version is not configured for HCU.")"
   exit 1
 fi
 
@@ -177,7 +177,12 @@ if [ ! -d "${WORKDIR}/rccl" ]; then
   else
     export CMAKE_POLICY_VERSION_MINIMUM=3.5
     _start=$(date +%s)
-    if ! ./install.sh -j ${NPROC} -l --prefix build/ ${RCCL_FLAGS} --amdgpu_targets="${GFX_ARCH}" >/dev/null 2>&1; then
+    help_text=$(bash ./install.sh --help)
+    target_option=$(printf '%s\n' "$help_text" | awk '$1 ~ /^--[[:alnum:]_]+_targets$/ { print $1 }')
+    case "$target_option" in
+      ''|*[!a-zA-Z0-9_-]*) echo "RCCL installer must expose one GPU target option." >&2; exit 1 ;;
+    esac
+    if ! ./install.sh -j ${NPROC} -l --prefix build/ ${RCCL_FLAGS} "$target_option=$GFX_ARCH" >/dev/null 2>&1; then
       echo "Error: Failed to build RCCL."
       exit 1
     fi
@@ -190,23 +195,23 @@ echo "Install RCCL (${RCCL_TAG}) successfully, RCCL_HOME: ${RCCL_HOME}"
 
 
 # ---------------------------------------------------------------------------
-# Build AMD ANP
+# Build the ANP plugin
 # ---------------------------------------------------------------------------
 
-ANP_DIR="amd-anp"
-# Check if amd-anp directory already exists
+ANP_DIR="anp"
+# Check if ANP source directory already exists
 if [ -d "${WORKDIR}/${ANP_DIR}" ]; then
   exit 0
 fi
 
 cd ${WORKDIR}
 # Install dependencies - add the AINIC Pensando repository and install libionic-dev
-echo "$(_primus_platform_text "Adding AMD AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}..." "Adding HCU AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}...")"
+echo "$(_primus_platform_text "Adding legacy AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}..." "Adding HCU AINIC pensando repository for driver version ${AINIC_DRIVER_VERSION}...")"
 
 # Add repository with trusted=yes to bypass GPG signature verification
 # This is consistent with using --allow-unauthenticated for apt-get install
-echo "deb [arch=amd64 trusted=yes] https://repo.radeon.com/amdainic/pensando/ubuntu/${AINIC_DRIVER_VERSION} jammy main" \
-    > /etc/apt/sources.list.d/amdainic-pensando.list
+echo "deb [arch=$(dpkg --print-architecture) trusted=yes] https://repo.radeon.com/amdainic/pensando/ubuntu/${AINIC_DRIVER_VERSION} jammy main" \
+    > /etc/apt/sources.list.d/primus-ainic-pensando.list
 
 apt-get update >/dev/null 2>&1
 if [ $? -ne 0 ]; then
@@ -220,26 +225,26 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-# Get AMD ANP from /shared-data: /shared-data/apps/amd-anp/${AMD_ANP_VERSION} (e.g. v1.3.0)
-ANP_SRC=""
-if [ -d "/shared-data/apps/amd-anp/${AMD_ANP_VERSION}" ]; then
-  ANP_SRC="/shared-data/apps/amd-anp/${AMD_ANP_VERSION}"
+# Read cached ANP sources from /shared-data: /shared-data/apps/anp/${ANP_VERSION} (e.g. v1.3.0)
+ANP_SRC="${ANP_SOURCE_CACHE:-/shared-data/apps/anp}/${ANP_VERSION}"
+if [ ! -d "$ANP_SRC" ]; then
+  ANP_SRC=""
 fi
 
 if [ -n "${ANP_SRC}" ]; then
-  echo "$(_primus_platform_text "Using AMD ANP from /shared-data/apps/amd-anp" "Using cached ANP sources for HCU")"
-  cp -r "${ANP_SRC}" "${WORKDIR}/amd-anp"
+  echo "$(_primus_platform_text "Using legacy ANP from /shared-data/apps/anp" "Using cached ANP sources for HCU")"
+  cp -r "${ANP_SRC}" "${WORKDIR}/${ANP_DIR}"
 else
-  echo "$(_primus_platform_text "Cloning AMD ANP repository..." "Cloning HCU ANP repository...")"
+  echo "$(_primus_platform_text "Cloning legacy ANP repository..." "Cloning HCU ANP repository...")"
   _anp_retries=3
   _anp_attempt=1
   while [ $_anp_attempt -le $_anp_retries ]; do
-    if _primus_display_run "ANP source download" git clone -q https://github.com/rocm/amd-anp.git; then
+    if _primus_display_run "ANP source download" git clone -q https://github.com/rocm/amd-anp.git "$ANP_DIR"; then
       break
     fi
-    rm -rf amd-anp
+    rm -rf "$ANP_DIR"
     if [ $_anp_attempt -eq $_anp_retries ]; then
-      echo "$(_primus_platform_text "Error: Failed to clone AMD ANP repository after $_anp_retries attempts." "Error: Failed to clone HCU ANP repository after $_anp_retries attempts.")"
+      echo "$(_primus_platform_text "Error: Failed to clone legacy ANP repository after $_anp_retries attempts." "Error: Failed to clone HCU ANP repository after $_anp_retries attempts.")"
       exit 1
     fi
     echo "Retrying in 5 seconds..."
@@ -247,27 +252,27 @@ else
     _anp_attempt=$((_anp_attempt + 1))
   done
 
-  cd amd-anp
-  echo "$(_primus_platform_text "Checking out version amd-anp-${AMD_ANP_VERSION}..." "Checking out ANP version ${AMD_ANP_VERSION}...")"
-  if ! git checkout -q tags/${AMD_ANP_VERSION}; then
-    echo "Error: Failed to checkout tag ${AMD_ANP_VERSION}."
+  cd "$ANP_DIR"
+  echo "Checking out ANP version ${ANP_VERSION}..."
+  if ! git checkout -q tags/${ANP_VERSION}; then
+    echo "Error: Failed to checkout tag ${ANP_VERSION}."
     exit 1
   fi
   cd ${WORKDIR}
 fi
 
-cd amd-anp
+cd "$ANP_DIR"
 # Prebuilt: has build/librccl-anp.so or build/librccl-net.so (skip build when no GPU)
 if [ -f "./build/librccl-anp.so" ] || [ -f "./build/librccl-net.so" ]; then
-  echo "$(_primus_platform_text "AMD ANP prebuilt found in shared-data, skipping build." "HCU ANP prebuilt found in shared-data, skipping build.")"
+  echo "$(_primus_platform_text "legacy ANP prebuilt found in shared-data, skipping build." "HCU ANP prebuilt found in shared-data, skipping build.")"
 else
   GFX_ARCH=$(get_gfx_arch)
   if ! grep -q "offload-arch=${GFX_ARCH}" ./Makefile 2>/dev/null; then
     sed -i "5a CFLAGS += --offload-arch=${GFX_ARCH}" ./Makefile
   fi
-  echo "$(_primus_platform_text "Building AMD ANP driver..." "Building HCU ANP driver...")"
+  echo "$(_primus_platform_text "Building legacy ANP driver..." "Building HCU ANP driver...")"
   if ! make -j ${NPROC} ROCM_PATH=/opt/rocm RCCL_HOME=${RCCL_HOME} >/dev/null 2>&1; then
-    echo "$(_primus_platform_text "Error: Failed to build AMD ANP driver." "Error: Failed to build HCU ANP driver.")"
+    echo "$(_primus_platform_text "Error: Failed to build legacy ANP driver." "Error: Failed to build HCU ANP driver.")"
     exit 1
   fi
 fi

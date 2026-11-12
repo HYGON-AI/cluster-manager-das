@@ -55,6 +55,9 @@ if [[ "$COMPONENT" == node-agent ]]; then
 import yaml,sys
 v=yaml.safe_load(open('/input/values.yaml')) or {}
 a=v.get('installer') or {}; n=v.get('node_agent') or {}
+interval=n.get('nhc_interval_minutes',20)
+if type(interval) is not int or not 1 <= interval <= 153722867:
+ raise ValueError('node_agent.nhc_interval_minutes must be a positive integer within the scheduling range')
 values=[a.get('selector','hygon.com/hcu=true'),a.get('runtimeRoot',''),n.get('image_reference',''),n.get('image_mode','offline'),n.get('image_pull_policy','IfNotPresent'),n.get('rdma_name','rdma/hca_shared_devices_0'),n.get('image_pull_secret','')]
 for value in values:
  if not isinstance(value,str) or '\0' in value:raise ValueError('installer options must be strings without NUL')

@@ -50,7 +50,7 @@ var (
 // buildOptimizationResourceOverride returns the producer-side accelerator
 // request sent to Claw. Keep the generic gpu key because Brain consumes it.
 // When a concrete Kubernetes extended-resource key is known, emit only that
-// key; sending Hygon, AMD, and NVIDIA keys together would require all device
+// key; sending Hygon, legacy, and NVIDIA keys together would require all device
 // types on the same pod.
 func buildOptimizationResourceOverride(gpuCount, cpu, memoryGi int, gpuResourceName string) map[string]string {
 	acceleratorCount := fmt.Sprintf("%d", gpuCount)

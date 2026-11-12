@@ -2,13 +2,13 @@
 
 English | [简体中文](README-CN.md)
 
-Primus-SaFE provides Kubernetes training fault tolerance and observability for Hygon HCU clusters. This repository adapts [AMD's upstream Primus-SaFE](https://github.com/AMD-AGI/Primus-SaFE). This guide focuses on **distributed PyTorchJob training** and **Slime training on RayJob**: submitting jobs, configuring failure retries, investigating training failures, and viewing logs, resource charts, and node health in one console.
+Primus-SaFE provides Kubernetes training fault tolerance and observability for Hygon HCU clusters. This repository adapts [Advanced Micro Devices's upstream Primus-SaFE](third_party/provenance.json). This guide focuses on **distributed PyTorchJob training** and **Slime and verl training on RayJob**: submitting jobs, configuring failure retries, investigating training failures, and viewing logs, resource charts, and node health in one console.
 
 SaFE manages training through a `Workload`, then creates a Kubeflow `PyTorchJob` or KubeRay `RayJob`. Continuing from saved progress after a restart requires the training script to save and load checkpoints; the platform does not implement checkpoint recovery for the training framework.
 
 ## Licensing and HYGON contributions
 
-This fork is based on [AMD-AGI/Primus-SaFE](https://github.com/AMD-AGI/Primus-SaFE),
+This fork is based on [Advanced Micro Devices / Primus-SaFE](third_party/provenance.json),
 branch `main`, fixed upstream baseline `96275cea7ad9eddc91b852400c34275101f2d34c`.
 Modified by Hygon Information Technology Co., Ltd., 2026. HYGON contributions include
 HCU resource and scheduling adaptation, training recovery, log-analysis/notification
@@ -27,7 +27,7 @@ provenance or redistribution reviews are recorded in
 | Capability | How to use it | Where to view it |
 | --- | --- | --- |
 | PyTorch training fault tolerance | Create a PyTorch task, enable automatic restart, set the retry count, and configure checkpoint save/load in the training script | **Training → PyTorch** (`/training`) → task status, Timeline, Pods, and Logs |
-| Slime training fault tolerance | Submit the Slime command through RayJob, configure the shared restart budget, and persist training output | **Training → RayJob** (`/rayjob`) → task status, Timeline, Pods, and Logs |
+| RayJob training fault tolerance | Submit a Slime or verl command through RayJob, configure the shared restart budget, and persist training output | **Training → RayJob** (`/rayjob`) → task status, Timeline, Pods, and Logs |
 | Integration with existing cluster_manager log monitoring, parsing, and Feishu notifications | Connect the existing log pipeline, deploy `training-analysis` and `training-notification`, and enable task notifications | Task **Logs**, the fault timeline beside PyTorch logs, the **Training notifications** card, and Feishu messages |
 | Node screening before training, called Bench / benchmark testing in SaFE | Select candidate nodes and test suites, then use the results to select training nodes or exclude unhealthy ones | `/preflight` for system management or `/preflight/ws` for the workspace → test details, per-node results, reports, and logs |
 | TensorBoard for PyTorch | Enable TensorBoard and specify the actual training event directory | PyTorch task details → **TensorBoard** |
@@ -36,38 +36,9 @@ provenance or redistribution reviews are recorded in
 
 Menu labels follow the console language; use the paths above to locate each feature. Management menus require the corresponding permissions.
 
-## Download the source and submodules
+## Download the source
 
-Primus-SaFE references these projects as Git submodules:
-
-| Local path | Repository | Tracking branch | Recorded commit |
-| --- | --- | --- | --- |
-| `3rdparty/Megatron-LM-das` | [HYGON-AI/Megatron-LM-das](https://github.com/HYGON-AI/Megatron-LM-das) | `core_v0.18.2` | `52b4450c3ea3031615aa1e324334c5268a2ee6a7` |
-| `3rdparty/train-cookbook-das` | [HYGON-AI/train-cookbook-das](https://github.com/HYGON-AI/train-cookbook-das) | Default branch, `main` | `d46ae0ef4d821d6ecaa68a6f0ceb40ec3c00deb0` |
-
-For a fresh checkout, replace `<primus-safe-url>` with the URL of your Primus-SaFE repository:
-
-```bash
-git clone --recurse-submodules <primus-safe-url> primus-safe
-cd primus-safe
-```
-
-For an existing checkout, run from the repository root:
-
-```bash
-git submodule sync --recursive
-git submodule update --init --recursive -- 3rdparty/Megatron-LM-das 3rdparty/train-cookbook-das
-```
-
-The normal update command checks out the commits recorded by Primus-SaFE. It does not automatically select the latest remote code. To intentionally update the cookbook to the latest `main` commit, first check that its working tree has no local changes, then run:
-
-```bash
-git submodule update --remote -- 3rdparty/train-cookbook-das
-```
-
-A maintainer must then record the changed submodule pointer in Primus-SaFE for other users to receive that version. Downloading these dependencies requires no commits to either submodule repository.
-
-Back up existing local changes before initialization or updates; avoid `--force`. Local changes that have not been published to the submodule repository are not distributed by the submodule pointer.
+Clone the release repository and follow [INSTALL_SOURCE.md](INSTALL_SOURCE.md). PrimusBench provides hardware health, compute, network, and storage checks. Select **model** in the benchmark creation form and enter your training script path and image. The platform installation does not require the Megatron-LM-das or train-cookbook-das repositories.
 
 ## Clusters without HCU components
 
@@ -104,6 +75,8 @@ DRA is optional and is not part of the three-component installation above. Do no
 
 ## Installation and first use
 
+If you don’t have the image archives, you can build the Primus-SaFE images you need from source. Pick a component in the [image build guide](docs/image-build/README.md), then save the image as a tar file and import it using the installation steps below.
+
 Follow **[INSTALL_SOURCE.md](INSTALL_SOURCE.md)** for the complete installation procedure. That guide, currently written in Chinese, contains site parameters, image imports, training operators, platform deployment, component templates, and acceptance commands. Run its steps in order in the same Bash session. The outline is:
 
 1. **Prepare the environment:** an existing Kubernetes cluster, Hygon device drivers, and shared storage. Prepare kubectl, Helm, source packages, and offline images; set site paths, nodes, ingress address, and StorageClass in sections 1–2.
@@ -122,12 +95,13 @@ The examples in [`docs/examples/`](docs/examples/) cover console entrypoints and
 
 | Task | Console entrypoint reference | YAML for `kubectl apply` |
 | --- | --- | --- |
-| PyTorchJob | [`pytorchjob-entrypoint`](docs/examples/pytorchjob/pytorchjob-entrypoint) | [`pytorchjob-safe.yaml`](docs/examples/pytorchjob/pytorchjob-safe.yaml) |
-| Slime / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/rayjob-safe.yaml) |
+| Megatron / PyTorchJob | [`pytorchjob-entrypoint`](docs/examples/pytorchjob/pytorchjob-entrypoint) | [`pytorchjob-safe.yaml`](docs/examples/pytorchjob/pytorchjob-safe.yaml) |
+| Slime / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/slime/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/slime/rayjob-safe.yaml) |
+| verl / RayJob | [`rayjob-entrypoint`](docs/examples/rayjob/verl/rayjob-entrypoint) | [`rayjob-safe.yaml`](docs/examples/rayjob/verl/rayjob-safe.yaml) |
 
-RayJob also includes [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh), the Slime launcher referenced by the console example. Make the launcher and its framework dependencies available at the paths used inside the training container.
+RayJob also includes [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh), the Slime launcher referenced by the console example. Make the launcher and its framework dependencies available at the paths used inside the training container.
 
-**Both YAML files currently set `spec.maxRetry: 0`, disabling automatic restart. Change this value yourself if retries are needed**, for example to `3`. Console tasks configure the restart count separately in advanced options; pasting an entrypoint does not set this count.
+**The example YAML files set `spec.maxRetry: 0`, disabling automatic restart. Change this value yourself if retries are needed**, for example to `3`. Console tasks configure the restart count separately in advanced options; pasting an entrypoint does not set this count.
 
 ## Create a PyTorch training task
 
@@ -186,22 +160,22 @@ The manifest creates a cluster-scoped `hygon.com/v1 Workload`. SaFE creates the 
 4. Enable automatic restart and set the count in advanced options. Configure persistent checkpoint storage and loading in the Slime script, and optionally enable notifications.
 5. Open task details to inspect Head / Worker / Submitter Pods, training logs, Timeline, and Resource monitoring. Investigate application errors using Submitter and relevant training Pod logs.
 
-Console field reference: **[rayjob-entrypoint](docs/examples/rayjob/rayjob-entrypoint)**. This file contains labeled notes, not one executable script. Fill the fields separately:
+Console field reference: **[rayjob-entrypoint](docs/examples/rayjob/slime/rayjob-entrypoint)**. This file contains labeled notes, not one executable script. Fill the fields separately:
 
 - **Top command (`顶部`)** → **Ray Job Entrypoint**: the `bash .../run_safe_rayjob_qwen3_4b.sh` command. Enter the plain command in the console; do not Base64-encode it yourself.
 - **`head:` section** → the **Head Entrypoint / startup script** field for environment initialization.
 - **Image (`镜像`)** → the Head image field; the example uses `zhougf_safe_slime:20251020`.
 
-Review the linked [Slime launcher](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh) before use. Adjust its working directory, model, dataset, output paths, and device allocation to match your task. It also needs `common_env.sh` and `run_qwen3_4b.sh` from the actual Slime environment. Copying a path into the console does not upload those files to the container.
+Review the linked [Slime launcher](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) before use. Adjust its working directory, model, dataset, output paths, and device allocation to match your task. It also needs `common_env.sh` and `run_qwen3_4b.sh` from the actual Slime environment. Copying a path into the console does not upload those files to the container.
 
 ### Using the terminal
 
 On a backend / management node with `kubectl` configured for the target cluster, use the full YAML below.
 
-Full example: **[rayjob-safe.yaml](docs/examples/rayjob/rayjob-safe.yaml)**, using the site's Slime / Qwen3-4B entrypoint.
+Full example: **[rayjob-safe.yaml](docs/examples/rayjob/slime/rayjob-safe.yaml)**, using the site's Slime / Qwen3-4B entrypoint.
 
 ```bash
-cp docs/examples/rayjob/rayjob-safe.yaml /tmp/my-ray-safe.yaml
+cp docs/examples/rayjob/slime/rayjob-safe.yaml /tmp/my-ray-safe.yaml
 ${EDITOR:-vi} /tmp/my-ray-safe.yaml
 ```
 
@@ -209,7 +183,7 @@ Besides user identity, workspace, resources, and image, check both entrypoints:
 
 - `spec.entryPoints`: Head environment initialization. The example sources the file set by `spec.env.RAY_FRAMEWORK_ENV_FILE` and checks a model file.
 - `spec.env.RAY_FRAMEWORK_ENV_FILE`: replace `/absolute/path/to/framework/common_env.sh` with the actual framework environment file visible inside the container.
-- `spec.env.RAY_TRAINING_SCRIPT`: replace `/absolute/path/to/framework/train.sh` with the actual Slime launcher path. You can adapt the bundled [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/run_safe_rayjob_qwen3_4b.sh) and place it on the mounted shared volume.
+- `spec.env.RAY_TRAINING_SCRIPT`: replace `/absolute/path/to/framework/train.sh` with the actual Slime launcher path. You can adapt the bundled [`run_safe_rayjob_qwen3_4b.sh`](docs/examples/rayjob/slime/run_safe_rayjob_qwen3_4b.sh) and place it on the mounted shared volume.
 - `spec.env.RAY_JOB_ENTRYPOINT`: the actual Ray command, encoded as a **Base64 string**. The bundled encoded command reads the `RAY_TRAINING_SCRIPT` environment variable; changing only that script path does not require re-encoding it. Re-encode this field if you change the command itself.
 
 For a custom command, generate its encoded value and paste it into the YAML:
@@ -227,6 +201,16 @@ kubectl apply -f /tmp/my-ray-safe.yaml
 ```
 
 SaFE generates the RayJob from this Workload. RayJob uses a **shared application restart budget**: `maxRetry=N` allows at most N restarts after the initial launch, shared between KubeRay native recovery and SaFE's stalled-recovery fallback. `0` also disables KubeRay native retries. A native terminal failure does not start another outer retry loop. See section 20 of the installation guide for version requirements and recovery rules.
+
+## Create a verl / RayJob training task
+
+In **Training → RayJob**, use the [console example](docs/examples/rayjob/verl/rayjob-entrypoint) for the top-level **Ray Job Entrypoint** and Head initialization. Use the same initialization command for Workers when present. The launcher uses `--rayjob` to connect to the cluster created by KubeRay.
+
+You can also submit the [verl YAML](docs/examples/rayjob/verl/rayjob-safe.yaml). The example uses one node with eight HCUs. Before submitting, check the workspace, account, and image, and make sure the container can access the verl scripts, model, and dataset.
+
+```bash
+kubectl apply -f docs/examples/rayjob/verl/rayjob-safe.yaml
+```
 
 ## Inspect training status and recovery
 
@@ -299,6 +283,8 @@ Charts show **whole-node telemetry**, potentially including other tasks and unas
 
 `node-agent` runs continuously on target nodes. Enabled rules check device, CPU/memory, disk, network, and other health conditions, then report node conditions and faults according to the integration policy. Monitoring continues without an open browser.
 
+Use the main Chart, `addon-runner` image, and Node Agent Chart from the same release. The installer checks the fault policy in `primus-safe-fault` so the agent and control plane use the same rules. If installation stops with `live policy annotation mismatch`, check the policy bundled in the installer image against the live ConfigMap before retrying. See the [installation guide](INSTALL_SOURCE.md) for the image setting.
+
 - **Use:** install the integrated component through section 16 of the installation guide and verify coverage of training nodes. Checks and actions follow the site's configured policy.
 - **View:** use **Nodes** for availability, status, and current tasks; open a node for details and logs. Administrators use **Faults** for fault records, then correlate them with training logs when investigating failures.
 - **Inspect:** administrators can run the read-only commands below. Continuous health monitoring complements pre-training benchmarks.
@@ -314,6 +300,6 @@ kubectl get faults.hygon.com
 
 ## Example provenance and license
 
-The [training examples](docs/examples/) include console entrypoint references, a Slime launcher, and YAML manifests in the `pytorchjob/` and `rayjob/` subdirectories. They retain site-specific images, account identifiers, and shared paths; edit a copy before use. The two YAML files currently use `maxRetry: 0`; change the restart count as needed.
+The [training examples](docs/examples/) include console entrypoint references and YAML manifests for Megatron, Slime, and verl, plus Slime and verl launch scripts in the `pytorchjob/` and `rayjob/` subdirectories. They retain site-specific images, account identifiers, and shared paths; edit a copy before use. The example YAML files use `maxRetry: 0`; change the restart count as needed.
 
-This repository is a Hygon adaptation of AMD's upstream Primus-SaFE and is licensed under **Apache License 2.0**. See [LICENSE](LICENSE).
+This repository is a Hygon adaptation of Advanced Micro Devices's upstream Primus-SaFE and is licensed under **Apache License 2.0**. See [LICENSE](LICENSE).

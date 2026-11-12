@@ -38,14 +38,14 @@ func TestCreateNodeFlavor(t *testing.T) {
 		c, _ := gin.CreateTestContext(rsp)
 		body := `
 {
-    "name": "amd-mi325x-256gb-hbm3e",
+    "name": "mi325x-256gb-hbm3e",
     "cpu": {
-        "product": " AMD_EPYC_9575F",
+        "product": " EPYC_9575F",
         "quantity": "256"
     },
     "gpu": {
-        "product": " AMD_Instinct_MI325X",
-        "resourceName": "amd.com/gpu",
+        "product": " Instinct_MI325X",
+        "resourceName": "hygon.com/hcu",
         "quantity": "8"
     },
     "memory": "128Gi",
@@ -92,7 +92,7 @@ func TestCreateNodeFlavor(t *testing.T) {
 		body := `{
     "name": "simple-flavor",
     "cpu": {
-        "product": "AMD_EPYC",
+        "product": "EPYC",
         "quantity": "64"
     },
     "memory": "32Gi"
@@ -128,7 +128,7 @@ func TestCreateNodeFlavor(t *testing.T) {
 		body := `{
     "name": "auto-ephemeral-flavor",
     "cpu": {
-        "product": "AMD_EPYC",
+        "product": "EPYC",
         "quantity": "64"
     },
     "memory": "32Gi",
@@ -244,9 +244,9 @@ func TestGetNodeFlavor(t *testing.T) {
 				},
 			},
 			Spec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("128")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("128")},
 				Memory: resource.MustParse("256Gi"),
-				Gpu:    &v1.GpuChip{Product: "MI300X", ResourceName: "amd.com/gpu", Quantity: resource.MustParse("8")},
+				Gpu:    &v1.GpuChip{Product: "MI300X", ResourceName: "hygon.com/hcu", Quantity: resource.MustParse("8")},
 			},
 		}
 		err := fakeClient.Create(context.Background(), nf)
@@ -311,7 +311,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 				},
 			},
 			Spec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")},
 				Memory: resource.MustParse("128Gi"),
 			},
 		}
@@ -320,7 +320,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 
 		rsp := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rsp)
-		body := `{"cpu": {"product": "AMD_EPYC_9554", "quantity": "128"}}`
+		body := `{"cpu": {"product": "EPYC_9554", "quantity": "128"}}`
 		c.Request = httptest.NewRequest(http.MethodPatch, "/api/v1/nodeflavors/patch-test-flavor", strings.NewReader(body))
 		c.Set(common.UserId, mockUser.Name)
 		c.Set(common.Name, "patch-test-flavor")
@@ -330,7 +330,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 		updated, err := h.getAdminNodeFlavor(context.Background(), "patch-test-flavor")
 		assert.NoError(t, err)
 		assert.Equal(t, int64(128), updated.Spec.Cpu.Quantity.Value())
-		assert.Equal(t, "AMD_EPYC_9554", updated.Spec.Cpu.Product)
+		assert.Equal(t, "EPYC_9554", updated.Spec.Cpu.Product)
 	})
 
 	t.Run("patch memory", func(t *testing.T) {
@@ -389,7 +389,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 
 		rsp := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rsp)
-		body := `{"gpu": {"product": "AMD_MI300X", "resourceName": "amd.com/gpu", "quantity": "4"}}`
+		body := `{"gpu": {"product": "MI300X", "resourceName": "hygon.com/hcu", "quantity": "4"}}`
 		c.Request = httptest.NewRequest(http.MethodPatch, "/api/v1/nodeflavors/patch-gpu-flavor", strings.NewReader(body))
 		c.Set(common.UserId, mockUser.Name)
 		c.Set(common.Name, "patch-gpu-flavor")
@@ -520,7 +520,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 				},
 			},
 			Spec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")},
 				Memory: resource.MustParse("128Gi"),
 			},
 		}
@@ -543,7 +543,7 @@ func TestPatchNodeFlavor(t *testing.T) {
 
 		rsp := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rsp)
-		body := `{"cpu": {"product": "AMD_EPYC", "quantity": "128"}}`
+		body := `{"cpu": {"product": "EPYC", "quantity": "128"}}`
 		c.Request = httptest.NewRequest(http.MethodPatch, "/api/v1/nodeflavors/non-existing", strings.NewReader(body))
 		c.Set(common.UserId, mockUser.Name)
 		c.Set(common.Name, "non-existing")
@@ -656,11 +656,11 @@ func TestUpdateNodeFlavor(t *testing.T) {
 	t.Run("update cpu", func(t *testing.T) {
 		nf := &v1.NodeFlavor{
 			Spec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")},
 				Memory: resource.MustParse("128Gi"),
 			},
 		}
-		newCpu := v1.CpuChip{Product: "AMD_EPYC_9554", Quantity: resource.MustParse("128")}
+		newCpu := v1.CpuChip{Product: "EPYC_9554", Quantity: resource.MustParse("128")}
 		req := &view.PatchNodeFlavorRequest{CPU: &newCpu}
 		shouldUpdate, err := h.updateNodeFlavor(nf, req)
 		assert.NoError(t, err)
@@ -691,7 +691,7 @@ func TestUpdateNodeFlavor(t *testing.T) {
 				Gpu:    nil,
 			},
 		}
-		newGpu := &v1.GpuChip{Product: "MI300X", ResourceName: "amd.com/gpu", Quantity: resource.MustParse("8")}
+		newGpu := &v1.GpuChip{Product: "MI300X", ResourceName: "hygon.com/hcu", Quantity: resource.MustParse("8")}
 		req := &view.PatchNodeFlavorRequest{Gpu: newGpu}
 		shouldUpdate, err := h.updateNodeFlavor(nf, req)
 		assert.NoError(t, err)
@@ -751,7 +751,7 @@ func TestUpdateNodeFlavor(t *testing.T) {
 	})
 
 	t.Run("no update when same values", func(t *testing.T) {
-		cpu := v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")}
+		cpu := v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")}
 		nf := &v1.NodeFlavor{
 			Spec: v1.NodeFlavorSpec{
 				Cpu:    cpu,
@@ -789,7 +789,7 @@ func TestGenerateNodeFlavor(t *testing.T) {
 		req := &view.CreateNodeFlavorRequest{
 			Name: "test-flavor",
 			NodeFlavorSpec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")},
 				Memory: resource.MustParse("128Gi"),
 			},
 		}
@@ -876,7 +876,7 @@ func TestCvtToNodeFlavorResponseItem(t *testing.T) {
 				Name: "test-flavor",
 			},
 			Spec: v1.NodeFlavorSpec{
-				Cpu:    v1.CpuChip{Product: "AMD_EPYC", Quantity: resource.MustParse("64")},
+				Cpu:    v1.CpuChip{Product: "EPYC", Quantity: resource.MustParse("64")},
 				Memory: resource.MustParse("128Gi"),
 			},
 		}
@@ -893,9 +893,9 @@ func TestCvtToNodeFlavorResponseItem(t *testing.T) {
 				Name: "full-flavor",
 			},
 			Spec: v1.NodeFlavorSpec{
-				Cpu:      v1.CpuChip{Product: "AMD_EPYC_9554", Quantity: resource.MustParse("128")},
+				Cpu:      v1.CpuChip{Product: "EPYC_9554", Quantity: resource.MustParse("128")},
 				Memory:   resource.MustParse("256Gi"),
-				Gpu:      &v1.GpuChip{Product: "MI300X", ResourceName: "amd.com/gpu", Quantity: resource.MustParse("8")},
+				Gpu:      &v1.GpuChip{Product: "MI300X", ResourceName: "hygon.com/hcu", Quantity: resource.MustParse("8")},
 				RootDisk: &v1.DiskFlavor{Type: v1.SSD, Quantity: resource.MustParse("500Gi"), Count: 1},
 				DataDisk: &v1.DiskFlavor{Type: v1.NVME, Quantity: resource.MustParse("1Ti"), Count: 4},
 				ExtendResources: corev1.ResourceList{
@@ -908,7 +908,7 @@ func TestCvtToNodeFlavorResponseItem(t *testing.T) {
 		result := cvtToNodeFlavorResponseItem(nf)
 		assert.Equal(t, "full-flavor", result.FlavorId)
 		assert.Equal(t, int64(128), result.Cpu.Quantity.Value())
-		assert.Equal(t, "AMD_EPYC_9554", result.Cpu.Product)
+		assert.Equal(t, "EPYC_9554", result.Cpu.Product)
 		assert.NotNil(t, result.Gpu)
 		assert.Equal(t, int64(8), result.Gpu.Quantity.Value())
 		assert.NotNil(t, result.RootDisk)

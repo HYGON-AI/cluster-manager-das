@@ -3,7 +3,7 @@
 # See LICENSE for license information.
 #
 # InferaDeployment template — the Infera analogue of
-# dynamo_deployment_template.yaml. It wraps the infera.amd.com/v1alpha1
+# dynamo_deployment_template.yaml. It wraps the the Infera operator API
 # InferaDeployment (IDEP) CR, which the standalone Infera operator
 # reconciles into Deployments / LeaderWorkerSets (Infera is self-contained
 # and does NOT require the upstream nvidia.com dynamo operator).
@@ -35,7 +35,7 @@
 
 {{- define "infera.serviceSlot" -}}
 # Placeholder componentType/role; normalizeInferaIDEP overrides per slot index.
-# These keys map to infera.amd.com InferaDeployment ServiceSpec fields.
+# These keys map to InferaDeployment ServiceSpec fields.
 componentType: worker
 role: mixed
 extraPodSpec:

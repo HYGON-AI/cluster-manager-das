@@ -1050,10 +1050,9 @@ func TestNodeFlavorImmutableProductQuantity(t *testing.T) {
 }
 
 // TestNodeFlavorValidateCommonRdma covers the rdma extend-resource error branch.
-func TestNodeFlavorValidateCommonRdma(t *testing.T) {
+func TestNodeFlavorCreationRejectsLegacyRdma(t *testing.T) {
 	commonconfig.SetValue("net.rdma_name", "rdma/hca")
 	defer commonconfig.SetValue("net.rdma_name", "")
-	v := &NodeFlavorValidator{}
 	nf := &v1.NodeFlavor{Spec: v1.NodeFlavorSpec{
 		Cpu:    v1.CpuChip{Quantity: resource.MustParse("8")},
 		Memory: resource.MustParse("16Gi"),
@@ -1061,7 +1060,7 @@ func TestNodeFlavorValidateCommonRdma(t *testing.T) {
 			"rdma/hca": resource.MustParse("0"),
 		},
 	}}
-	assert.Assert(t, v.validateCommon(nf) != nil)
+	assert.Assert(t, validateNodeFlavorRdmaRatcheting(nil, nf) != nil)
 }
 
 func TestNodeFlavorLegacyRdmaCleanupRequiresExplicitAnnotation(t *testing.T) {

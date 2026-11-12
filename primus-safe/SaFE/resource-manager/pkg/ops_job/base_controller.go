@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	commonprimusbench "github.com/HYGON-AI-DAS/SAFE/common/pkg/primusbench"
 	"sort"
 	"strconv"
 	"strings"
@@ -527,7 +528,7 @@ func parsePrimusBenchSentinel(data []byte, workload *v1.Workload) string {
 		if sentinel.GroupID != "" && !validPrimusBenchPathSegment(sentinel.GroupID) {
 			return ""
 		}
-		if !strings.HasPrefix(sentinel.ReportPath, "/var/lib/primus-safe/primusbench-results/") || strings.Contains(sentinel.ReportPath, "..") {
+		if !strings.HasPrefix(sentinel.ReportPath, commonprimusbench.ResultsRoot()+"/") || strings.Contains(sentinel.ReportPath, "..") {
 			return ""
 		}
 		if sentinel.ExecutionAttemptID == "" || sentinel.RunEpoch == "" {
@@ -551,11 +552,11 @@ func parsePrimusBenchSentinel(data []byte, workload *v1.Workload) string {
 		if !validPrimusBenchPathSegment(workload.Spec.Workspace) || !validPrimusBenchPathSegment(expectedUID) || !validPrimusBenchPathSegment(expectedAttempt) {
 			return ""
 		}
-		standardPath := fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", primusBenchResultsRoot,
+		standardPath := fmt.Sprintf("%s/%s/%s/%s/runs/%s/report.json", commonprimusbench.ResultsRoot(),
 			workload.Spec.Workspace, expectedUID, expectedAttempt, sentinel.RunEpoch)
 		groupPath := ""
 		if expectedGroup != "" {
-			groupPath = fmt.Sprintf("%s/%s/%s/groups/%s/%s/runs/%s/report.json", primusBenchResultsRoot,
+			groupPath = fmt.Sprintf("%s/%s/%s/groups/%s/%s/runs/%s/report.json", commonprimusbench.ResultsRoot(),
 				workload.Spec.Workspace, expectedUID, expectedGroup, expectedAttempt, sentinel.RunEpoch)
 		}
 		if sentinel.ReportPath != standardPath && (groupPath == "" || sentinel.ReportPath != groupPath) {

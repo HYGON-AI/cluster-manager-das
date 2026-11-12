@@ -8,7 +8,7 @@ These APIs allow users to create, list, retrieve, update, and delete workspaces,
 
 Note: Each workload is submitted to a specified workspace.
 
-For Hygon workspaces, quota maps use the Kubernetes extended-resource key `hygon.com/hcu`. The response field `gpuProduct` is retained for API compatibility and represents the HCU product. `amd.com/gpu` can still appear for legacy AMD workspaces.
+For Hygon workspaces, quota maps use the Kubernetes extended-resource key `hygon.com/hcu`. The response field `gpuProduct` is retained for API compatibility and represents the HCU product. the extended resource name advertised by the legacy device plugin can still appear for legacy accelerator workspaces.
 
 ## API List
 

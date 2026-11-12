@@ -27,7 +27,7 @@ data:
           schedulerName: kube-scheduler-plugins
           containers:
           - args:
-            - export PATH=/shared/bin:$PATH && mkdir -p /app && /shared/bin/setup-amd-ca.sh && exec /shared/bin/envd --port=8080 --workspace=/app
+            - export PATH=/shared/bin:$PATH && mkdir -p /app && /shared/bin/setup-ca.sh && exec /shared/bin/envd --port=8080 --workspace=/app
             command:
             - /bin/sh
             - -c
@@ -80,8 +80,16 @@ data:
               ln -sf ip6tables /shared/bin/ip6tables-legacy
               cp /musl-ld.so /shared/bin/ld-musl-x86_64.so.1
               ln -sf ld-musl-x86_64.so.1 /shared/bin/libc.musl-x86_64.so.1 2>/dev/null || true
-              ( cp /amd-root-ca.crt /amd-issuing-ca.crt /amd-bundle.pem /setup-amd-ca.sh /shared/bin/ \
-                && chmod +x /shared/bin/setup-amd-ca.sh ) 2>/dev/null || true
+              set -- /setup-*-ca.sh
+              if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
+                echo "Expected one certificate installer in the injector image" >&2
+                exit 1
+              fi
+              family="${1#/setup-}"
+              family="${family%-ca.sh}"
+              cp "/$family-root-ca.crt" "/$family-issuing-ca.crt" "/$family-bundle.pem" /shared/bin/
+              cp "$1" /shared/bin/setup-ca.sh
+              chmod +x /shared/bin/setup-ca.sh
             image: harbor.{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}/proxy/primussafe/agent-sandbox-envd-injector:202605061428
             imagePullPolicy: IfNotPresent
             name: envd-injector

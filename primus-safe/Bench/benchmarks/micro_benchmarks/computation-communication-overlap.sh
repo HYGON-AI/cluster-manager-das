@@ -12,10 +12,10 @@
 _primus_hcu_display() {
     case "${PRIMUS_SAFE_PLATFORM:-auto}" in
         hcu|HCU|hygon) return 0 ;;
-        amd|AMD) return 1 ;;
+        legacy|LEGACY) return 1 ;;
     esac
     if command -v hy-smi >/dev/null 2>&1 || [ -d /opt/hyhal ] || [ -d /opt/dtk ]; then return 0; fi
-    if [ -d /sys/module/amdgpu ]; then return 1; fi
+    if grep -qsx "0x1002" /sys/class/drm/card*/device/vendor; then return 1; fi
     return 0
 }
 _primus_platform_text() {
@@ -28,7 +28,7 @@ export MASTER_ADDR=${MASTER_ADDR}
 export MASTER_PORT=${MASTER_PORT}
 export NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME:-"eth0"}
 export BNIC=${BNIC:-48}
-export BXGMI=${BXGMI:-315}
+export BHSL=${BHSL:-315}
 export MAX_RETRY=${MAX_RETRY:-1}
 export NCCL_IB_GID_INDEX=${NCCL_IB_GID_INDEX:-0}
 export GPUS_PER_NODE=${GPUS_PER_NODE:-8}
@@ -58,9 +58,9 @@ export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 # AINIC network plugin configuration
 export ENABLE_AINIC=${ENABLE_AINIC:-false}
 if [[ "$ENABLE_AINIC" == "true" ]]; then
-    echo "$(_primus_platform_text "Configuring for AINIC (AMD Network Plugin)..." "Configuring for AINIC (HCU Network Plugin)...")"
+    echo "$(_primus_platform_text "Configuring for AINIC (legacy Network Plugin)..." "Configuring for AINIC (HCU Network Plugin)...")"
     # Update LD_LIBRARY_PATH for ANP
-    export LD_LIBRARY_PATH="/opt/amd-anp/build:/opt/amd-anp/build/lib:/opt/rccl/build/release:${LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH="/opt/anp/build:/opt/anp/build/lib:/opt/rccl/build/release:${LD_LIBRARY_PATH}"
     # AINIC specific NCCL settings
     export NCCL_NET_GDR_LEVEL=2
     export NCCL_NET_GDR_READ=1

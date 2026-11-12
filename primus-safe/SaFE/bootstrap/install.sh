@@ -3,94 +3,108 @@
 
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 # See LICENSE for license information.
-# Existing-Kubernetes source installation. No host sudo, old backups or .install files.
+# 在已有 Kubernetes 集群中从源码安装 Primus-SaFE。
 set -Eeuo pipefail
 umask 077
 
-# ======================= 用户配置区 / SITE CONFIG =======================
-# 必填：可直接填写，也可通过同名环境变量传入。路径应为绝对路径。
-# 源码、镜像包和运行目录应在所有目标节点以相同路径共享可见。
-SRC=${SRC:-/path/to/code/primus-safe}                              # primus-safe 源码根目录
-ROBUST_SRC=${ROBUST_SRC:-$SRC/3rdparty/primus-robust}                # primus-robust 源码根目录
-ANALYSIS_SRC=${ANALYSIS_SRC:-$SRC/3rdparty/training-analysis}            # training-analysis 源码根目录
-NOTIFICATION_SRC=${NOTIFICATION_SRC:-$SRC/3rdparty/training-notification}    # training-notification 源码根目录
-# 三个目录互为同级，可分别填写绝对路径，也支持同名环境变量覆盖。
-BENCH_CHECK_ROOT=${BENCH_CHECK_ROOT:-/path/to/code/bench_check}
-MEGATRON_SRC=${MEGATRON_SRC:-${MODEL_CODE:-$BENCH_CHECK_ROOT/Megatron-LM-das}}  # 训练代码，含 pretrain_gpt.py / 3rdparty
-MODEL_CODE=$MEGATRON_SRC  # 兼容已有 MODEL_CODE 环境变量
-COOKBOOK_SRC=${COOKBOOK_SRC:-$BENCH_CHECK_ROOT/train-cookbook-das}            # 训练手册与性能参考
-PRIMUSBENCH_SRC=${PRIMUSBENCH_SRC:-$BENCH_CHECK_ROOT/primusbench}             # 基准脚本、examples 和生成元数据
-# Optional explicit catalogue JSON for preserving an existing site catalogue.
-PRIMUSBENCH_CATALOG_JSON_FILE=${PRIMUSBENCH_CATALOG_JSON_FILE:-}
-PRIMUSBENCH_CATALOG=${PRIMUSBENCH_CATALOG:-${PRIMUSBENCH_CATALOG_JSON_FILE:-$PRIMUSBENCH_SRC/generated/model_cases.json}}
-SHARED_ROOT=${SHARED_ROOT:-/path/to}              # 已挂载、当前账户可写的共享运行根目录
-IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR:-}  # 可选：留空跳过所有镜像检查/加载；填写共享镜像包目录才启用
-NODE_FILE=${NODE_FILE:-/path/to/code/primus-safe/hostfile}  # 安装机上的节点列表路径，一行一个 Kubernetes Node 名
+# ======================= 现场参数 / SITE CONFIG =======================
+# 可在此填写，或通过同名环境变量传入。路径使用绝对路径，不含空白、引号、逗号或反斜线。
+# 必填：已挂载且安装账户可写的共享运行目录，所有安装节点须以相同路径访问。
+# 作用是存放 node-agent、opensearch 的状态文件和日志记录
+# 默认 node-agent 子目录须位于 /public、/mnt 或 /srv 下；其他路径需覆盖 AGENT_RUNTIME_ROOT。
+SHARED_ROOT=${SHARED_ROOT:-/public/home/zhaoyu/zhougf}
+# 必填：安装机上的节点清单，每行一个 Kubernetes Node 名，支持空行和 # 注释。
+NODE_FILE=${NODE_FILE:-/public/home/zhaoyu/zhougf/code/primus-safe/hostfile}
+# 必填：集群中已有的 StorageClass 名称。例：managed-nfs-storage
+STORAGE_CLASS=${STORAGE_CLASS:-managed-nfs-storage}
+# 控制台入口 IPv4 或主机名，不含协议和端口；留空使用首个节点的 InternalIP。例：10.211.9.29
+PUBLIC_IP=${PUBLIC_IP:-10.211.9.29}
+# 平台内的集群标识，用于资源命名和节点标签。
+CLUSTER_ID=${CLUSTER_ID:-k8s}
+# 离线镜像包目录；留空跳过镜像检查和导入。填写后扫描第一层 .tar/.tar.gz/.tgz。
+IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/safe-images}
+# 安装机连接目标节点的普通账户，默认当前用户；需具备所选操作的权限。
+SSH_USER=${SSH_USER:-${USER:-}}
+# 仅启用镜像检查/导入且节点使用 containerd 时必填，例如 unix:///run/containerd/containerd.sock。
+CRI_ENDPOINT=${CRI_ENDPOINT-}
+# ============================ 现场参数结束 =============================
 
-# 两个训练控制器：安装机上的本地源码/Chart；镜像包必须共享给目标节点。
-# 已健康安装时保留现场配置，不要求其源码、Chart或镜像包存在。
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+
+# ============================ 高级配置 =================================
+# 通常无需修改；标量参数可用同名环境变量覆盖。
+# 源码默认随脚本定位，组件路径由 SRC 推导。源码须在各安装节点以相同路径可读。
+SRC=${SRC:-$(cd -- "$SCRIPT_DIR/../.." && pwd -P)}
+ROBUST_SRC=${ROBUST_SRC:-$SRC/3rdparty/primus-robust}
+ANALYSIS_SRC=${ANALYSIS_SRC:-$SRC/3rdparty/training-analysis}
+NOTIFICATION_SRC=${NOTIFICATION_SRC:-$SRC/3rdparty/training-notification}
+PRIMUSBENCH_SRC=${PRIMUSBENCH_SRC:-$SRC/3rdparty/primusbench}
+
+# 运行目录沿用现有布局；覆盖时需保证所有安装节点共享可见且安装账户可写。
+RESULTS_DIR=${RESULTS_DIR:-$PRIMUSBENCH_SRC/result}
+AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+$SHARED_ROOT/node-agent}}
+OPENSEARCH_AUDIT_ROOT=${OPENSEARCH_AUDIT_ROOT:-$SHARED_ROOT/write}
+SELECTOR=${SELECTOR:-primus-safe.install.cluster=$CLUSTER_ID}
+
+# SSH：默认连接 Node InternalIP；地址不同才填写 NODE_SSH_HOSTS。
+SSH_PORT=${SSH_PORT:-22}
+SSH_IDENTITY_FILE=${SSH_IDENTITY_FILE:-}  # 安装机已有私钥路径；留空使用 SSH 默认认证。
+SSH_BATCH_MODE=${SSH_BATCH_MODE:-no}     # yes=仅免密认证；no=允许交互密码。
+NODE_SSH_HOSTS=${NODE_SSH_HOSTS:-}        # 例如 node-a=10.0.0.1 node-b=10.0.0.2。
+DOCKER_BIN=${DOCKER_BIN:-docker}
+CTR_BIN=${CTR_BIN:-ctr}
+CRICTL_BIN=${CRICTL_BIN:-crictl}
+
+# 以下为 Bash 数组，需在脚本内填写，不能通过普通环境变量传入。
+# IMAGE_ARCHIVES 留空时自动扫描 IMAGE_ARCHIVE_DIR；仅目录非空时生效。
+# 示例：IMAGE_ARCHIVES=(/public/images/core.tar /public/images/operators.tar)
+IMAGE_ARCHIVES=()
+# 补充清单未列出、运行时动态使用的镜像，填写完整镜像名和版本。
+# 示例：EXTRA_IMAGES=(registry.example.com/team/worker:v1)
+EXTRA_IMAGES=()
+
+# 训练控制器：健康实例复用；仅缺失时需要本地源码/Chart 和相应镜像。
 TRAINING_OPERATOR_SRC=${TRAINING_OPERATOR_SRC:-$SRC/3rdparty/training-operator}
 TRAINING_OPERATOR_OVERLAY=${TRAINING_OPERATOR_OVERLAY:-$TRAINING_OPERATOR_SRC/manifests/overlays/standalone}
 TRAINING_OPERATOR_IMAGE=${TRAINING_OPERATOR_IMAGE:-ghcr.io/kubeflow/training-v1/training-operator:v1-3f15cb8}
-# 仅 IMAGE_ARCHIVE_DIR 非空时检查镜像包；本参数留空则使用通用归档/节点缓存。
-TRAINING_OPERATOR_IMAGE_ARCHIVE=${TRAINING_OPERATOR_IMAGE_ARCHIVE-$TRAINING_OPERATOR_SRC/training-operator-v1.9.2-image.tar}
 TRAINING_OPERATOR_NAMESPACE=${TRAINING_OPERATOR_NAMESPACE:-kubeflow}
 TRAINING_OPERATOR_DEPLOYMENT=${TRAINING_OPERATOR_DEPLOYMENT:-training-operator}
 KUBERAY_CHART=${KUBERAY_CHART:-$SRC/SaFE/charts/kuberay-operator-1.4.2.tgz}
 KUBERAY_IMAGE=${KUBERAY_IMAGE:-primus-safe/kuberay-operator:v1.4.2-head-recovery-20261030-v1}
-KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-${IMAGE_ARCHIVE_DIR:+$IMAGE_ARCHIVE_DIR/kuberay-operator-v1.4.2-head-recovery-20261030-v1.tar}}
 KUBERAY_NAMESPACE=${KUBERAY_NAMESPACE:-ray-system}
 KUBERAY_RELEASE=${KUBERAY_RELEASE:-kuberay-operator}
 KUBERAY_DEPLOYMENT=${KUBERAY_DEPLOYMENT:-kuberay-operator}
 KUBERAY_CPU=${KUBERAY_CPU:-1000m}
 KUBERAY_MEMORY=${KUBERAY_MEMORY:-4Gi}
 OPERATOR_WAIT_SECONDS=${OPERATOR_WAIT_SECONDS:-600}
-PUBLIC_IP=${PUBLIC_IP:-10.211.9.29}                  # 留空则使用首个节点 InternalIP
-STORAGE_CLASS=${STORAGE_CLASS:-managed-nfs-storage}          # 现场已有的 StorageClass，必填
-CLUSTER_ID=${CLUSTER_ID:-k8s}
-RESULTS_DIR=${RESULTS_DIR:-${SHARED_ROOT:+$SHARED_ROOT/primusbench-results}}
-AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+$SHARED_ROOT/node-agent}}
+# 归档默认来自通用镜像目录或节点缓存；仅镜像包放在其他共享路径时填写。
+# 两项均仅在 IMAGE_ARCHIVE_DIR 非空且对应控制器缺失时生效。
+TRAINING_OPERATOR_IMAGE_ARCHIVE=${TRAINING_OPERATOR_IMAGE_ARCHIVE-}
+KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 
-# 安装机到目标节点的普通账户 SSH；不使用 root/sudo、不修改运行时 socket 权限。
-SSH_USER=${SSH_USER:-${USER:-}}
-SSH_PORT=${SSH_PORT:-22}
-SSH_IDENTITY_FILE=${SSH_IDENTITY_FILE:-}  # 可选：安装机已有的私钥；不写密码
-SSH_BATCH_MODE=${SSH_BATCH_MODE:-no}      # yes=只使用已有免密；no=允许交互密码
-# 可选：节点名与 SSH 地址映射。空时自动使用 Node InternalIP。
-NODE_SSH_HOSTS=${NODE_SSH_HOSTS:-}        # 例如 node-a=10.0.0.1 node-b=10.0.0.2
-# containerd 节点必填其真实 CRI endpoint；Docker 节点不需要。
-CRI_ENDPOINT=${CRI_ENDPOINT:-}
-DOCKER_BIN=${DOCKER_BIN:-docker}
-CTR_BIN=${CTR_BIN:-ctr}
-CRICTL_BIN=${CRICTL_BIN:-crictl}
-# 仅 IMAGE_ARCHIVE_DIR 非空时生效；数组留空则扫描目录第一层的 .tar/.tar.gz/.tgz。
-# 若目录混放其他归档，在这里逐个填写镜像包的绝对路径。
-IMAGE_ARCHIVES=()
-# 核心服务、页面及内置安装器镜像必须与本次交付归档一致。
-# 2026-11-09：API Server、Web、node-agent 使用本次改名后的镜像；同名环境变量可覆盖。
-# 三镜像归档、改名清单和验证结果见 INSTALL_SOURCE.md 第 30 节。
-# AGENT_IMAGE 用于页面部署模板；本脚本不自动安装 node-agent。
-APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:naming-validation-20261109-v1}
-RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:model-hcu-20261103-v1}
-JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:ray-analysis-recovery-20261106-v1}
+# 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
+APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:primusbench-groups-results-20261111-v1}
+RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:imported-fault-taints-20261112-v1}
+JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:pending-node-reason-20261112-v1}
 WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
-WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:naming-validation-20261109-v1}
-ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:sha256-6a7b33f62f4c}
-AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:naming-validation-20261109-v1}
+WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:primusbench-model-report-20261111-v1}
+ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1}
+# AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
+# node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。
+# 故障策略：211 筛选后仍有故障时添加 NoSchedule 污点；005、008、206 继续上报故障，取消加污点。
+AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:sha256-828dda4836c9}
 ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-training-analysis:ray-analysis-recovery-20261106-v1}
 NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe/training-notification:analysis-pending-20261105-v1}
-PRIMUSBENCH_MODEL_IMAGE=${PRIMUSBENCH_MODEL_IMAGE:-primus-safe/primusbench-model:py312-hcu-20261103-v1} # 新训练源码需要 Python 3.12；可单独配置模型镜像
-PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE:-}   # 空时读取源码 Chart 的 primusbench.image
-# 操作器按现场配置动态创建的额外镜像，可在这里补充完整标签。
-EXTRA_IMAGES=()
+# 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
+PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe/primusbench-runtime:primusbench-script-20261111-v1}
+
+# 日志与数据库默认值。OpenSearch auto=min(3,节点清单中的节点数)。
 OPENSEARCH_WAIT_SECONDS=${OPENSEARCH_WAIT_SECONDS:-900}
-OPENSEARCH_AUDIT_ROOT=${OPENSEARCH_AUDIT_ROOT:-$SHARED_ROOT/write}
 ROBUST_DB_CLUSTER=${ROBUST_DB_CLUSTER:-robust-db}
 ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
 ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
-OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto} # auto=min(3,节点文件中的节点数)；也可填任意正整数
-SELECTOR=${SELECTOR:-primus-safe.install.cluster=$CLUSTER_ID}
-# 基础 Chart 可填写本地已交付 Chart 目录，或保留下列仓库引用。
+OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
+# 基础 Chart 可覆盖为本地目录/归档；使用仓库引用时需要相应网络访问。
 CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
 INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
 SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
@@ -99,13 +113,10 @@ INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-kubernetes/ingress-nginx-controller}
 INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
 SCHEDULER_IMAGE=${SCHEDULER_IMAGE:-primussafe/kube-scheduler:202509051543}
 SCHEDULER_CONTROLLER_IMAGE=${SCHEDULER_CONTROLLER_IMAGE:-registry.k8s.io/scheduler-plugins/controller:v0.31.8}
-# ============================ 配置区结束 ================================
+# ============================ 高级配置结束 =============================
 
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 RENDERER="$SCRIPT_DIR/install-manifests.py"
 IMAGE_HELPER="$SCRIPT_DIR/install-images.py"
-PRIMUSBENCH_HELPER="$SCRIPT_DIR/install-primusbench.py"
-PRIMUSBENCH_CATALOG_SHA256=""
 OPENSEARCH_HELPER="$SCRIPT_DIR/install-opensearch.py"
 DATABASE_HELPER="$SCRIPT_DIR/install-database.py"
 OPERATOR_HELPER="$SCRIPT_DIR/install-operators.py"
@@ -118,7 +129,7 @@ DRY_RUN=false
 ASSUME_YES=false
 SKIP_SSH=false
 CHECK_PRIMUSBENCH_PATHS=false
-UPGRADE_PRIMUSBENCH=false
+CHECK_LEGACY_DEVICES=false
 SKIP_DEVICES=true   # 默认不执行文档第4节；如需设备插件，显式 --install-devices
 CURRENT_PHASE=preflight
 CONTEXT=""
@@ -139,39 +150,41 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '\n[primus install] %s\n' "$*"; }
 usage() {
   cat <<'EOF'
-Usage: bash install.sh [--dry-run] [--yes] [--from PHASE]
-                       [--skip-ssh] [--install-devices] [--list-steps]
+用法：bash install.sh [--dry-run] [--yes] [--from PHASE]
+                      [--skip-ssh] [--install-devices] [--list-steps]
 
-Default: skip image checks/imports and use existing node images; install foundation,
-SaFE, PGO, Grafana and Robust; import the current Kubernetes cluster; prepare the
-three UI addon templates. Install missing Training Operator v1 and KubeRay 1.4.2
-from user-configured local source/Chart and image archives; reuse healthy controllers.
-Does NOT install node-agent/analysis/notification. Shared storage/drivers must exist.
+先填写顶部现场参数，或导出同名环境变量：
+  必填：SHARED_ROOT、NODE_FILE、STORAGE_CLASS。
+  可选：PUBLIC_IP（留空取首个节点 InternalIP）、CLUSTER_ID（默认 k8s）、
+        IMAGE_ARCHIVE_DIR（留空跳过镜像处理）、SSH_USER（默认当前用户）。
+  条件必填：CRI_ENDPOINT，仅在启用镜像处理且节点使用 containerd 时填写。
 
-Fill SITE CONFIG at the top of this file (or export the same variables).
-IMAGE_ARCHIVE_DIR: unset/empty skips image checks/imports, including Operator archives.
-Set a readable shared directory to enable image checks and load missing/different images.
---dry-run        Read-only checks/render/SSH access checks; does not load images.
---check-primusbench-paths  Validate configured benchmark paths/catalog only; no cluster changes.
---upgrade-primusbench     Upgrade only the current SaFE PrimusBench paths/catalog/Job Manager.
-                         Use with --dry-run to preview; preserve all other site values.
---from PHASE     Resume from a phase printed by --list-steps. Images, selected-node
-                 labels and Operator prerequisites run first; image checks require IMAGE_ARCHIVE_DIR.
---yes            Accept the plan (SSH can still ask passwords).
---skip-ssh       Skip benchmark host-key authorization, not SSH image loading.
---install-devices  Also run optional document section 4 (HCU/RDMA plugins).
---skip-devices   Compatibility alias; device installation is skipped by default.
+NODE_FILE 每行一个 Kubernetes Node 名，支持空行和 # 注释。
+路径使用绝对路径，不含空白、引号、逗号或反斜线。源码、运行目录与所用镜像包
+需在所有安装节点以相同路径访问。PUBLIC_IP 填 IPv4 或主机名，不含协议和端口。
 
-Paths and NODE_FILE are required; only Nodes in that file are selected.
-NODE_FILE: one Kubernetes Node name per line; blank lines/# comments supported.
-OPENSEARCH_REPLICAS: auto=min(3,selected Nodes), or an explicit positive integer.
-The number of OpenSearch Pods is independent of the size of the imported cluster.
-With IMAGE_ARCHIVE_DIR set: ordinary account needs kubelet Docker daemon access
-(not rootless), or ctr/crictl socket access and CRI_ENDPOINT for containerd.
-Missing controllers need TRAINING_OPERATOR_OVERLAY / KUBERAY_CHART and their images.
-Healthy installations are reused; incomplete/conflicting installations stop safely.
-No sudo, image build, old backup, .install or handoff files are used.
+默认安装基础组件、SaFE、PGO、Grafana 和 Robust，导入当前 Kubernetes 集群，
+补装缺失的训练控制器，并准备 node-agent、training-analysis、training-notification
+页面模板。这三个组件需在页面另行部署。Kubernetes、驱动和共享存储需提前准备。
+健康的训练控制器和已部署的 Helm Release 会被复用；升级请按 INSTALL_SOURCE.md 操作。
 
+--dry-run       执行预检查、清单渲染和 SSH 访问检查，不导入镜像或部署资源。
+                SSH 是否提示密码或写入 known_hosts 由本机 SSH 配置决定。
+--yes           跳过安装计划确认；SSH 仍可能提示输入密码。
+--from PHASE    从指定阶段继续；镜像阶段（启用时）、节点标签和控制器检查仍先执行。
+--list-steps    列出阶段后退出，不连接集群。
+--skip-ssh      跳过基准测试 SSH 授权；仍执行预检查及启用后的镜像导入 SSH 操作。
+--install-devices  安装 HCU/RDMA 设备组件；默认跳过。
+--skip-devices  保留的兼容选项，作用与默认行为相同。
+--check-primusbench-paths  仅检查本地基准源码，不连接集群。
+--check-legacy-devices    仅检查当前集群的旧设备 DaemonSet。
+-h, --help     显示帮助后退出。
+
+镜像处理：填写 IMAGE_ARCHIVE_DIR 后扫描目录第一层的 .tar/.tar.gz/.tgz，
+检查目标节点镜像并按需导入。账户需能访问 kubelet 使用的 Docker 或 containerd。
+留空时不检查目录、独立控制器归档或节点镜像缓存，也不导入镜像。
+源码路径、组件版本、SSH 选项及资源规格见高级配置区。
+IMAGE_ARCHIVES 和 EXTRA_IMAGES 是 Bash 数组，需在脚本内填写。
 EOF
 }
 
@@ -179,12 +192,13 @@ while (($#)); do
   case "$1" in
     --dry-run) DRY_RUN=true; shift ;;
     --check-primusbench-paths) CHECK_PRIMUSBENCH_PATHS=true; shift ;;
-    --upgrade-primusbench) UPGRADE_PRIMUSBENCH=true; shift ;;
     --yes) ASSUME_YES=true; shift ;;
     --from) (($# >= 2)) || die '--from requires a phase'; FROM=$2; shift 2 ;;
     --skip-ssh) SKIP_SSH=true; shift ;;
+    --check-legacy-devices) CHECK_LEGACY_DEVICES=true; shift ;;
     --install-devices) SKIP_DEVICES=false; shift ;;
     --skip-devices) SKIP_DEVICES=true; shift ;;
+    --print-uninstall-paths) printf '%s\n' "$SHARED_ROOT" "$TRAINING_OPERATOR_OVERLAY"; exit 0 ;;
     --list-steps) printf '%s\n' "${PHASES[@]}"; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     *) die "Unknown option: $1. Use --help." ;;
@@ -233,10 +247,7 @@ prepare_safe_args() {
     --set-string "job_manager.image=$JOB_MANAGER_IMAGE" --set-string "webhooks.image=$WEBHOOKS_IMAGE"
     --set-string "resource_manager.addon_runner_image=$ADDON_RUNNER_IMAGE" --set-string "web.image=$WEB_IMAGE"
     --set-json "resource_manager.addon_canary_nodes=$canary_nodes"
-    --set-string "primusbench.image=$PRIMUSBENCH_IMAGE" --set-string "primusbench.modelImage=$PRIMUSBENCH_MODEL_IMAGE"
-    --set-string "primusbench.modelCode.hostPath=$MEGATRON_SRC"
-    --set-string "primusbench.source.hostPath=$PRIMUSBENCH_SRC" --set-string "primusbench.cookbook.hostPath=$COOKBOOK_SRC"
-    --set-file "primusbench.catalogJSON=$PRIMUSBENCH_CATALOG" --set-string "primusbench.catalogSha256=$PRIMUSBENCH_CATALOG_SHA256"
+    --set-string "primusbench.image=$PRIMUSBENCH_IMAGE"
     --set-string "primusbench.results.hostPath=$RESULTS_DIR"
     --set ssh.enable=true --set ssh.generate_secret=true
   )
@@ -304,7 +315,7 @@ prepare_image_plan() {
   image_management_enabled || return 0
   IMAGE_PLAN=$(python3 "$IMAGE_HELPER" inventory "${IMAGE_ARCHIVES[@]}")
   REQUIRED_IMAGES=("$APISERVER_IMAGE" "$RESOURCE_MANAGER_IMAGE" "$JOB_MANAGER_IMAGE" "$WEBHOOKS_IMAGE" "$WEB_IMAGE" "$ADDON_RUNNER_IMAGE"
-    "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$PRIMUSBENCH_MODEL_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}" "${OPERATOR_REQUIRED_IMAGES[@]}")
+    "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}" "${OPERATOR_REQUIRED_IMAGES[@]}")
   local rendered inventory release namespace chart
   rendered=$(h template primus-safe "$SRC/SaFE/charts/primus-safe" -n primus-safe "${SAFE_HELM_ARGS[@]}" --include-crds --post-renderer "$RENDERER")
   inventory=$(printf '%s\n' "$rendered" | python3 "$RENDERER" images)
@@ -344,7 +355,7 @@ images() {
   local node
   for node in "${INSTALL_NODES[@]}"; do image_action "$node" load; done
   verify_image_refs "$APISERVER_IMAGE" "$RESOURCE_MANAGER_IMAGE" "$JOB_MANAGER_IMAGE" "$WEBHOOKS_IMAGE" "$WEB_IMAGE" "$ADDON_RUNNER_IMAGE" \
-    "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$PRIMUSBENCH_MODEL_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}" "${OPERATOR_REQUIRED_IMAGES[@]}"
+    "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$PRIMUSBENCH_IMAGE" "$OPENSEARCH_IMAGE" "${EXTRA_IMAGES[@]}" "${OPERATOR_REQUIRED_IMAGES[@]}"
   local chart release namespace rendered
   while read -r release namespace chart; do
     if [[ "$release" == primus-robust ]]; then
@@ -361,6 +372,7 @@ CHARTS
   if [[ "$SKIP_DEVICES" != true ]]; then verify_manifest_images "$(cat "$ROBUST_SRC/deploy/hygon-devices.yaml")"; fi
 }
 prepare_catalog_args() {
+  # node_agent.nhc_interval_minutes 继承 catalog/values.yaml，部署页面可覆盖。
   local values
   values=$(python3 - "$SELECTOR" "$AGENT_RUNTIME_ROOT" "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" <<'PY'
 import sys,json
@@ -577,12 +589,20 @@ verify_operators() {
   done
 }
 
+check_primusbench_paths() {
+  local file
+  [[ "$PRIMUSBENCH_SRC" == /* ]] || die 'PRIMUSBENCH_SRC must be an absolute path.'
+  for file in hcu/run.sh hcu/runner.py hcu/entrypoint.py hcu/thresholds.json; do
+    [[ -f "$PRIMUSBENCH_SRC/$file" && -r "$PRIMUSBENCH_SRC/$file" ]] || die "Missing PrimusBench hardware source: $PRIMUSBENCH_SRC/$file"
+  done
+}
+
 preflight() {
   local tool path first node name mapping host runtime selector_key selector_value manage_images=false
-  for name in SRC ROBUST_SRC ANALYSIS_SRC NOTIFICATION_SRC MODEL_CODE COOKBOOK_SRC PRIMUSBENCH_SRC PRIMUSBENCH_CATALOG SHARED_ROOT NODE_FILE STORAGE_CLASS SSH_USER; do
+  for name in SRC ROBUST_SRC ANALYSIS_SRC NOTIFICATION_SRC PRIMUSBENCH_SRC SHARED_ROOT NODE_FILE STORAGE_CLASS SSH_USER; do
     [[ -n "${!name}" ]] || die "Fill SITE CONFIG: $name is required."
   done
-  for path in "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$MODEL_CODE" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG" "$SHARED_ROOT" "$RESULTS_DIR" "$AGENT_RUNTIME_ROOT" "$NODE_FILE"; do
+  for path in "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$PRIMUSBENCH_SRC" "$SHARED_ROOT" "$RESULTS_DIR" "$AGENT_RUNTIME_ROOT" "$NODE_FILE"; do
     [[ "$path" == /* && "$path" != *[[:space:]]* && "$path" != *"'"* && "$path" != *$'\n'* && "$path" != *','* && "$path" != *'\'* ]] || die "Use an absolute path without quotes/newlines/comma/backslash: $path"
   done
   [[ -x "$RENDERER" ]] || die "Missing executable source helper: $RENDERER"
@@ -599,6 +619,7 @@ preflight() {
   python3 "$DATABASE_HELPER" check-source
   CONTEXT=$(kubectl config current-context)
   [[ -n "$CONTEXT" ]] || die 'No current kubeconfig context.'
+  [[ "$SKIP_DEVICES" == true ]] || check_legacy_devices
   CLUSTER_UID=$(k get namespace kube-system -o jsonpath='{.metadata.uid}')
   for path in "$SRC/SaFE/charts/primus-safe" "$SRC/SaFE/charts/primus-safe-cr" \
       "$ROBUST_SRC/charts" "$ANALYSIS_SRC/charts/training-analysis" \
@@ -609,9 +630,8 @@ preflight() {
   INSTALL_OLD_RESULTS=$(python3 "$RENDERER" yaml-value "$SRC/SaFE/charts/primus-safe/values.yaml" primusbench.results.hostPath)
   INSTALL_PGO_IMAGES=$(python3 "$RENDERER" yaml-value "$SRC/SaFE/charts/primus-pgo/values.yaml" relatedImages)
   export INSTALL_OLD_RESULTS INSTALL_PGO_IMAGES
-  [[ -r "$PRIMUSBENCH_HELPER" ]] || die "Missing PrimusBench path helper: $PRIMUSBENCH_HELPER"
-  PRIMUSBENCH_CATALOG_SHA256=$(python3 "$PRIMUSBENCH_HELPER" "$MEGATRON_SRC" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG")
-  for path in "$SHARED_ROOT" "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$MODEL_CODE"; do
+  check_primusbench_paths
+  for path in "$SHARED_ROOT" "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC"; do
     [[ "$path" != *"'"* && "$path" != *$'\n'* ]] || die 'Paths must not contain single quotes or newlines.'
   done
   [[ "$SKIP_DEVICES" == true || -r "$ROBUST_SRC/deploy/hygon-devices.yaml" ]] || die 'Device deployment source is missing.'
@@ -679,13 +699,14 @@ PY
     [[ -n "${SELECTED_NODES[$node]:-}" ]] || die "SELECTOR matches an unselected node: $node"
   done < <(k get nodes -l "$SELECTOR" -o json | jq -r '.items[].metadata.name')
   prepare_image_archives
+  log "Addon Runner image: $ADDON_RUNNER_IMAGE"
   # Operator inspection and rendering are read-only, even on a bare cluster.
   prepare_operators
   # An empty archive directory is allowed when all required images are cached.
   for path in "${IMAGE_ARCHIVES[@]}"; do [[ "$path" == /* && -f "$path" && -r "$path" ]] || die "Unreadable image archive: $path"; done
   for node in "${INSTALL_NODES[@]}"; do
     log "Checking SSH/shared files (image runtime checks=$manage_images) on $node (${SSH_HOSTS[$node]}, ${NODE_RUNTIMES[$node]})"
-    remote "$node" "${NODE_RUNTIMES[$node]}" "$CRI_ENDPOINT" "$DOCKER_BIN" "$CTR_BIN" "$CRICTL_BIN" "$manage_images" "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$MODEL_CODE" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG" "$SHARED_ROOT" "${IMAGE_ARCHIVES[@]}" <<'REMOTE'
+    remote "$node" "${NODE_RUNTIMES[$node]}" "$CRI_ENDPOINT" "$DOCKER_BIN" "$CTR_BIN" "$CRICTL_BIN" "$manage_images" "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$SHARED_ROOT" "${IMAGE_ARCHIVES[@]}" <<'REMOTE'
 set -euo pipefail
 runtime=$1; endpoint=$2; docker=$3; ctr=$4; crictl=$5; manage_images=$6; shift 6
 command -v python3 >/dev/null
@@ -702,7 +723,9 @@ else
   "$crictl" --runtime-endpoint "$endpoint" info >/dev/null
 fi
 REMOTE
+    log "SSH/shared files check passed on $node"
   done
+  log "Checking Helm ownership and rendering installation charts"
   first=${INSTALL_NODES[0]}
   PUBLIC_IP=${PUBLIC_IP:-$(k get node "$first" -o json | jq -er '[.status.addresses[]|select(.type=="InternalIP")|.address][0]')}
   [[ "$PUBLIC_IP" =~ ^[a-zA-Z0-9.-]+$ ]] || die 'PUBLIC_IP must be an IPv4 address or hostname.'
@@ -737,7 +760,7 @@ for r in json.load(sys.stdin):
   log "Context=$CONTEXT clusterUID=$CLUSTER_UID"
   log "Node file=$NODE_FILE selected=${#INSTALL_NODES[@]}"
   log "Nodes=${INSTALL_NODES[*]} publicHost=$PUBLIC_IP StorageClass=$STORAGE_CLASS"
-  log "PrimusBench paths: Megatron=$MEGATRON_SRC cookbook=$COOKBOOK_SRC benchmark=$PRIMUSBENCH_SRC catalogSHA256=$PRIMUSBENCH_CATALOG_SHA256"
+  log "PrimusBench hardware runtime: $PRIMUSBENCH_IMAGE"
   log "Page node-agent selector=$SELECTOR runtimeRoot=$AGENT_RUNTIME_ROOT"
   log "Image archives (${#IMAGE_ARCHIVES[@]}): ${IMAGE_ARCHIVES[*]}"
   log "OpenSearch image=$OPENSEARCH_IMAGE (resolved through Helm child defaults/root overrides)"
@@ -795,13 +818,19 @@ nodes() {
   k label node "${INSTALL_NODES[@]}" hygon.com/hcu=true --overwrite
 }
 
+check_legacy_devices() {
+  local legacy legacy_object
+  for legacy in dcu-device-plugin dcu-exporter dcu-label-node; do
+    legacy_object=$(k get daemonset "$legacy" -n kube-system --ignore-not-found -o name) ||
+      die "Cannot verify legacy device DaemonSets in kube-system."
+    [[ -z "$legacy_object" ]] ||
+      die "Legacy device component still exists in kube-system; inspect the legacy DaemonSet inventory and migrate it before installing HCU components (exporter host port 16080 is shared)."
+  done
+}
+
 devices() {
   if [[ "$SKIP_DEVICES" != true ]]; then
-    local legacy
-    for legacy in dcu-device-plugin dcu-exporter dcu-label-node; do
-      [[ -z "$(k get daemonset "$legacy" -n kube-system --ignore-not-found -o name)" ]] ||
-        die "Legacy device component still exists in kube-system; inspect the legacy DaemonSet inventory and migrate it before installing HCU components (exporter host port 16080 is shared)."
-    done
+    check_legacy_devices
     python3 "$RENDERER" < "$ROBUST_SRC/deploy/hygon-devices.yaml" | k apply -f -
     k rollout status daemonset/hcu-device-plugin -n kube-system --timeout=10m
     k rollout status daemonset/hcu-exporter -n kube-system --timeout=10m
@@ -1016,7 +1045,7 @@ authorize_ssh() {
   key=$(k get secret primus-safe-ssh-proxy -n primus-safe -o jsonpath='{.data.id_rsa\.pub}' | base64 -d)
   for node in "${INSTALL_NODES[@]}"; do
     printf '%s\n' "$key" | ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" 'umask 077; mkdir -p ~/.ssh; touch ~/.ssh/authorized_keys; IFS= read -r key; grep -Fqx -- "$key" ~/.ssh/authorized_keys || printf "%s\n" "$key" >> ~/.ssh/authorized_keys; chmod 700 ~/.ssh; chmod 600 ~/.ssh/authorized_keys'
-    ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" "test -r '$MEGATRON_SRC/pretrain_gpt.py' && test -r '$COOKBOOK_SRC/README.md' && test -r '$PRIMUSBENCH_SRC/examples/gpt3/train_gpt_567B_1nodes.sh' && test -w '$RESULTS_DIR'"
+    ssh "${SSH_ARGS[@]}" "$SSH_USER@${SSH_HOSTS[$node]}" "test -w '$RESULTS_DIR'"
   done
   (
     eval "$(ssh-agent -s)" >/dev/null
@@ -1103,19 +1132,19 @@ verify() {
   log 'Validate actual training/logs/monitoring/TensorBoard/benchmark behavior before handing over production work.'
 }
 
-if [[ "$UPGRADE_PRIMUSBENCH" == true ]]; then
-  upgrade_args=(--src "$SRC" --megatron "$MEGATRON_SRC" --cookbook "$COOKBOOK_SRC"
-    --benchmark "$PRIMUSBENCH_SRC" --catalog "$PRIMUSBENCH_CATALOG" --image "$JOB_MANAGER_IMAGE" --shared-root "$SHARED_ROOT"
-    --resource-manager-image "$RESOURCE_MANAGER_IMAGE" --model-image "$PRIMUSBENCH_MODEL_IMAGE")
-  [[ "$DRY_RUN" != true ]] || upgrade_args+=(--dry-run)
-  python3 "$SCRIPT_DIR/upgrade-primusbench.py" "${upgrade_args[@]}"
-  exit 0
-fi
 if [[ "$CHECK_PRIMUSBENCH_PATHS" == true ]]; then
-  python3 "$PRIMUSBENCH_HELPER" "$MEGATRON_SRC" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC" "$PRIMUSBENCH_CATALOG"
-  printf 'PrimusBench paths/catalog checks passed.\nMegatron=%s\nCookbook=%s\nPrimusBench=%s\n' "$MEGATRON_SRC" "$COOKBOOK_SRC" "$PRIMUSBENCH_SRC"
+  check_primusbench_paths
+  printf 'PrimusBench hardware sources checked: %s\n' "$PRIMUSBENCH_SRC"
   exit 0
 fi
+if [[ "$CHECK_LEGACY_DEVICES" == true ]]; then
+  CONTEXT=${KUBE_CONTEXT:-$(kubectl config current-context)}
+  [[ -n "$CONTEXT" ]] || die 'No current kubeconfig context.'
+  check_legacy_devices
+  log 'No conflicting legacy device DaemonSets found.'
+  exit 0
+fi
+
 preflight
 if [[ "$DRY_RUN" == true ]]; then
   log "DRY RUN: phases=${PHASES[*]}; no images loaded or installation resources created (SSH follows your known_hosts policy)."
