@@ -14,6 +14,9 @@ metadata:
 spec:
   template:
     spec:
+      {{- with include "primus-safe.installationNodeSelector" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       restartPolicy: Never
       serviceAccountName: {{ .Release.Name }}
       {{- if .Values.global.image_pull_secret }}

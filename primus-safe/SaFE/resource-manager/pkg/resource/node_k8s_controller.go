@@ -14,6 +14,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	apitypes "k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/cache"
@@ -27,8 +28,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
 
 	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
-	commonctrl "github.com/HYGON-AI-DAS/SAFE/common/pkg/controller"
 	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
+	commonctrl "github.com/HYGON-AI-DAS/SAFE/common/pkg/controller"
 	commonerrors "github.com/HYGON-AI-DAS/SAFE/common/pkg/errors"
 	commonfaults "github.com/HYGON-AI-DAS/SAFE/common/pkg/faults"
 	commonclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/k8sclient"
@@ -120,7 +121,7 @@ func (r *NodeK8sReconciler) relevantChangePredicate() predicate.Predicate {
 			}()
 			return false
 		},
-	UpdateFunc: func(e event.UpdateEvent) bool {
+		UpdateFunc: func(e event.UpdateEvent) bool {
 			oldCluster, ok1 := e.ObjectOld.(*v1.Cluster)
 			newCluster, ok2 := e.ObjectNew.(*v1.Cluster)
 			if !ok1 || !ok2 {
@@ -450,21 +451,35 @@ func (r *NodeK8sReconciler) processFault(ctx context.Context, adminNode *v1.Node
 	for _, newCondition := range adminNode.Status.Conditions {
 		newConditionSet.Insert(string(newCondition.Type))
 		oldCondStatus, ok := oldConditionMap[newCondition.Type]
-		// Skip if no changes are detected
-		if ok && oldCondStatus == newCondition.Status {
-			continue
-		}
+		unchanged := ok && oldCondStatus == newCondition.Status
 		if shouldCreateFault(newCondition) {
 			if adminNode.GetSpecCluster() == "" {
 				continue
 			}
-			if f := generateFaultOnCreation(faultNode, newCondition, faultConfigMap); f != nil {
-				if err = createFault(ctx, r.Client, f); err != nil {
+			fault := generateFaultOnCreation(faultNode, newCondition, faultConfigMap)
+			if fault == nil {
+				continue
+			}
+			if unchanged {
+				// A Fault can be deleted while the node still reports a failure.
+				err = r.Get(ctx, client.ObjectKeyFromObject(fault), &v1.Fault{})
+				if err == nil {
+					continue
+				}
+				if !errors.IsNotFound(err) {
 					return err
 				}
 			}
-		} else if f := generateFaultOnDeletion(faultNode, newCondition, faultConfigMap); f != nil {
-			if err = deleteFault(ctx, r.Client, f); err != nil {
+			if err = createFault(ctx, r.Client, fault); err != nil {
+				return err
+			}
+			continue
+		}
+		if unchanged {
+			continue
+		}
+		if fault := generateFaultOnDeletion(faultNode, newCondition, faultConfigMap); fault != nil {
+			if err = deleteFault(ctx, r.Client, fault); err != nil {
 				return err
 			}
 		}

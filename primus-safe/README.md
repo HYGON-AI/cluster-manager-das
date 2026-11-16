@@ -75,12 +75,26 @@ DRA is optional and is not part of the three-component installation above. Do no
 
 ## Installation and first use
 
-If you don’t have the image archives, you can build the Primus-SaFE images you need from source. Pick a component in the [image build guide](docs/image-build/README.md), then save the image as a tar file and import it using the installation steps below.
+The release provides `primus-safe-811-v1.0.0.tar` for Linux x86-64. The bundle includes the platform, training operators, and component images. Supply your own training images, models, and datasets for jobs.
 
-Follow **[INSTALL_SOURCE.md](INSTALL_SOURCE.md)** for the complete installation procedure. That guide, currently written in Chinese, contains site parameters, image imports, training operators, platform deployment, component templates, and acceptance commands. Run its steps in order in the same Bash session. The outline is:
+**Image bundle download**
+
+Set the download directory URL and run the commands below on each target Docker node. If the server supports resuming downloads, rerun the same command after an interruption.
+
+```bash
+base_url='http://42.228.13.241:18000/other'  # Set this to the download directory URL
+wget -c "$base_url/primus-safe-811-v1.0.0.tar" &&
+wget -O primus-safe-811-v1.0.0.tar.sha256 "$base_url/primus-safe-811-v1.0.0.tar.sha256" &&
+sha256sum -c primus-safe-811-v1.0.0.tar.sha256 &&
+docker load -i primus-safe-811-v1.0.0.tar
+```
+
+Then run the installer with both `IMAGE_ARCHIVE_DIR` and `RELEASE_IMAGE_ARCHIVE_DIR` set to empty strings. For installer-managed imports, put the bundle in a directory shared by all target nodes, set `IMAGE_ARCHIVE_DIR` to that directory, and leave `RELEASE_IMAGE_ARCHIVE_DIR` empty.
+
+See [INSTALL_SOURCE.md](INSTALL_SOURCE.md) for both commands and site settings. To build individual images from source, see the [image build guide](docs/image-build/README.md).
 
 1. **Prepare the environment:** an existing Kubernetes cluster, Hygon device drivers, and shared storage. Prepare kubectl, Helm, source packages, and offline images; set site paths, nodes, ingress address, and StorageClass in sections 1–2.
-2. **Prepare training controllers and images:** follow sections 3–8 for Training Operator, the matching KubeRay build, image imports on every node, and HCU device resource checks.
+2. **Prepare training controllers and images:** use either import method above. Sections 3–8 cover the Training Operator, KubeRay, and HCU device checks.
 3. **Deploy the platform and logging infrastructure:** follow sections 9–15 to deploy SaFE, import the cluster and nodes, configure benchmark SSH, deploy the Robust log pipeline, and verify the installation.
 4. **Install observability components:** follow section 16. In **Catalog / component templates** (`/addontemplate?type=helm`), deploy `node-agent`, `training-analysis`, and `training-notification` in that order. Check their status in **Addons** (`/addons`).
 5. **Prepare a workspace and validate training:** configure its nodes, shared storage, and `Train` / `Ray` scopes, grant users workspace access, and submit small PyTorch and RayJob tasks. Verify logs, retries, resource charts, and notifications.

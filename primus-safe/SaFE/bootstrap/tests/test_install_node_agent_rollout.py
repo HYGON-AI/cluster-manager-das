@@ -19,6 +19,12 @@ class RolloutProofTests(unittest.TestCase):
     def test_ready_image_ids_match_actual_binary_probes(self):
         self.assertEqual(module.verify(self.proof,self.pods),['n1','n2'])
 
+    def test_verified_version_tag_is_accepted(self):
+        self.proof['lookupImage'] = 'primus-safe/node-agent:v1.0.0'
+        for pod in self.pods['items']:
+            pod['spec']['containers'][0]['image'] = self.proof['lookupImage']
+        self.assertEqual(module.verify(self.proof,self.pods),['n1','n2'])
+
     def test_reject_mismatched_running_image_or_reference(self):
         for field in ('imageID','image'):
             pods=copy.deepcopy(self.pods)

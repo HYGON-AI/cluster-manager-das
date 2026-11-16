@@ -3,8 +3,7 @@
 从 `primus-safe/` 根目录开始。 构建上下文用本仓库 `3rdparty` 里的组件目录。
 
 ```bash
-TAG="$(date +%Y%m%d-%H%M%S)"
-IMAGE="primus-safe/training-notification:$TAG"
+IMAGE="primus-safe-training-notification:v1.0.0"
 CONTEXT="3rdparty/training-notification"
 docker build \
   -f "$CONTEXT/Dockerfile" -t "$IMAGE" "$CONTEXT"

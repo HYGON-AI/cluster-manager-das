@@ -10,7 +10,7 @@ Apply head-loss-native-recovery.patch from the upstream repository root (patch -
 
 SaFE maps the UI Workload.spec.maxRetry to the first RayJob.spec.backoffLimit. Native Retrying is not an exhausted RayJob. Native counters remain RayJob.status.failed/succeeded; SaFE dispatch counts newly created RayJob objects. A persistent Workload annotation (primus-safe.hygon.com/ray-retry-budget) accounts for both layers under the same total limit. Native terminal failure ends the Workload. Only the five-minute stalled-recovery watchdog can authorize an outer restart, which consumes one credit; the replacement RayJob receives only the remaining native budget. A RayJob finalizer settles the old UID before a replacement is allocated. See INSTALL_SOURCE.md section 20.
 
-Current node image: primus-safe/kuberay-operator:v1.4.2-head-recovery-20261030-v1. Publish/distribute this image before using other operator nodes. Install with the existing Helm release and --reuse-values, overriding image.repository/image.tag only. Keep the original feature gates, resources and scheduling settings.
+SaFE v1.0.0 release image: primus-safe-kuberay-operator:v1.0.0 Publish/distribute this image before using other operator nodes. Install with the existing Helm release and --reuse-values, overriding image.repository/image.tag only. Keep the original feature gates, resources and scheduling settings.
 
 Evidence, tests, binaries, source manifest and real8HCU regression: /path/to/code/job_record/raynative-20261030-1356.
 

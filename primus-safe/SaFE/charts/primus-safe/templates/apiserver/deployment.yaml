@@ -55,7 +55,7 @@ spec:
       serviceAccountName: {{ .Release.Name }}
       containers:
         - name: {{ .Release.Name }}-apiserver
-          # Registry mode: {{ .Values.global.image_registry }}/primussafe/apiserver:<tag>
+          # Registry mode: {{ .Values.global.image_registry }}/primus-safe-apiserver:v1.0.1
           image: {{ .Values.apiserver.image | quote }}
           imagePullPolicy: {{ .Values.global.image_pull_policy }}
           command: ["/bin/sh", "/opt/primus-safe/apiserver/run.sh"]

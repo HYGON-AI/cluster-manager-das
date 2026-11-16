@@ -8,6 +8,7 @@
 package resources
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +21,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lib/pq"
 	"github.com/stretchr/testify/assert"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
 
 	"github.com/HYGON-AI-DAS/SAFE/apiserver/pkg/handlers/resources/view"
 	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
@@ -442,5 +448,57 @@ func TestDeleteFaultHandler(t *testing.T) {
 		c.Set(common.Name, "uid-1")
 		h.DeleteFault(c)
 		assert.Equal(t, http.StatusOK, rsp.Code)
+	})
+}
+
+func TestRemoveNodeAgentCondition(t *testing.T) {
+	ctx := context.Background()
+	ref := &v1.FaultNode{AdminName: "node-a", ClusterName: "cluster-a"}
+	node := &corev1.Node{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "worker-a", ResourceVersion: "1",
+			Labels: map[string]string{v1.ClusterIdLabel: ref.ClusterName, v1.NodeIdLabel: ref.AdminName},
+		},
+		Spec: corev1.NodeSpec{
+			Taints: []corev1.Taint{{Key: "primus-safe.006", Effect: corev1.TaintEffectNoSchedule}},
+		},
+		Status: corev1.NodeStatus{
+			Conditions: []corev1.NodeCondition{
+				{Type: corev1.NodeReady, Status: corev1.ConditionTrue, Reason: "KubeletReady"},
+				{Type: "primus-safe.211", Status: corev1.ConditionTrue, Reason: nodeAgentConditionReason},
+				{Type: "primus-safe.006", Status: corev1.ConditionTrue, Reason: nodeAgentConditionReason},
+				{Type: "primus-safe.008", Status: corev1.ConditionTrue, Reason: nodeAgentConditionReason},
+				{Type: "primus-safe.206", Status: corev1.ConditionTrue, Reason: "OtherController"},
+			},
+		},
+	}
+	for _, id := range []string{"211", "006", "008"} {
+		t.Run(id, func(t *testing.T) {
+			nodes := fake.NewSimpleClientset(node.DeepCopy()).CoreV1().Nodes()
+			assert.NoError(t, removeNodeAgentCondition(ctx, nodes, node.Name, ref, id))
+			assert.NoError(t, removeNodeAgentCondition(ctx, nodes, node.Name, ref, id))
+			got, err := nodes.Get(ctx, node.Name, metav1.GetOptions{})
+			if !assert.NoError(t, err) {
+				return
+			}
+			var remaining []corev1.NodeCondition
+			for _, condition := range node.Status.Conditions {
+				if string(condition.Type) != "primus-safe."+id {
+					remaining = append(remaining, condition)
+				}
+			}
+			assert.ElementsMatch(t, remaining, got.Status.Conditions)
+			assert.Equal(t, node.Spec.Taints, got.Spec.Taints)
+		})
+	}
+	t.Run("foreign condition and wrong node", func(t *testing.T) {
+		nodes := fake.NewSimpleClientset(node.DeepCopy()).CoreV1().Nodes()
+		assert.NoError(t, removeNodeAgentCondition(ctx, nodes, node.Name, ref, "206"))
+		other := &v1.FaultNode{AdminName: ref.AdminName, ClusterName: "cluster-b"}
+		assert.Error(t, removeNodeAgentCondition(ctx, nodes, node.Name, other, "211"))
+		got, err := nodes.Get(ctx, node.Name, metav1.GetOptions{})
+		if assert.NoError(t, err) {
+			assert.Equal(t, node.Status.Conditions, got.Status.Conditions)
+		}
 	})
 }

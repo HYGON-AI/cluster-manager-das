@@ -35,7 +35,7 @@ Modified by Hygon Information Technology Co., Ltd., 2026.
 
 ## 下载源码
 
-克隆发布仓库后，按 [INSTALL_SOURCE.md](INSTALL_SOURCE.md) 安装。PrimusBench 提供健康、算力、网络和存储检查。在“创建基准测试”的原表单选择 model，填写训练脚本路径和镜像。安装平台无需下载 Megatron-LM-das 和 train-cookbook-das。
+克隆发布仓库后，按 [INSTALL_SOURCE.md](INSTALL_SOURCE.md) 安装。PrimusBench 提供健康、算力、网络和存储检查。在“创建基准测试”的原表单选择 model，填写训练脚本路径和镜像。
 
 ## 未安装 HCU 组件的集群
 
@@ -72,12 +72,26 @@ DRA 不属于上面三个常规组件的默认安装步骤；不要直接对整�
 
 ## 安装与首次使用
 
-手头没有镜像包，可以自己从源码构建。到[镜像构建手册](docs/image-build/README.md)选你需要的组件，构建后把镜像保存成 tar 包，再按下面的安装步骤导入。
+本版提供 Linux x86-64 离线镜像包 `primus-safe-811-v1.0.0.tar`，包含平台、训练控制器和相关组件镜像。训练任务使用的镜像、模型和数据由用户准备。
 
-完整安装步骤见 **[INSTALL_SOURCE.md](INSTALL_SOURCE.md)**。该手册包含现场参数、镜像导入、训练控制器、平台部署、组件模板和验收命令。按其顺序在同一个 Bash 会话执行，本文只概述流程：
+**下载并导入镜像包**
+
+填写下载目录地址后，在每个目标 Docker 节点上执行。网站支持断点续传时，下载中断后重新执行同一条命令即可。
+
+```bash
+base_url='http://42.228.13.241:18000/others'  # 填写镜像包所在目录的下载地址
+wget -c "$base_url/primus-safe-811-v1.0.0.tar" &&
+wget -O primus-safe-811-v1.0.0.tar.sha256 "$base_url/primus-safe-811-v1.0.0.tar.sha256" &&
+sha256sum -c primus-safe-811-v1.0.0.tar.sha256 &&
+docker load -i primus-safe-811-v1.0.0.tar
+```
+
+安装时把 `IMAGE_ARCHIVE_DIR` 和 `RELEASE_IMAGE_ARCHIVE_DIR` 都显式留空。也可以把镜像包放在各节点都能读到的共享目录，用 `IMAGE_ARCHIVE_DIR` 指定这个目录，`RELEASE_IMAGE_ARCHIVE_DIR` 留空，由脚本检查并导入。
+
+两种方式的命令和现场参数见 [安装手册](INSTALL_SOURCE.md)。需要自行构建组件时，参见[镜像构建手册](docs/image-build/README.md)。
 
 1. **准备环境**：已有 Kubernetes、海光设备驱动和共享存储；准备 kubectl、Helm、源码与离线镜像，按手册第 1–2 节填写现场路径、节点、入口地址和 StorageClass。
-2. **准备训练运行环境**：按第 3–8 节准备 Training Operator、配套 KubeRay 和各节点镜像，检查设备插件及 HCU 资源。
+2. **准备训练运行环境**：按上述任一方式导入镜像。手册第 3–8 节说明 Training Operator、KubeRay 和 HCU 设备检查。
 3. **部署平台与日志基础设施**：按第 9–15 节部署 SaFE、导入集群和节点、配置基准测试 SSH、部署 Robust 日志链路并完成验收。
 4. **安装观测组件**：按第 16 节，在 **Catalog / 组件模板**（`/addontemplate?type=helm`）依次部署 `node-agent`、`training-analysis`、`training-notification`，在 **Addons / 组件**（`/addons`）确认状态。
 5. **创建工作空间并验收训练**：为工作空间配置节点、共享存储及 `Train` / `Ray` 能力，将训练用户加入空间；分别提交小规模 PyTorch 和 RayJob，核对日志、重试、资源曲线及通知。

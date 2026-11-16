@@ -1,6 +1,6 @@
 # node-agent
 
-从 `primus-safe/` 根目录执行。打包脚本会固定基础镜像、核对运行包版本、跑 Go 测试，并按构建内容生成镜像标签和离线 tar。构建机要有 Docker、`jq` 和 GNU Coreutils，能访问 Ubuntu 软件包源和 Go 代理。
+从 `primus-safe/` 根目录执行。打包脚本会固定基础镜像、核对运行包版本、跑 Go 测试，并生成 `primus-safe-node-agent:v1.0.0` 镜像和离线 tar。构建机要有 Docker、`jq` 和 GNU Coreutils，能访问 Ubuntu 软件包源和 Go 代理。
 
 ```bash
 OUT_DIR="$(mktemp -d "$PWD/node-agent-build.XXXXXXXX")"
@@ -21,4 +21,4 @@ docker run --rm --entrypoint /opt/primus-safe/node-agent/node_agent "$IMAGE" --v
 docker image inspect "$IMAGE" --format '{{.Id}} {{.Architecture}}'
 ```
 
-集成部署使用 `AGENT_IMAGE` 或页面中 node-agent 模板的镜像字段。离线时保留脚本打印的 `sha256-…` 标签，把输出的 tar 加载到符合 SaFE 部署条件的节点。独立部署使用 [node-agent 独立部署手册](../../SaFE/node-agent/deploy/standalone/README.md)。
+集成部署使用 `AGENT_IMAGE` 或页面中 node-agent 模板的镜像字段。更新镜像内容时使用新的 `IMAGE_TAG`。离线时把镜像归档加载到符合 SaFE 部署条件的节点，安装时填写归档包含的镜像名和标签。独立部署使用 [node-agent 独立部署手册](../../SaFE/node-agent/deploy/standalone/README.md)。

@@ -32,7 +32,8 @@ APT_MIRROR=${APT_MIRROR:-http://mirrors.aliyun.com/ubuntu/}
 GOPROXY=${GOPROXY:-https://goproxy.cn,direct}
 GOSUMDB=${GOSUMDB:-sum.golang.google.cn}
 OUTPUT_DIR=${OUTPUT_DIR:-${MODULE_DIR}/build-output}
-IMAGE_REPOSITORY=${IMAGE_REPOSITORY:-primus-safe/node-agent}
+IMAGE_REPOSITORY=${IMAGE_REPOSITORY:-primus-safe-node-agent}
+IMAGE_TAG=${IMAGE_TAG:-v1.0.0}
 
 die() { printf 'build-bundle: %s\n' "$*" >&2; exit 1; }
 while (($#)); do
@@ -45,7 +46,8 @@ while (($#)); do
     -h|--help)
       cat <<EOF
 Usage: $0 [--builder-image IMAGE] [--runtime-image IMAGE]
-          [--apt-mirror URL] [--output-dir DIR]
+          [--apt-mirror URL] [--output-dir DIR] [--image-repository NAME]
+Set IMAGE_TAG to build a different release tag.
 
 The defaults are golang:1.25.5, ubuntu:22.04, the Aliyun Ubuntu mirror,
 goproxy.cn, and MODULE_DIR/build-output. Missing base images are pulled
@@ -236,7 +238,8 @@ context_hash=$(sha256sum "${manifest}" | awk '{print $1}')
 build_digest="sha256:${context_hash}"
 short=${context_hash:0:12}
 version="0.1.0-${short}"
-image_ref="${IMAGE_REPOSITORY}:sha256-${short}"
+[[ "${IMAGE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] || die "invalid IMAGE_TAG"
+image_ref="${IMAGE_REPOSITORY}:${IMAGE_TAG}"
 image_exists=false
 if docker image inspect "${image_ref}" >/dev/null 2>&1; then
   existing_arch=$(docker image inspect "${image_ref}" --format '{{.Architecture}}')
@@ -245,7 +248,7 @@ if docker image inspect "${image_ref}" >/dev/null 2>&1; then
   existing_version=$(docker image inspect "${image_ref}" --format '{{index .Config.Labels "org.opencontainers.image.version"}}')
   [[ "${existing_arch}" == "${builder_arch}" && "${existing_build}" == "${build_digest}" &&
      "${existing_source}" == "${build_digest}" && "${existing_version}" == "${version}" ]] ||
-    die "immutable tag exists with a different identity; refusing overwrite: ${image_ref}"
+    die "release tag exists with a different identity; refusing overwrite: ${image_ref}"
   image_exists=true
 fi
 
@@ -278,7 +281,7 @@ fi
 version_output=$(docker run --rm --entrypoint /opt/primus-safe/node-agent/node_agent "${image_ref}" --version)
 [[ "${version_output}" == *"sourceDigest=${build_digest}"* && "${version_output}" == *"buildDigest=${build_digest}"* ]] ||
   die "built binary did not report the expected full source/build digest: ${version_output}"
-artifact_base="primus-node-agent-${short}"
+artifact_base="primus-safe-node-agent-${IMAGE_TAG}"
 final_tar_path="${OUTPUT_DIR}/${artifact_base}.tar"
 [[ ! -e "${final_tar_path}" ]] || die "refusing to overwrite existing release artifact: ${final_tar_path}"
 

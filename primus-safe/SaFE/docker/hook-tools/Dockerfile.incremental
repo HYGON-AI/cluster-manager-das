@@ -1,5 +1,5 @@
 # Reuse all existing kubectl/base layers; install only missing Hook dependencies.
-ARG BASE_IMAGE=primus-safe/hook-tools:reinstall-20261020
+ARG BASE_IMAGE=primus-safe-hook-tools:v1.0.0
 FROM ${BASE_IMAGE}
 USER 0:0
 RUN apk add --no-cache openssh-keygen jq \

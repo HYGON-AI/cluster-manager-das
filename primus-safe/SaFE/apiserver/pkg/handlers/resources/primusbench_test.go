@@ -162,14 +162,21 @@ func TestValidatePrimusBenchScriptInputs(t *testing.T) {
 	require.ErrorContains(t, validatePrimusBenchModel(req, true), "clean absolute .sh path")
 }
 
-func TestValidatePrimusBenchImageReference(t *testing.T) {
+func TestPrimusBenchModelAcceptsUserImageReferences(t *testing.T) {
 	for _, image := range []string{
-		"registry.example/primusbench@sha256:0123456789abcdef",
-		"primus-safe/primusbench-runtime:hcu-naming-20261102-v1",
+		"registry.example/train:latest",
+		"registry.example:5000/train",
+		"train",
+		"primus-safe/train:v1.0.0",
+		"registry.example/train@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	} {
-		require.NoError(t, validatePrimusBenchImageReference(image))
-	}
-	for _, image := range []string{"", "primusbench", "registry.example:5000/primusbench", "primusbench:latest"} {
-		assert.Error(t, validatePrimusBenchImageReference(image))
+		t.Run(image, func(t *testing.T) {
+			req := &view.CreatePrimusBenchRequest{Model: &view.PrimusBenchModel{
+				ScriptPath: "/shared/train.sh",
+				Image:      " " + image + " ",
+			}}
+			require.NoError(t, validatePrimusBenchModel(req, true))
+			assert.Equal(t, image, req.Model.Image)
+		})
 	}
 }

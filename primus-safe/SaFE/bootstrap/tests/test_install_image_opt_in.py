@@ -22,7 +22,7 @@ class ImageOptInTests(unittest.TestCase):
                                    'test', str(functions)], env=env, capture_output=True, text=True)
 
     def test_unset_uses_site_archive_directory(self):
-        q = self.shell('[[ "$IMAGE_ARCHIVE_DIR" == /public/home/zhaoyu/zhougf/safe-images ]]')
+        q = self.shell('[[ -z "$IMAGE_ARCHIVE_DIR" && -z "$RELEASE_IMAGE_ARCHIVE_DIR" ]]')
         self.assertEqual(q.returncode, 0, q.stderr)
 
     def test_explicit_empty_skips_every_image_entrypoint_even_with_stale_archives(self):

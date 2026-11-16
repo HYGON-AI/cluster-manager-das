@@ -6,15 +6,15 @@ SRC=$(cd "$HERE/../.." && pwd -P)
 BASE=$(cd "$SRC/../.." && pwd -P)
 ANALYSIS_SRC=${ANALYSIS_SRC:-$BASE/code/log_analysis/training-analysis}
 NOTIFICATION_SRC=${NOTIFICATION_SRC:-$BASE/code/log_analysis/training-notification}
-TAG=${1:-oneclick-20261023}
+TAG=${1:-v1.0.0}
 MODE=${2:-all}
 [[ "$MODE" == all || "$MODE" == --web-only ]] || { echo "Usage: $0 [TAG] [--web-only]" >&2; exit 2; }
 GO_IMAGE=${GO_IMAGE:-golang:1.25.5}
 NODE_IMAGE=${NODE_IMAGE:-node:22-alpine}
-API_BASE=${API_BASE:-primus-safe/apiserver:bench-status-20261021-190655}
-RM_BASE=${RM_BASE:-primus-safe/resource-manager:primusbench-fix-20261021-154539}
-WEB_BASE=${WEB_BASE:-primus-safe/safe-web:zh-reviewed-20261028}
-HOOK_BASE=${HOOK_BASE:-primus-safe/hook-tools:ssh-opensearch-20261022}
+API_BASE=${API_BASE:-primus-safe-apiserver:v1.0.1}
+RM_BASE=${RM_BASE:-primus-safe-resource-manager:v1.0.0}
+WEB_BASE=${WEB_BASE:-primus-safe-web:v1.0.1}
+HOOK_BASE=${HOOK_BASE:-primus-safe-hook-tools:v1.0.0}
 # Legacy Docker builds leave reusable builder images without tags.
 # Resolve a matching cached toolchain before requesting a network pull.
 cached_toolchain() {
@@ -70,15 +70,15 @@ docker run --rm --network=host \
   '
 DOCKER_BUILDKIT=0 docker build --pull=false --network=host \
   --build-arg BASE_IMAGE="$API_BASE" --build-arg BINARY=apiserver --build-arg APP_HOME=/opt/primus-safe/apiserver \
-  -f "$HERE/Dockerfile.backend-incremental" -t "primus-safe/apiserver:$TAG" "$BUILD"
+  -f "$HERE/Dockerfile.backend-incremental" -t "primus-safe-apiserver:$TAG" "$BUILD"
 DOCKER_BUILDKIT=0 docker build --pull=false --network=host \
   --build-arg BASE_IMAGE="$RM_BASE" --build-arg BINARY=resource_manager --build-arg APP_HOME=/opt/primus-safe/resource-manager \
-  -f "$HERE/Dockerfile.backend-incremental" -t "primus-safe/resource-manager:$TAG" "$BUILD"
+  -f "$HERE/Dockerfile.backend-incremental" -t "primus-safe-resource-manager:$TAG" "$BUILD"
 DOCKER_BUILDKIT=0 docker build --pull=false --network=host \
   --build-arg BASE_IMAGE="$HOOK_BASE" \
   --build-arg APK_MIRROR="${APK_MIRROR:-}" \
   --build-arg TARGETARCH="$(docker image inspect "$HOOK_BASE" --format '{{.Architecture}}')" \
-  -f "$HERE/Dockerfile.runner" -t "primus-safe/addon-runner:$TAG" "$BUILD"
+  -f "$HERE/Dockerfile.runner" -t "primus-safe-addon-runner:$TAG" "$BUILD"
 fi
 # Reuse the existing workspace and pnpm store. Only the SaFE app is rebuilt;
 # the existing runtime retains the Lens UI and nginx configuration.
@@ -95,5 +95,5 @@ mkdir -p "$BUILD/web"
 cp -a "$SRC/Web/apps/safe/dist" "$BUILD/web/dist"
 DOCKER_BUILDKIT=0 docker build --pull=false \
   --build-arg BASE_IMAGE="$WEB_BASE" \
-  -f "$HERE/Dockerfile.web-incremental" -t "primus-safe/safe-web:$TAG" "$BUILD/web"
+  -f "$HERE/Dockerfile.web-incremental" -t "primus-safe-web:$TAG" "$BUILD/web"
 printf 'Build completed: tag=%s mode=%s. No cluster changes were made.\n' "$TAG" "$MODE"

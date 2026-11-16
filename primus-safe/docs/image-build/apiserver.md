@@ -5,8 +5,7 @@
 Dockerfile 会复制整棵 `SaFE/`，因为几个 Go 模块共用工作区。构建机需要能取到 Go 1.25.5、Ubuntu 22.04、Go 依赖和 Ubuntu 软件包。
 
 ```bash
-TAG="$(date +%Y%m%d-%H%M%S)"
-IMAGE="primus-safe/apiserver:$TAG"
+IMAGE="primus-safe-apiserver:v1.0.1"
 docker build \
   --build-arg GO_VERSION=1.25.5 \
   --build-arg GOPROXY=https://goproxy.cn,direct \

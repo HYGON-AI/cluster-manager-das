@@ -11,7 +11,7 @@ spec:
     - operator: Exists
   containers:
     - name: reset
-      image: primus-safe/node-agent:sha256-82b9e89fc0e4
+      image: primus-safe-node-agent:v1.0.0
       imagePullPolicy: IfNotPresent
       securityContext:
         privileged: true

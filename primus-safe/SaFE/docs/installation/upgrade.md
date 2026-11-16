@@ -20,7 +20,7 @@ Before running the upgrade script, ensure that:
 Users need to build and push their custom images to a container registry before upgrading:
 
 ```bash
-docker buildx build . -t your-image-registry/primussafe/resource-manager:version -f ./SaFE/resource-manager/installer/Dockerfile --push
+docker buildx build . -t your-image-registry/primus-safe-resource-manager:v1.0.0 -f ./SaFE/resource-manager/installer/Dockerfile --push
 ```
 
 Replace `your-image-registry` with your actual container registry address and the appropriate version tag.

@@ -52,7 +52,7 @@ spec:
       serviceAccountName: {{ .Release.Name }}
       containers:
         - name: {{ .Release.Name }}-job-manager
-          # Registry mode: {{ .Values.global.image_registry }}/primussafe/job-manager:<tag>
+          # Registry mode: {{ .Values.global.image_registry }}/primus-safe-job-manager:v1.0.0
           image: {{ .Values.job_manager.image | quote }}
           imagePullPolicy: {{ default .Values.global.image_pull_policy .Values.job_manager.image_pull_policy }}
           command: ["/bin/sh", "/opt/primus-safe/job-manager/run.sh"]

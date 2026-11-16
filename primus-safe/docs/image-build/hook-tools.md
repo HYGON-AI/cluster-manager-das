@@ -7,7 +7,7 @@ SaFE 的 Helm 安装任务用这个镜像运行 `kubectl`、`ssh-keygen` 和 `jq
 ```bash
 KUBECTL_BIN="$(command -v kubectl)"
 "$KUBECTL_BIN" version --client
-IMAGE="primus-safe/hook-tools:$(date +%Y%m%d-%H%M%S)"
+IMAGE="primus-safe-hook-tools:v1.0.0"
 KUBECTL_BIN="$KUBECTL_BIN" IMAGE="$IMAGE" bash SaFE/docker/hook-tools/build.sh
 docker image inspect "$IMAGE" --format '{{.Id}} {{.Architecture}}'
 ```

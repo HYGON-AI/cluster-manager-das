@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=primus-safe/hook-tools:ssh-opensearch-20261022
+ARG BASE_IMAGE=primus-safe-hook-tools:v1.0.0
 FROM ${BASE_IMAGE}
 USER root
 ARG HELM_VERSION=v3.18.6

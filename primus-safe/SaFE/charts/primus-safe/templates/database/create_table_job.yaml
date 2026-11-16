@@ -19,6 +19,9 @@ metadata:
 spec:
   template:
     spec:
+      {{- with include "primus-safe.installationNodeSelector" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       initContainers:
         - name: wait-for-service-ready
           image: {{ .Values.hooks.postgres_image | quote }}

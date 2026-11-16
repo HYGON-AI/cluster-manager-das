@@ -152,44 +152,28 @@ case "${JOURNAL_DIR}/" in
 esac
 
 validate_image_reference() {
-  [[ -n "${IMAGE}" ]] || die '--image is required for an Agent rollout'
+  [[ "${IMAGE}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]] || die '--image must be a nonempty image reference'
   case "${IMAGE_MODE}" in
     offline)
       [[ "${IMAGE_PULL_POLICY}" == IfNotPresent || "${IMAGE_PULL_POLICY}" == Never ]] || die 'offline mode requires IfNotPresent or Never'
-      [[ "${IMAGE}" =~ ^sha256:[0-9a-f]{64}$ || "${IMAGE}" =~ @sha256:[0-9a-f]{64}$ || "${IMAGE}" =~ :sha256-[0-9a-f]{12,64}$ ]] || \
-        die 'offline mode requires a proven local sha256:<config-id>, @sha256:<manifest>, or content-derived tag'
       ;;
     registry)
-      [[ "${IMAGE}" =~ @sha256:[0-9a-f]{64}$ ]] || die 'registry mode requires an image qualified by @sha256 digest'
       [[ "${IMAGE_PULL_POLICY}" == Always || "${IMAGE_PULL_POLICY}" == IfNotPresent ]] || die 'registry mode requires Always or IfNotPresent'
       ;;
     *) die '--image-mode must be offline or registry' ;;
   esac
 }
 
-# A mutable offline tag is only a lookup input. It never reaches rollout:
-# every target must attest it, then prepare_runtime_proof replaces IMAGE with
-# the observed immutable CRI identity and invokes the strict validator again.
-validate_image_lookup_reference() {
-  if [[ "${IMAGE_MODE}" == offline && -z "${RUNTIME_PROOF}" &&
-        "${IMAGE}" != sha256:* && "${IMAGE}" != *@* &&
-        "${IMAGE}" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/:-]*$ ]]; then
-    [[ "${IMAGE_PULL_POLICY}" == IfNotPresent || "${IMAGE_PULL_POLICY}" == Never ]] || die 'offline mode requires IfNotPresent or Never'
-    return 0
-  fi
-  validate_image_reference
-}
-
 prepare_runtime_proof() {
   [[ -z "${RUNTIME_PROOF}" ]] || return 0
-  local lookup_image=${IMAGE} candidate immutable
+  local candidate
   local -a proof_args
   candidate=$(mktemp "${JOURNAL_DIR}/.runtime-proof-auto.XXXXXX") || \
     die 'cannot reserve an automatic runtime proof path'
   rm -f -- "${candidate}"
   log "automatically verifying image on every target Node: ${lookup_image}"
   proof_args=(
-    --image "${lookup_image}"
+    --image "${IMAGE}"
     --image-pull-policy "${IMAGE_PULL_POLICY}"
     --namespace "${NAMESPACE}"
     --selector "${SELECTOR}"
@@ -201,14 +185,8 @@ prepare_runtime_proof() {
     rm -f -- "${candidate}"
     die 'automatic image verification failed; offline Nodes must preload IMAGE, registry Nodes must be able to pull IMAGE'
   fi
-  immutable=$(jq -er '.immutableImage' "${candidate}") || {
-    rm -f -- "${candidate}"
-    die 'automatic runtime proof did not contain an image reference'
-  }
   RUNTIME_PROOF=${candidate}
   AUTO_RUNTIME_PROOF=${candidate}
-  IMAGE=${immutable}
-  validate_image_reference
   log "automatic runtime proof passed for $(jq -r '.targetNodes|join(",")' "${candidate}")"
 }
 
@@ -216,7 +194,7 @@ validate_rollout_inputs() {
   [[ -f "${RUNTIME_PROOF}" && ! -L "${RUNTIME_PROOF}" ]] || die '--runtime-proof must be a regular non-symlink file'
   jq -e --arg cluster "${CLUSTER_UID}" --arg image "${IMAGE}" --argjson targets "${FROZEN_TARGETS}" '
     .schemaVersion=="primus-safe.node-agent.runtime-image-proof/v1" and .clusterUID==$cluster and
-    .immutableImage==$image and (.targetNodes|sort)==($targets|sort) and
+    (.lookupImage==$image or .immutableImage==$image) and (.targetNodes|sort)==($targets|sort) and
     (.buildDigest|test("^sha256:[0-9a-f]{64}$")) and (.sourceDigest|test("^sha256:[0-9a-f]{64}$")) and
     (.runtimeImageIDs|type)=="object" and (.runtimeImageIDs|keys|sort)==($targets|sort) and all(.runtimeImageIDs[];type=="string" and length>0)
   ' "${RUNTIME_PROOF}" >/dev/null || die 'runtime proof does not match this cluster/image/frozen target set'
@@ -992,7 +970,7 @@ case "${COMMAND}" in
     mode_lock_assert_targets "${nodes}" "${FROZEN_TARGETS}" "${MODE}" "${CLUSTER_UID}" "${token}" || die 'existing target fence verification failed'
     verify_live_policy
     verify_resource_manager
-    validate_image_lookup_reference
+    validate_image_reference
     prepare_runtime_proof
     validate_rollout_inputs
     validate_image_pull_secret
@@ -1056,7 +1034,7 @@ case "${COMMAND}" in
     assert_no_conflicting_fences "$(latest_nodes)"
     verify_live_policy
     verify_resource_manager
-    validate_image_lookup_reference
+    validate_image_reference
     prepare_runtime_proof
     validate_rollout_inputs
     validate_image_pull_secret
@@ -1077,7 +1055,7 @@ case "${COMMAND}" in
     assert_no_conflicting_fences "$(latest_nodes)"
     verify_live_policy
     verify_resource_manager
-    validate_image_lookup_reference
+    validate_image_reference
     prepare_runtime_proof
     validate_rollout_inputs
     validate_image_pull_secret

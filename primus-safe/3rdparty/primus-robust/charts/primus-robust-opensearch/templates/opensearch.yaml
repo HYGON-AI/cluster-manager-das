@@ -11,6 +11,9 @@ spec:
     serviceName: {{ .Values.opensearch.name }}
     pluginsList: []
     setVMMaxMapCount: true
+  initHelper:
+    image: docker.io/library/busybox:latest
+    imagePullPolicy: IfNotPresent
 
   {{- if .Values.opensearch.dashboards.enabled }}
   dashboards:

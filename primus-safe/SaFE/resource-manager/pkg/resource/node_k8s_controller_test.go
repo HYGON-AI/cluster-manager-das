@@ -16,7 +16,9 @@ import (
 
 	"github.com/agiledragon/gomonkey/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	k8sfake "k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/tools/cache"
@@ -26,6 +28,7 @@ import (
 	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
 	commonclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/k8sclient"
 	commonutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/utils"
 	rmutils "github.com/HYGON-AI-DAS/SAFE/resource-manager/pkg/utils"
@@ -149,6 +152,59 @@ func TestProcessFaultNoConfigmap(t *testing.T) {
 	// No fault configmap -> nil.
 	err := r.processFault(context.Background(), adminNode, &nodeQueueMessage{adminNodeName: "n1"})
 	assert.NoError(t, err)
+}
+
+func TestProcessFaultRecreatesDeletedActiveFault(t *testing.T) {
+	ctx := context.Background()
+	cluster := "c1"
+	node := &v1.Node{ObjectMeta: metav1.ObjectMeta{Name: "n1"}}
+	node.Spec.Cluster = &cluster
+	node.Status.Conditions = []corev1.NodeCondition{{
+		Type: "primus-safe.211", Status: corev1.ConditionTrue, Message: "run_nhc failed",
+	}}
+	config := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: common.PrimusFault, Namespace: common.PrimusSafeNamespace},
+		Data: map[string]string{
+			"sys_run_nhc_211": `{"id":"211","toggle":"on","action":"taint"}`,
+			"other":           `{"id":"212","toggle":"on"}`,
+		},
+	}
+	r := newNodeK8sReconciler(t, node, config)
+	message := &nodeQueueMessage{clusterName: cluster, adminNodeName: node.Name, action: NodeUpdate}
+	key := client.ObjectKey{Name: "n1-211"}
+
+	require.NoError(t, r.processFault(ctx, node, message))
+	original := &v1.Fault{}
+	require.NoError(t, r.Get(ctx, key, original))
+	require.NoError(t, r.Delete(ctx, original))
+
+	message.oldConditions = append([]corev1.NodeCondition(nil), node.Status.Conditions...)
+	require.NoError(t, r.processFault(ctx, node, message))
+	recreated := &v1.Fault{}
+	require.NoError(t, r.Get(ctx, key, recreated))
+	assert.Equal(t, "taint", recreated.Spec.Action)
+	assert.Equal(t, "run_nhc failed", recreated.Spec.Message)
+	assert.True(t, recreated.Spec.IsAutoRepairEnabled)
+	assert.Equal(t, &v1.FaultNode{AdminName: node.Name, ClusterName: cluster}, recreated.Spec.Node)
+
+	require.NoError(t, r.processFault(ctx, node, message))
+	same := &v1.Fault{}
+	require.NoError(t, r.Get(ctx, key, same))
+	assert.Equal(t, recreated.ResourceVersion, same.ResourceVersion)
+
+	node.Status.Conditions[0].Status = corev1.ConditionFalse
+	require.NoError(t, r.processFault(ctx, node, message))
+	assert.True(t, apierrors.IsNotFound(r.Get(ctx, key, &v1.Fault{})))
+	message.oldConditions[0].Status = corev1.ConditionFalse
+	require.NoError(t, r.processFault(ctx, node, message))
+	assert.True(t, apierrors.IsNotFound(r.Get(ctx, key, &v1.Fault{})))
+
+	node.Status.Conditions[0].Status = corev1.ConditionTrue
+	message.oldConditions[0].Status = corev1.ConditionTrue
+	config.Data["sys_run_nhc_211"] = `{"id":"211","toggle":"off","action":"taint"}`
+	require.NoError(t, r.Update(ctx, config))
+	require.NoError(t, r.processFault(ctx, node, message))
+	assert.True(t, apierrors.IsNotFound(r.Get(ctx, key, &v1.Fault{})))
 }
 
 func TestHandleNodeUpdateViaInformer(t *testing.T) {

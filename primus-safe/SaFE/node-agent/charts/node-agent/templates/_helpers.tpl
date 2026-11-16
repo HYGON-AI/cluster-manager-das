@@ -15,8 +15,5 @@
 {{- $image := required "node_agent.image or image_reference is required" .Values.node_agent.image -}}
 {{- $reference = printf "%s/primussafe/%s" (trimSuffix "/" $registry) $image -}}
 {{- end -}}
-{{- if not (or (regexMatch "^sha256:[0-9a-f]{64}$" $reference) (regexMatch "(@sha256:[0-9a-f]{64}|:sha256-[0-9a-f]{12,64})$" $reference)) -}}
-{{- fail "node-agent image must be immutable: use proven local sha256:<config-id>, @sha256:<manifest>, or :sha256-<build-digest>" -}}
-{{- end -}}
 {{- $reference -}}
 {{- end -}}

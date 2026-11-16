@@ -96,7 +96,7 @@ validate_node_env() {
   [[ "${NAMESPACE}" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die "invalid namespace: ${NAMESPACE}"
   [[ "${NODE_SELECTOR_KEY}" =~ ^([a-z0-9]([-.a-z0-9]*[a-z0-9])?/)?[A-Za-z0-9]([_.A-Za-z0-9-]*[A-Za-z0-9])?$ ]] || die "invalid selector key"
   [[ "${NODE_SELECTOR_VALUE}" =~ ^[A-Za-z0-9]([_.A-Za-z0-9-]*[A-Za-z0-9])?$ ]] || die "invalid selector value"
-  [[ "${IMAGE:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]+$ ]] || die 'IMAGE must be an exact, nonempty image reference'
+  [[ "${IMAGE:-}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]] || die 'IMAGE must be an exact, nonempty image reference'
   [[ "${IMAGE_PULL_POLICY}" == IfNotPresent || "${IMAGE_PULL_POLICY}" == Always || "${IMAGE_PULL_POLICY}" == Never ]] || die 'invalid IMAGE_PULL_POLICY'
   [[ -z "${IMAGE_PULL_SECRET}" || "${IMAGE_PULL_SECRET}" =~ ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$ ]] || die 'invalid IMAGE_PULL_SECRET'
   [[ "${HOST_STATE_ROOT:-}" =~ ^/[A-Za-z0-9_./@+-]+$ ]] || die 'HOST_STATE_ROOT must be an absolute path without whitespace'
@@ -104,10 +104,8 @@ validate_node_env() {
   case "${IMAGE_MODE}" in
     offline)
       [[ "${IMAGE_PULL_POLICY}" == IfNotPresent || "${IMAGE_PULL_POLICY}" == Never ]] || die 'offline mode requires IfNotPresent or Never'
-      [[ "${IMAGE}" =~ :sha256-[0-9a-f]{12,64}$ ]] || die 'offline IMAGE must end in :sha256-<12..64 lowercase hex>'
       ;;
     registry)
-      [[ "${IMAGE}" =~ @sha256:[0-9a-f]{64}$ ]] || die 'registry mode requires IMAGE qualified by @sha256 digest'
       [[ "${IMAGE_PULL_POLICY}" == IfNotPresent || "${IMAGE_PULL_POLICY}" == Always ]] || die 'registry mode requires IfNotPresent or Always'
       ;;
     *) die 'IMAGE_MODE must be offline or registry' ;;

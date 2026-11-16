@@ -11,7 +11,7 @@ read -r -p "HCU base image: " BASE_IMAGE
 read -r -p "HCU product: " GPU_PRODUCT
 read -r -p "GPU architecture: " GPU_ARCH
 read -r -p "ROCm/DTK runtime version: " ROCM_VERSION
-IMAGE="primus-safe/primusbench-runtime:$(date +%Y%m%d-%H%M%S)"
+IMAGE="primus-safe-primusbench-runtime:v1.0.0"
 CONTEXT=3rdparty/primusbench
 
 DOCKER_BUILDKIT=1 docker build \
@@ -33,9 +33,10 @@ docker run --rm --entrypoint /bin/sh "$IMAGE" -ec '
 已有现场验过的 PrimusBench 镜像时，可以在它上面换这两个文件。其他改动走完整构建。
 
 ```bash
-read -r -p "Existing PrimusBench image: " BASE_IMAGE
+BASE_IMAGE=primus-safe-primusbench-runtime:v1.0.0
 docker image inspect "$BASE_IMAGE" --format '{{.Id}}'
-IMAGE="primus-safe/primusbench-runtime:overlay-$(date +%Y%m%d-%H%M%S)"
+: "${IMAGE_TAG:?Set a new release tag for the overlay}"
+IMAGE="primus-safe-primusbench-runtime:$IMAGE_TAG"
 DOCKER_BUILDKIT=0 docker build --pull=false \
   --build-arg BASE_IMAGE="$BASE_IMAGE" \
   -f 3rdparty/primusbench/hcu/Dockerfile.nhc-overlay \

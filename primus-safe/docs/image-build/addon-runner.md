@@ -25,7 +25,7 @@
   cp SaFE/node-agent/installer/runtime-packages.txt "$BUILD/bundle/node-agent/installer/"
   cp SaFE/addons/install-builtin.sh "$BUILD/bundle/"
 
-  IMAGE="primus-safe/addon-runner:$(date +%Y%m%d-%H%M%S)"
+  IMAGE="primus-safe-addon-runner:v1.0.0"
   docker build --build-arg BASE_IMAGE="$BASE_IMAGE" \
     --build-arg TARGETARCH="$ARCH" \
     -f SaFE/addons/Dockerfile.runner -t "$IMAGE" "$BUILD"
@@ -36,11 +36,7 @@
     test -r /opt/primus-safe/addons/charts/training-analysis/Chart.yaml
     test -r /opt/primus-safe/addons/charts/training-notification/Chart.yaml
   '
-  ID=$(docker image inspect "$IMAGE" --format '{{.Id}}')
-  HASH=$(printf '%s' "$ID" | cut -d: -f2 | cut -c1-12)
-  OFFLINE_IMAGE="primus-safe/addon-runner:sha256-$HASH"
-  docker tag "$IMAGE" "$OFFLINE_IMAGE"
-  printf 'ADDON_RUNNER_IMAGE=%s\n' "$OFFLINE_IMAGE"
+  printf 'ADDON_RUNNER_IMAGE=%s\n' "$IMAGE"
 )
 ```
 

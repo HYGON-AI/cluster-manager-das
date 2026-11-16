@@ -13,7 +13,7 @@ Build from the `Web` directory:
 docker build \
   --progress=plain \
   -f Dockerfile.safe \
-  -t primus-safe/safe-web:main-hygon-hcu-dev1 \
+  -t primus-safe-web:v1.0.1 \
   .
 ```
 
@@ -26,8 +26,8 @@ The current test environment uses shared storage:
 ```bash
 mkdir -p /path/to/images
 docker save \
-  -o /path/to/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar \
-  primus-safe/safe-web:main-hygon-hcu-dev1
+  -o /path/to/images/primus-safe-web-v1.0.0.tar \
+  primus-safe-web:v1.0.1
 ```
 
 Load that tar file into the container runtime on the node selected by
@@ -35,16 +35,12 @@ Load that tar file into the container runtime on the node selected by
 
 ```bash
 docker load \
-  -i /path/to/images/primus-safe-safe-web-main-hygon-hcu-dev1.tar
+  -i /path/to/images/primus-safe-web-v1.0.0.tar
 kubectl apply -f deploy/safe-web/safe-web.yaml
 kubectl -n safe-web rollout status deployment/safe-web --timeout=180s
 ```
 
-The image tar verified on 2026-07-31 has SHA-256:
-
-```text
-f3a3439ac080c63ea3deb068c5cf8d6be78a9fdb74248370b77fc36cbb9c63bf
-```
+Verify the distributed archive using the matching `.tar.sha256` file.
 
 ## Runtime configuration
 

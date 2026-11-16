@@ -1,4 +1,4 @@
-FROM primus-safe/primusbench-runtime:primusbench-runtime-report-storage-20260912190000
+FROM primus-safe-primusbench-runtime:v1.0.0
 USER root
 COPY hcu/runner.py /opt/primusbench/hcu/runner.py
 COPY hcu/entrypoint.py /opt/primusbench/hcu/entrypoint.py

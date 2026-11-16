@@ -30,7 +30,7 @@ spec:
           effect: NoSchedule
       containers:
         - name: safe-web
-          image: primus-safe/safe-web:main-hygon-hcu-dev1
+          image: primus-safe-web:v1.0.1
           imagePullPolicy: Never
           env:
             - name: SAFE_API_UPSTREAM

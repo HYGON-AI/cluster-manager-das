@@ -4,7 +4,7 @@
 
 scheduler:
   name: kube-scheduler-plugins
-  image: primussafe/kube-scheduler:202509051543
+  image: primus-safe-kube-scheduler:v1.0.0
   command:
   - /bin/kube-scheduler
   replicaCount: 1

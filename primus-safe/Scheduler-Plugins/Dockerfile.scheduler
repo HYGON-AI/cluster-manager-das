@@ -1,0 +1,18 @@
+ARG GO_BASE_IMAGE=golang:1.25.5
+ARG DISTROLESS_BASE_IMAGE=gcr.io/distroless/static:nonroot
+
+FROM ${GO_BASE_IMAGE} AS builder
+ARG RELEASE_VERSION
+ARG CGO_ENABLED=0
+ENV CGO_ENABLED=${CGO_ENABLED} GOWORK=off
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -trimpath \
+    -ldflags "-X k8s.io/component-base/version.gitVersion=${RELEASE_VERSION} -w" \
+    -o /out/kube-scheduler ./cmd/scheduler/main.go
+
+FROM ${DISTROLESS_BASE_IMAGE}
+COPY --from=builder /out/kube-scheduler /bin/kube-scheduler
+ENTRYPOINT ["/bin/kube-scheduler"]

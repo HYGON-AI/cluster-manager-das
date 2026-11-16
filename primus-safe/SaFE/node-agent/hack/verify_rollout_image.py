@@ -6,6 +6,7 @@ import sys
 def verify(proof, pods):
     if proof.get('schemaVersion') != 'primus-safe.node-agent.runtime-image-proof/v1':
         raise ValueError('unsupported runtime proof')
+    references = {proof['immutableImage'], proof.get('lookupImage')}
     expected = proof['runtimeImageIDs']
     if sorted(expected) != sorted(proof['targetNodes']) or not expected:
         raise ValueError('runtime proof target set mismatch')
@@ -16,7 +17,7 @@ def verify(proof, pods):
             raise ValueError('unexpected, duplicate or terminating rollout Pod')
         container = next(c for c in pod['spec']['containers'] if c['name'] == 'node-agent')
         status = next(c for c in pod['status']['containerStatuses'] if c['name'] == 'node-agent')
-        if container['image'] != proof['immutableImage']:
+        if container['image'] not in references:
             raise ValueError('rollout image reference differs from verified image')
         if not status.get('ready') or not status.get('state', {}).get('running'):
             raise ValueError('rollout container is not ready and running')

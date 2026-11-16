@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
@@ -196,6 +197,11 @@ func (s *Server) newCtrlManager() error {
 func setUpWebhooks(mgr manager.Manager, server webhook.Server) {
 	decoder := admission.NewDecoder(mgr.GetScheme())
 	AddClusterWebhook(mgr, &server, decoder)
+	if key, value, ok := strings.Cut(os.Getenv("PRIMUS_SAFE_INSTALLATION_SELECTOR"), "="); ok && key != "" && value != "" {
+		server.Register("/mutate-opensearch-security-job", &webhook.Admission{
+			Handler: &openSearchSecurityJobMutator{decoder: decoder, key: key, value: value},
+		})
+	}
 	AddNodeWebhook(mgr, &server, decoder)
 	AddNodeFlavorWebhook(mgr, &server, decoder)
 	AddFaultWebhook(mgr, &server, decoder)

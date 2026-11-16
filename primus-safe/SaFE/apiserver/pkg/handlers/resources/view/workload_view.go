@@ -261,8 +261,17 @@ type WorkloadResponseItem struct {
 	MaxRetry int `json:"maxRetry"`
 }
 
+type RayRetryStatus struct {
+	KubeRay   int `json:"kubeRay"`
+	SaFE      int `json:"safe"`
+	Used      int `json:"used"`
+	Limit     int `json:"limit"`
+	Remaining int `json:"remaining"`
+}
+
 type GetWorkloadResponse struct {
 	WorkloadResponseItem
+	RayRetry *RayRetryStatus `json:"rayRetry,omitempty"`
 	// The node specified by the user when creating the workload
 	SpecifiedNodes []string `json:"specifiedNodes,omitempty"`
 	// NodesAffinity specifies the node affinity mode. supports required/preferred/""

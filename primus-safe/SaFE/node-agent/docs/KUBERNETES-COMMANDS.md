@@ -357,7 +357,7 @@ Integrated 模式只维护 NodeCondition；resource-manager 根据 Condition 生
 export MODULE_ROOT=/path/to/code/primus-safe/SaFE/node-agent
 export NAMESPACE=primus-safe
 export SELECTOR='hygon.com/hcu=true'
-export IMAGE='primus-safe/node-agent:sha256-82b9e89fc0e4'
+export IMAGE='primus-safe-node-agent:v1.0.0'
 export CLUSTER_UID=$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')
 
 mkdir -p \

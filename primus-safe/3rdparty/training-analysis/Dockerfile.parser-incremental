@@ -1,4 +1,4 @@
 # Only the Python rule module changes; reuse the existing controller/runtime.
-ARG BASE_IMAGE=training-analysis:reinstall-20261020
+ARG BASE_IMAGE=primus-safe-training-analysis:v1.0.0
 FROM ${BASE_IMAGE}
 COPY --chown=65532:65532 parser/rules.py /app/parser/rules.py

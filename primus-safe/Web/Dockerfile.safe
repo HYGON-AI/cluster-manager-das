@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Hygon Information Technology Co., Ltd.
 
 # Safe Web-only image. Build context must be Web/:
-#   docker build -f Dockerfile.safe -t primus-safe/safe-web:<tag> .
+#   docker build -f Dockerfile.safe -t primus-safe-web:v1.0.1 .
 
 ARG NODE_VERSION=22-alpine
 ARG NGINX_VERSION=1.25-alpine

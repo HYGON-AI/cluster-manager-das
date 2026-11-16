@@ -1,0 +1,41 @@
+{{- if .Values.global.installation_selector }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ .Release.Name }}-opensearch-security-job
+  labels:
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ .Release.Name }}-cert
+webhooks:
+  - name: opensearch-security-job.primus-safe.hygon.com
+    admissionReviewVersions: ["v1"]
+    sideEffects: None
+    failurePolicy: Fail
+    timeoutSeconds: 10
+    clientConfig:
+      service:
+        name: {{ .Release.Name }}-webhooks
+        namespace: {{ .Release.Namespace }}
+        path: /mutate-opensearch-security-job
+    rules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["jobs"]
+        scope: Namespaced
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: primus-robust
+    matchConditions:
+      - name: opensearch-security-job
+        expression: >-
+          object.metadata.name == 'primus-robust-logs-securityconfig-update' &&
+          has(object.metadata.ownerReferences) &&
+          object.metadata.ownerReferences.exists(o,
+            o.name == 'primus-robust-logs' && o.kind == 'OpenSearchCluster' &&
+            o.apiVersion.startsWith('opensearch.opster.io/') &&
+            has(o.controller) && o.controller)
+{{- end }}

@@ -1,7 +1,7 @@
 # Native verl metrics; retains durable Running history and Slime/RayJob support.
 image:
-  repository: primus-safe/training-notification
-  tag: verl-native-20261109-v1
+  repository: primus-safe-training-notification
+  tag: v1.0.0
   pullPolicy: IfNotPresent
 replicaCount: 1
 resources:

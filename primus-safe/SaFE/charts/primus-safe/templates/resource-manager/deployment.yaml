@@ -52,7 +52,7 @@ spec:
       serviceAccountName: {{ default .Release.Name .Values.resource_manager.service_account_name }}
       containers:
         - name: {{ .Release.Name }}-resource-manager
-          # Registry mode: {{ .Values.global.image_registry }}/primussafe/resource-manager:<tag>
+          # Registry mode: {{ .Values.global.image_registry }}/primus-safe-resource-manager:v1.0.0
           image: {{ .Values.resource_manager.image | quote }}
           imagePullPolicy: {{ .Values.global.image_pull_policy }}
           command: ["/bin/sh", "/opt/primus-safe/resource-manager/run.sh"]
@@ -72,7 +72,7 @@ spec:
             - name: PRIMUS_SAFE_INSTALLATION_SERVICE_ACCOUNT
               value: {{ default .Release.Name .Values.resource_manager.service_account_name | quote }}
             - name: PRIMUS_ADDON_RUNNER_IMAGE
-              value: {{ default "primus-safe/addon-runner:oneclick-node-agent-20261026-v4" .Values.resource_manager.addon_runner_image | quote }}
+              value: {{ default "primus-safe-addon-runner:v1.0.0" .Values.resource_manager.addon_runner_image | quote }}
             - name: PRIMUS_SAFE_SSH_PROXY_SECRET
               value: {{ printf "%s-ssh-proxy" .Release.Name | quote }}
             - name: PRIMUS_SAFE_SSH_PROXY_SECRET_NAMESPACE

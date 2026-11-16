@@ -4,7 +4,7 @@ set -euo pipefail
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 KUBECTL_BIN=${KUBECTL_BIN:-$(command -v kubectl)}
-IMAGE=${IMAGE:-primus-safe/hook-tools:ssh-opensearch-20261022}
+IMAGE=${IMAGE:-primus-safe-hook-tools:v1.0.0}
 BUILD_DIR=$(mktemp -d)
 
 cleanup() {

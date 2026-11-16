@@ -9,12 +9,18 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
 	sqrl "github.com/Masterminds/squirrel"
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
+	coreclient "k8s.io/client-go/kubernetes/typed/core/v1"
+	"k8s.io/client-go/util/retry"
 	"k8s.io/klog/v2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -26,6 +32,7 @@ import (
 	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
 	dbutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/utils"
 	commonerrors "github.com/HYGON-AI-DAS/SAFE/common/pkg/errors"
+	commonutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/utils"
 )
 
 // ListFault handles the listing of fault records.
@@ -36,7 +43,7 @@ func (h *Handler) ListFault(c *gin.Context) {
 }
 
 // DeleteFault handles the deletion of a fault record.
-// It first stops the fault (removes it from the k8s cluster) and then deletes the record from the database.
+// It clears the node-agent condition, removes the fault resource, and deletes its database record.
 // Returns nil on successful deletion or an error if any step fails.
 func (h *Handler) DeleteFault(c *gin.Context) {
 	handle(c, h.deleteFault)
@@ -90,20 +97,18 @@ func (h *Handler) listFault(c *gin.Context) (interface{}, error) {
 }
 
 // deleteFault handles the deletion of a fault record.
-// It first stops the fault (removes it from the k8s cluster) and then deletes the record from the database.
+// It clears the node-agent condition, removes the fault resource, and deletes its database record.
 // Returns nil on successful deletion or an error if any step fails.
 func (h *Handler) deleteFault(c *gin.Context) (interface{}, error) {
 	if !commonconfig.IsDBEnable() {
 		return nil, commonerrors.NewInternalError("the database function is not enabled")
 	}
-	_, err := h.stopFault(c)
-	if err != nil {
+	if err := h.removeFault(c, true); err != nil {
 		return nil, err
 	}
 
 	id := c.GetString(common.Name)
-	err = h.dbClient.DeleteFault(c.Request.Context(), id)
-	if err != nil {
+	if err := h.dbClient.DeleteFault(c.Request.Context(), id); err != nil {
 		return nil, err
 	}
 	klog.Infof("delete fault from db %s", id)
@@ -114,6 +119,10 @@ func (h *Handler) deleteFault(c *gin.Context) (interface{}, error) {
 // It performs authorization checks, lists all fault resources, finds the one matching the given ID,
 // and deletes it from the cluster. Returns nil on successful deletion
 func (h *Handler) stopFault(c *gin.Context) (interface{}, error) {
+	return nil, h.removeFault(c, false)
+}
+
+func (h *Handler) removeFault(c *gin.Context, clearCondition bool) error {
 	ctx := c.Request.Context()
 	if err := h.accessController.Authorize(authority.AccessInput{
 		Context:      ctx,
@@ -121,26 +130,91 @@ func (h *Handler) stopFault(c *gin.Context) (interface{}, error) {
 		Verb:         v1.DeleteVerb,
 		UserId:       c.GetString(common.UserId),
 	}); err != nil {
-		return nil, err
+		return err
 	}
 
 	id := c.GetString(common.Name)
 	faultList := &v1.FaultList{}
-	err := h.List(ctx, faultList)
-	if err != nil {
-		return nil, err
+	if err := h.List(ctx, faultList); err != nil {
+		return err
 	}
 	for _, item := range faultList.Items {
-		if string(item.UID) != id {
+		if string(item.UID) != id || !item.DeletionTimestamp.IsZero() {
 			continue
 		}
-		if err = h.Delete(ctx, &item); err != nil {
-			return nil, err
+		if clearCondition {
+			if err := h.clearNodeAgentFaultCondition(ctx, &item); err != nil {
+				return err
+			}
+		}
+		// Clearing the condition can trigger automatic deletion of the same Fault.
+		if err := h.Delete(ctx, &item, client.Preconditions{UID: &item.UID}); client.IgnoreNotFound(err) != nil {
+			return err
 		}
 		break
 	}
 	klog.Infof("delete admin fault %s", id)
-	return nil, nil
+	return nil
+}
+
+const nodeAgentConditionReason = "PrimusNodeAgentCheckFailed"
+
+func (h *Handler) clearNodeAgentFaultCondition(ctx context.Context, fault *v1.Fault) error {
+	switch fault.Spec.MonitorId {
+	case "", v1.AddonMonitorId, v1.StickyNodesMonitorId, "NotReady",
+		string(corev1.NodeDiskPressure), string(corev1.NodeMemoryPressure),
+		string(corev1.NodePIDPressure), string(corev1.NodeNetworkUnavailable):
+		return nil
+	}
+	if fault.Spec.Node == nil {
+		return nil
+	}
+	ref := fault.Spec.Node
+	adminNode, err := h.getAdminNode(ctx, ref.AdminName)
+	if err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if adminNode.GetSpecCluster() != ref.ClusterName {
+		return fmt.Errorf("fault %s does not match the cluster of node %s", fault.Name, adminNode.Name)
+	}
+	nodeName := adminNode.GetK8sNodeName()
+	if nodeName == "" {
+		return nil
+	}
+	factory, err := commonutils.GetK8sClientFactory(h.clientManager, ref.ClusterName)
+	if err != nil {
+		return err
+	}
+	return removeNodeAgentCondition(ctx, factory.ClientSet().CoreV1().Nodes(), nodeName, ref, fault.Spec.MonitorId)
+}
+
+func removeNodeAgentCondition(ctx context.Context, nodes coreclient.NodeInterface, nodeName string, ref *v1.FaultNode, monitorID string) error {
+	conditionType := corev1.NodeConditionType(v1.PrimusSafePrefix + monitorID)
+	return retry.RetryOnConflict(retry.DefaultBackoff, func() error {
+		node, err := nodes.Get(ctx, nodeName, metav1.GetOptions{})
+		if err != nil {
+			return client.IgnoreNotFound(err)
+		}
+		if v1.GetClusterId(node) != ref.ClusterName || v1.GetNodeId(node) != ref.AdminName {
+			return fmt.Errorf("Kubernetes node %s does not match fault node %s/%s", nodeName, ref.ClusterName, ref.AdminName)
+		}
+		for _, condition := range node.Status.Conditions {
+			if condition.Type == conditionType && condition.Reason == nodeAgentConditionReason {
+				patch, err := json.Marshal(map[string]any{
+					"metadata": map[string]string{"resourceVersion": node.ResourceVersion},
+					"status": map[string]any{"conditions": []map[string]string{
+						{"type": string(condition.Type), "$patch": "delete"},
+					}},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = nodes.Patch(ctx, nodeName, types.StrategicMergePatchType, patch, metav1.PatchOptions{}, "status")
+				return client.IgnoreNotFound(err)
+			}
+		}
+		return nil
+	})
 }
 
 // getAdminFault retrieves a fault resource by ID from the k8s cluster.

@@ -27,7 +27,7 @@ Chart 随 resource-manager 和 addon-runner 镜像打包。新安装任务镜像
 在 primus-safe 源码根目录设置 SRC，然后执行：
 
 ```bash
-TAG=oneclick-20261023
+TAG=v1.0.0
 bash "$SRC/SaFE/addons/build-incremental.sh" "$TAG"
 ```
 
@@ -43,20 +43,20 @@ bash "$SRC/SaFE/addons/build-incremental.sh" "$TAG" --web-only
 
 把以下四个镜像导入全部可调度节点：
 
-- primus-safe/apiserver:oneclick-20261023
-- primus-safe/resource-manager:oneclick-20261023
-- primus-safe/safe-web:oneclick-20261023
-- primus-safe/addon-runner:oneclick-20261023
+- primus-safe-apiserver:v1.0.1
+- primus-safe-resource-manager:v1.0.0
+- primus-safe-web:v1.0.1
+- primus-safe-addon-runner:v1.0.0
 
 现有环境更新：
 
 ```bash
 helm upgrade primus-safe "$SRC/SaFE/charts/primus-safe" \
   -n primus-safe --reuse-values --no-hooks \
-  --set-string apiserver.image="primus-safe/apiserver:$TAG" \
-  --set-string resource_manager.image="primus-safe/resource-manager:$TAG" \
-  --set-string resource_manager.addon_runner_image="primus-safe/addon-runner:$TAG" \
-  --set-string web.image="primus-safe/safe-web:$TAG" \
+  --set-string apiserver.image="primus-safe-apiserver:$TAG" \
+  --set-string resource_manager.image="primus-safe-resource-manager:$TAG" \
+  --set-string resource_manager.addon_runner_image="primus-safe-addon-runner:$TAG" \
+  --set-string web.image="primus-safe-web:$TAG" \
   --wait --timeout 20m
 
 helm upgrade --install primus-safe-platform-addons \

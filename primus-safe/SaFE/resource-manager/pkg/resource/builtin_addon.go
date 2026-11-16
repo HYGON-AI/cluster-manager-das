@@ -168,7 +168,7 @@ func (r *AddonController) reconcileBuiltinAddon(ctx context.Context, addon *v1.A
 	}
 	image := os.Getenv("PRIMUS_ADDON_RUNNER_IMAGE")
 	if image == "" {
-		image = "primus-safe/addon-runner:oneclick-20261023"
+		image = "primus-safe-addon-runner:v1.0.0"
 	}
 	labels := map[string]string{"primus-safe.addon.uid": string(addon.UID), "primus-safe.addon.component": b.Component}
 	raw := h.Values

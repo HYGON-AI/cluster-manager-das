@@ -3,8 +3,8 @@ nodeAgent:
     rdma_name: rdma/hca_shared_devices_0
     node_selector:
       hygon.com/hcu: 'true'
-    image_reference: primus-safe/node-agent:sha256-828dda4836c9
-    image: primus-safe/node-agent:sha256-828dda4836c9
+    image_reference: primus-safe-node-agent:v1.0.0
+    image: primus-safe-node-agent:v1.0.0
     image_registry: ''
     image_pull_policy: IfNotPresent
     image_pull_secret: ''
@@ -21,8 +21,8 @@ nodeAgent:
     runtimeRoot: /path/to/node-agent
 trainingAnalysis:
   image:
-    repository: training-analysis
-    tag: ray-analysis-recovery-20261106-v1
+    repository: primus-safe-training-analysis
+    tag: v1.0.0
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   robustAnalyzer:
@@ -60,8 +60,8 @@ trainingAnalysis:
     apiServerCIDR: 0.0.0.0/0
 trainingNotification:
   image:
-    repository: primus-safe/training-notification
-    tag: running-history-20261028
+    repository: primus-safe-training-notification
+    tag: v1.0.0
     pullPolicy: IfNotPresent
   replicaCount: 1
   resources:

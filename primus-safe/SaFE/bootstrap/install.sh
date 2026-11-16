@@ -11,23 +11,31 @@ umask 077
 # 可在此填写，或通过同名环境变量传入。路径使用绝对路径，不含空白、引号、逗号或反斜线。
 # 必填：已挂载且安装账户可写的共享运行目录，所有安装节点须以相同路径访问。
 # 作用是存放 node-agent、opensearch 的状态文件和日志记录
-# 默认 node-agent 子目录须位于 /public、/mnt 或 /srv 下；其他路径需覆盖 AGENT_RUNTIME_ROOT。
-SHARED_ROOT=${SHARED_ROOT:-/public/home/zhaoyu/zhougf}
+# 末尾的 / 会自动去掉。默认 node-agent 子目录须位于 /public、/mnt 或 /srv 下；其他路径需覆盖 AGENT_RUNTIME_ROOT。
+SHARED_ROOT=${SHARED_ROOT-/public/home/zhaoyu/zhougf/code/}
 # 必填：安装机上的节点清单，每行一个 Kubernetes Node 名，支持空行和 # 注释。
-NODE_FILE=${NODE_FILE:-/public/home/zhaoyu/zhougf/code/primus-safe/hostfile}
+NODE_FILE=${NODE_FILE-/public/home/zhaoyu/zhougf/code/open/cluster-manager-das/primus-safe/hostfile}
 # 必填：集群中已有的 StorageClass 名称。例：managed-nfs-storage
-STORAGE_CLASS=${STORAGE_CLASS:-managed-nfs-storage}
-# 控制台入口 IPv4 或主机名，不含协议和端口；留空使用首个节点的 InternalIP。例：10.211.9.29
-PUBLIC_IP=${PUBLIC_IP:-10.211.9.29}
+STORAGE_CLASS=${STORAGE_CLASS-managed-nfs-storage}
+# 控制台入口 IPv4 或主机名，不含协议和端口；留空使用首个节点的 InternalIP。例：saFE.example.com
+PUBLIC_IP=${PUBLIC_IP-10.211.9.29}
 # 平台内的集群标识，用于资源命名和节点标签。
 CLUSTER_ID=${CLUSTER_ID:-k8s}
 # 离线镜像包目录；留空跳过镜像检查和导入。填写后扫描第一层 .tar/.tar.gz/.tgz。
-IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/safe-images}
+IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/final-images}
+# 可选：自建镜像和外部依赖分开归档时填写。需同时设置 IMAGE_ARCHIVE_DIR。
+RELEASE_IMAGE_ARCHIVE_DIR=${RELEASE_IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/final-images}
+# kubeconfig context，留空使用当前 context。
+KUBE_CONTEXT=${KUBE_CONTEXT-}
 # 安装机连接目标节点的普通账户，默认当前用户；需具备所选操作的权限。
 SSH_USER=${SSH_USER:-${USER:-}}
 # 仅启用镜像检查/导入且节点使用 containerd 时必填，例如 unix:///run/containerd/containerd.sock。
 CRI_ENDPOINT=${CRI_ENDPOINT-}
 # ============================ 现场参数结束 =============================
+
+while [[ "$SHARED_ROOT" != / && "$SHARED_ROOT" == */ ]]; do
+  SHARED_ROOT=${SHARED_ROOT%/}
+done
 
 SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 
@@ -42,7 +50,7 @@ PRIMUSBENCH_SRC=${PRIMUSBENCH_SRC:-$SRC/3rdparty/primusbench}
 
 # 运行目录沿用现有布局；覆盖时需保证所有安装节点共享可见且安装账户可写。
 RESULTS_DIR=${RESULTS_DIR:-$PRIMUSBENCH_SRC/result}
-AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+$SHARED_ROOT/node-agent}}
+AGENT_RUNTIME_ROOT=${AGENT_RUNTIME_ROOT:-${SHARED_ROOT:+${SHARED_ROOT%/}/node-agent}}
 OPENSEARCH_AUDIT_ROOT=${OPENSEARCH_AUDIT_ROOT:-$SHARED_ROOT/write}
 SELECTOR=${SELECTOR:-primus-safe.install.cluster=$CLUSTER_ID}
 
@@ -70,7 +78,7 @@ TRAINING_OPERATOR_IMAGE=${TRAINING_OPERATOR_IMAGE:-ghcr.io/kubeflow/training-v1/
 TRAINING_OPERATOR_NAMESPACE=${TRAINING_OPERATOR_NAMESPACE:-kubeflow}
 TRAINING_OPERATOR_DEPLOYMENT=${TRAINING_OPERATOR_DEPLOYMENT:-training-operator}
 KUBERAY_CHART=${KUBERAY_CHART:-$SRC/SaFE/charts/kuberay-operator-1.4.2.tgz}
-KUBERAY_IMAGE=${KUBERAY_IMAGE:-primus-safe/kuberay-operator:v1.4.2-head-recovery-20261030-v1}
+KUBERAY_IMAGE=${KUBERAY_IMAGE:-primus-safe-kuberay-operator:v1.0.0}
 KUBERAY_NAMESPACE=${KUBERAY_NAMESPACE:-ray-system}
 KUBERAY_RELEASE=${KUBERAY_RELEASE:-kuberay-operator}
 KUBERAY_DEPLOYMENT=${KUBERAY_DEPLOYMENT:-kuberay-operator}
@@ -83,20 +91,20 @@ TRAINING_OPERATOR_IMAGE_ARCHIVE=${TRAINING_OPERATOR_IMAGE_ARCHIVE-}
 KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 
 # 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
-APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe/apiserver:primusbench-groups-results-20261111-v1}
-RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe/resource-manager:imported-fault-taints-20261112-v1}
-JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe/job-manager:pending-node-reason-20261112-v1}
-WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe/webhooks:hcu-20261030-v1}
-WEB_IMAGE=${WEB_IMAGE:-primus-safe/safe-web:preflight-workspace-only-20261112-v1}
-ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1}
+APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe-apiserver:v1.0.1}
+RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1.0.0}
+JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:v1.0.0}
+WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
+WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
+ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:v1.0.0}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 # node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。
 # 故障策略：211 筛选后仍有故障时添加 NoSchedule 污点；005、008、206 继续上报故障，取消加污点。
-AGENT_IMAGE=${AGENT_IMAGE:-primus-safe/node-agent:sha256-828dda4836c9}
-ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-training-analysis:ray-analysis-recovery-20261106-v1}
-NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe/training-notification:analysis-pending-20261105-v1}
+AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
+ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:v1.0.0}
+NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:v1.0.0}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
-PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe/primusbench-runtime:primusbench-script-20261111-v1}
+PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
 
 # 日志与数据库默认值。OpenSearch auto=min(3,节点清单中的节点数)。
 OPENSEARCH_WAIT_SECONDS=${OPENSEARCH_WAIT_SECONDS:-900}
@@ -108,10 +116,10 @@ OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
 CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
 INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
 SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
-INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-42.228.13.241:5000}
-INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-kubernetes/ingress-nginx-controller}
+INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-registry.k8s.io}
+INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-ingress-nginx/controller}
 INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
-SCHEDULER_IMAGE=${SCHEDULER_IMAGE:-primussafe/kube-scheduler:202509051543}
+SCHEDULER_IMAGE=${SCHEDULER_IMAGE:-primus-safe-kube-scheduler:v1.0.0}
 SCHEDULER_CONTROLLER_IMAGE=${SCHEDULER_CONTROLLER_IMAGE:-registry.k8s.io/scheduler-plugins/controller:v0.31.8}
 # ============================ 高级配置结束 =============================
 
@@ -154,9 +162,9 @@ usage() {
                       [--skip-ssh] [--install-devices] [--list-steps]
 
 先填写顶部现场参数，或导出同名环境变量：
-  必填：SHARED_ROOT、NODE_FILE、STORAGE_CLASS。
+  必填：SHARED_ROOT、NODE_FILE、STORAGE_CLASS。可选 KUBE_CONTEXT、PUBLIC_IP、RELEASE_IMAGE_ARCHIVE_DIR。
   可选：PUBLIC_IP（留空取首个节点 InternalIP）、CLUSTER_ID（默认 k8s）、
-        IMAGE_ARCHIVE_DIR（留空跳过镜像处理）、SSH_USER（默认当前用户）。
+        IMAGE_ARCHIVE_DIR（留空跳过镜像处理）、RELEASE_IMAGE_ARCHIVE_DIR、SSH_USER（默认当前用户）。
   条件必填：CRI_ENDPOINT，仅在启用镜像处理且节点使用 containerd 时填写。
 
 NODE_FILE 每行一个 Kubernetes Node 名，支持空行和 # 注释。
@@ -281,8 +289,14 @@ prepare_image_archives() {
   fi
   [[ "$IMAGE_ARCHIVE_DIR" == /* && "$IMAGE_ARCHIVE_DIR" != *[[:space:]]* && "$IMAGE_ARCHIVE_DIR" != *"'"* && "$IMAGE_ARCHIVE_DIR" != *','* && "$IMAGE_ARCHIVE_DIR" != *'\'* ]] || die 'Use an absolute IMAGE_ARCHIVE_DIR without whitespace/quotes/comma/backslash.'
   [[ -d "$IMAGE_ARCHIVE_DIR" && -r "$IMAGE_ARCHIVE_DIR" ]] || die 'IMAGE_ARCHIVE_DIR is unreadable.'
+  local -a directories=("$IMAGE_ARCHIVE_DIR")
+  if [[ -n "$RELEASE_IMAGE_ARCHIVE_DIR" && "$RELEASE_IMAGE_ARCHIVE_DIR" != "$IMAGE_ARCHIVE_DIR" ]]; then
+    [[ "$RELEASE_IMAGE_ARCHIVE_DIR" == /* && "$RELEASE_IMAGE_ARCHIVE_DIR" != *[[:space:]]* && "$RELEASE_IMAGE_ARCHIVE_DIR" != *"'"* && "$RELEASE_IMAGE_ARCHIVE_DIR" != *','* && "$RELEASE_IMAGE_ARCHIVE_DIR" != *'\'* ]] || die 'Use an absolute RELEASE_IMAGE_ARCHIVE_DIR without whitespace/quotes/comma/backslash.'
+    [[ -d "$RELEASE_IMAGE_ARCHIVE_DIR" && -r "$RELEASE_IMAGE_ARCHIVE_DIR" ]] || die 'RELEASE_IMAGE_ARCHIVE_DIR is unreadable.'
+    directories+=("$RELEASE_IMAGE_ARCHIVE_DIR")
+  fi
   if ((${#IMAGE_ARCHIVES[@]} == 0)); then
-    mapfile -d '' -t IMAGE_ARCHIVES < <(find "$IMAGE_ARCHIVE_DIR" -maxdepth 1 -type f \( -name '*.tar' -o -name '*.tar.gz' -o -name '*.tgz' \) -print0 | sort -z)
+    mapfile -d '' -t IMAGE_ARCHIVES < <(find "${directories[@]}" -maxdepth 1 -type f \( -name '*.tar' -o -name '*.tar.gz' -o -name '*.tgz' \) -print0 | sort -z)
   fi
 }
 
@@ -598,28 +612,40 @@ check_primusbench_paths() {
 }
 
 preflight() {
-  local tool path first node name mapping host runtime selector_key selector_value manage_images=false
+  local tool path node name mapping host runtime manage_images=false
   for name in SRC ROBUST_SRC ANALYSIS_SRC NOTIFICATION_SRC PRIMUSBENCH_SRC SHARED_ROOT NODE_FILE STORAGE_CLASS SSH_USER; do
     [[ -n "${!name}" ]] || die "Fill SITE CONFIG: $name is required."
   done
   for path in "$SRC" "$ROBUST_SRC" "$ANALYSIS_SRC" "$NOTIFICATION_SRC" "$PRIMUSBENCH_SRC" "$SHARED_ROOT" "$RESULTS_DIR" "$AGENT_RUNTIME_ROOT" "$NODE_FILE"; do
     [[ "$path" == /* && "$path" != *[[:space:]]* && "$path" != *"'"* && "$path" != *$'\n'* && "$path" != *','* && "$path" != *'\'* ]] || die "Use an absolute path without quotes/newlines/comma/backslash: $path"
   done
+  python3 - "$AGENT_RUNTIME_ROOT" <<'PY' || die "Invalid AGENT_RUNTIME_ROOT: $AGENT_RUNTIME_ROOT. Set it to a dedicated absolute path under /public, /mnt or /srv ending in /node-agent, e.g. /public/primus-safe-runtime/node-agent."
+import os
+import sys
+
+path = sys.argv[1]
+valid = os.path.normpath(path) == path and path.endswith('/node-agent') and path.startswith(('/public/', '/mnt/', '/srv/'))
+sys.exit(0 if valid else 1)
+PY
   [[ -x "$RENDERER" ]] || die "Missing executable source helper: $RENDERER"
   [[ -r "$OPENSEARCH_HELPER" && -r "$DATABASE_HELPER" && -r "$OPERATOR_HELPER" ]] || die 'Missing OpenSearch/database/Operator source helper.'
   if image_management_enabled; then
     manage_images=true
     [[ -r "$IMAGE_HELPER" ]] || die 'Missing image source helper.'
   fi
-  [[ "$OPENSEARCH_WAIT_SECONDS" =~ ^[1-9][0-9]*$ ]] || die 'OPENSEARCH_WAIT_SECONDS must be positive.' 
+  [[ "$OPENSEARCH_WAIT_SECONDS" =~ ^[1-9][0-9]*$ ]] || die 'OPENSEARCH_WAIT_SECONDS must be positive.'
   for tool in kubectl helm jq openssl python3 curl ssh ssh-agent ssh-add sha256sum find sort base64; do
     command -v "$tool" >/dev/null || die "Missing prerequisite command: $tool"
   done
   python3 -c 'import yaml' || die 'Python3/PyYAML is required.'
   python3 "$DATABASE_HELPER" check-source
-  CONTEXT=$(kubectl config current-context)
+  CONTEXT=${KUBE_CONTEXT:-$(kubectl config current-context)}
   [[ -n "$CONTEXT" ]] || die 'No current kubeconfig context.'
   [[ "$SKIP_DEVICES" == true ]] || check_legacy_devices
+  local kube_version
+  [[ -z "$RELEASE_IMAGE_ARCHIVE_DIR" || -n "$IMAGE_ARCHIVE_DIR" ]] || die 'Set IMAGE_ARCHIVE_DIR alongside RELEASE_IMAGE_ARCHIVE_DIR.'
+  kube_version=$(k version -o json | jq -er '.serverVersion | [.major, (.minor | capture("^(?<number>[0-9]+)").number)] | join(".")')
+  [[ "${kube_version%%.*}" -gt 1 || ( "${kube_version%%.*}" -eq 1 && "${kube_version#*.}" -ge 30 ) ]] || die "Kubernetes 1.30 or later is required for the scoped OpenSearch Job admission rule (server: $kube_version)."
   CLUSTER_UID=$(k get namespace kube-system -o jsonpath='{.metadata.uid}')
   for path in "$SRC/SaFE/charts/primus-safe" "$SRC/SaFE/charts/primus-safe-cr" \
       "$ROBUST_SRC/charts" "$ANALYSIS_SRC/charts/training-analysis" \
@@ -636,11 +662,6 @@ preflight() {
   done
   [[ "$SKIP_DEVICES" == true || -r "$ROBUST_SRC/deploy/hygon-devices.yaml" ]] || die 'Device deployment source is missing.'
   [[ -d "$SHARED_ROOT" && -w "$SHARED_ROOT" ]] || die 'SHARED_ROOT must be an existing writable shared directory.'
-  python3 - "$AGENT_RUNTIME_ROOT" <<'PY'
-import os,sys
-p=sys.argv[1]
-assert os.path.normpath(p)==p and p.endswith('/node-agent') and p.startswith(('/public/','/mnt/','/srv/')), 'AGENT_RUNTIME_ROOT must be a dedicated clean /public, /mnt or /srv path ending in /node-agent (page installer requirement)'
-PY
   for path in "$RESULTS_DIR" "$AGENT_RUNTIME_ROOT/state" "$AGENT_RUNTIME_ROOT/journal"; do
     [[ ! -L "$path" ]] || die "Runtime path must not be a symlink: $path"
     [[ ! -e "$path" || -d "$path" && -w "$path" ]] || die "Runtime directory is not writable: $path"
@@ -648,11 +669,14 @@ PY
   [[ "$CLUSTER_ID" =~ ^[a-z0-9]([-a-z0-9]*[a-z0-9])?$ ]] || die 'Invalid CLUSTER_ID.'
   [[ "$SSH_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || die 'Invalid SSH_USER.'
   [[ "$SELECTOR" =~ ^[a-zA-Z0-9./_-]+=[a-zA-Z0-9._-]+$ ]] || die 'SELECTOR must be one KEY=VALUE pair for the node-agent installer.'
-  for name in customresourcedefinitions.apiextensions.k8s.io clusterroles.rbac.authorization.k8s.io namespaces; do
+  for name in customresourcedefinitions.apiextensions.k8s.io clusterroles.rbac.authorization.k8s.io mutatingwebhookconfigurations.admissionregistration.k8s.io namespaces; do
     [[ "$(k auth can-i create "$name" --all-namespaces)" == yes ]] || die "Insufficient Kubernetes permission: create $name"
   done
   [[ "$OPERATOR_WAIT_SECONDS" =~ ^[1-9][0-9]*$ ]] || die 'OPERATOR_WAIT_SECONDS must be positive.'
-  k get storageclass "$STORAGE_CLASS" >/dev/null
+  k get storageclass "$STORAGE_CLASS" >/dev/null || die "StorageClass does not exist in $CONTEXT: $STORAGE_CLASS"
+  local server
+  server=$(k config view --minify -o jsonpath='{.clusters[0].cluster.server}')
+  [[ -n "$server" && "$server" != *localhost* && "$server" != *127.0.0.1* && "$server" != *'[::1]'* ]] || die 'Kubeconfig server must be reachable from Pods; use a non-loopback API endpoint.'
   [[ -f "$NODE_FILE" && -r "$NODE_FILE" ]] || die "NODE_FILE is not a readable regular file: $NODE_FILE"
   local node_names
   node_names=$(python3 "$RENDERER" nodes-file "$NODE_FILE") || die 'Invalid NODE_FILE; see line-specific error above.'
@@ -671,17 +695,17 @@ PY
   prepare_robust_args
   prepare_catalog_args
 
-  for node in "${INSTALL_NODES[@]}"; do
-    [[ "$node" =~ ^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$ ]] || die "Invalid node name: $node"
-    k get node "$node" -o json | jq -e 'any(.status.conditions[]; .type=="Ready" and .status=="True")' >/dev/null || die "Node is not Ready: $node"
-  done
+  local selected_node_json
+  selected_node_json=$(k get nodes "${INSTALL_NODES[@]}" -o json) || die 'NODE_FILE contains a node that cannot be read.'
+  INSTALL_NODE_INFO=$(printf '%s\n' "$selected_node_json" | python3 "$RENDERER" node-profile "$SKIP_DEVICES") || die 'Check the selected installation nodes.'
+  PUBLIC_IP=${PUBLIC_IP:-$(jq -er --arg first "${INSTALL_NODES[0]}" '.nodes[$first].ip' <<< "$INSTALL_NODE_INFO")}
   [[ "$SSH_PORT" =~ ^[0-9]+$ ]] && ((SSH_PORT > 0 && SSH_PORT < 65536)) || die 'Invalid SSH_PORT.'
   [[ "$SSH_BATCH_MODE" == yes || "$SSH_BATCH_MODE" == no ]] || die 'SSH_BATCH_MODE must be yes/no.'
   SSH_ARGS=(-p "$SSH_PORT" -o "BatchMode=$SSH_BATCH_MODE")
   [[ -z "$SSH_IDENTITY_FILE" ]] || { [[ -r "$SSH_IDENTITY_FILE" ]] || die 'SSH_IDENTITY_FILE is unreadable.'; SSH_ARGS+=(-i "$SSH_IDENTITY_FILE"); }
   for node in "${INSTALL_NODES[@]}"; do
-    SSH_HOSTS[$node]=$(k get node "$node" -o json | jq -er '[.status.addresses[]|select(.type=="InternalIP")|.address][0]')
-    runtime=$(k get node "$node" -o jsonpath='{.status.nodeInfo.containerRuntimeVersion}')
+    SSH_HOSTS[$node]=$(jq -er --arg node "$node" '.nodes[$node].ip' <<< "$INSTALL_NODE_INFO")
+    runtime=$(jq -er --arg node "$node" '.nodes[$node].runtime' <<< "$INSTALL_NODE_INFO")
     if image_management_enabled; then
       case "$runtime" in docker://*) NODE_RUNTIMES[$node]=docker ;; containerd://*) NODE_RUNTIMES[$node]=containerd ;; *) die "Unsupported runtime on $node: $runtime" ;; esac
     else
@@ -961,25 +985,19 @@ safe() {
 }
 
 cluster() {
-  local first=${INSTALL_NODES[0]} cpu memory hcu ephemeral node ip server
-  cpu=$(k get node "$first" -o jsonpath='{.status.capacity.cpu}')
-  memory=$(k get node "$first" -o jsonpath='{.status.capacity.memory}')
-  hcu=$(k get node "$first" -o jsonpath='{.status.capacity.hygon\.com/hcu}')
-  ephemeral=$(k get node "$first" -o jsonpath='{.status.allocatable.ephemeral-storage}')
-  [[ -n "$cpu" && -n "$memory" && -n "$hcu" && "$hcu" != 0 && -n "$ephemeral" && "$ephemeral" != 0 ]] || die 'Node CPU/memory/HCU/ephemeral-storage is missing or zero.'
-  for node in "${INSTALL_NODES[@]}"; do
-    [[ "$(k get node "$node" -o jsonpath='{.status.capacity.cpu}')" == "$cpu" && \
-       "$(k get node "$node" -o jsonpath='{.status.capacity.memory}')" == "$memory" && \
-       "$(k get node "$node" -o jsonpath='{.status.capacity.hygon\.com/hcu}')" == "$hcu" ]] || die 'Selected nodes are heterogeneous; define separate NodeFlavors instead of using this homogeneous profile.'
-  done
+  local cpu memory hcu ephemeral node ip selected_node_json
+  selected_node_json=$(k get nodes "${INSTALL_NODES[@]}" -o json)
+  INSTALL_NODE_INFO=$(printf '%s\n' "$selected_node_json" | python3 "$RENDERER" node-profile true)
+  cpu=$(jq -er .profile.cpu <<< "$INSTALL_NODE_INFO")
+  memory=$(jq -er .profile.memory <<< "$INSTALL_NODE_INFO")
+  hcu=$(jq -er .profile.hcu <<< "$INSTALL_NODE_INFO")
+  ephemeral=$(jq -er .profile.ephemeral <<< "$INSTALL_NODE_INFO")
   ensure_release primus-safe-cr primus-safe "$SRC/SaFE/charts/primus-safe-cr" \
     --set-string global.storage_class="$STORAGE_CLASS" --set nodeFlavors.hygonHcu.enabled=true \
     --set-string nodeFlavors.hygonHcu.name="$CLUSTER_ID" --set-string nodeFlavors.hygonHcu.cpu.product='Hygon C86' \
     --set-string nodeFlavors.hygonHcu.cpu.quantity="$cpu" --set-string nodeFlavors.hygonHcu.memory="$memory" \
     --set-string nodeFlavors.hygonHcu.hcu.product=BW --set-string nodeFlavors.hygonHcu.hcu.quantity="$hcu" \
     --set-string nodeFlavors.hygonHcu.extendedResources.ephemeral-storage="$ephemeral"
-  server=$(k config view --minify -o jsonpath='{.clusters[0].cluster.server}')
-  [[ "$server" != *localhost* && "$server" != *127.0.0.1* && "$server" != *'[::1]'* ]] || die 'Imported kubeconfig server must be reachable from Pods.'
   if ! exists secret "primus-safe-cluster-$CLUSTER_ID-kubeconfig" primus-safe; then
     k create secret generic "primus-safe-cluster-$CLUSTER_ID-kubeconfig" -n primus-safe \
       --from-file=config=<(k config view --minify --flatten --raw) >/dev/null
@@ -1057,26 +1075,70 @@ authorize_ssh() {
   )
 }
 
+check_opensearch_security_job_admission() {
+  local probe result attempt
+  # Kubernetes sends dry-run CREATE through admission without creating a Job.
+  probe=$(python3 "$RENDERER" opensearch-job-probe)
+  for ((attempt=0; attempt<12; attempt++)); do
+    if result=$(printf '%s\n' "$probe" | k create --dry-run=server -f - -o json) &&
+        jq -e --arg key "${SELECTOR%%=*}" --arg value "${SELECTOR#*=}" \
+          '.spec.template.spec.nodeSelector[$key] == $value' <<< "$result" >/dev/null; then
+      log "OpenSearch security Job admission verified for $SELECTOR"
+      return 0
+    fi
+    sleep 5
+  done
+  die 'OpenSearch security Job admission is not ready. Verify the SaFE Webhooks image, TLS/CA injection and the primus-safe-opensearch-security-job configuration before resuming --from robust.'
+}
+
+retry_robust_crd_request() {
+  local attempt status output errors input='' error_file
+  if [[ "$1" == apply ]]; then
+    input=$(cat)
+  fi
+  error_file=$(mktemp)
+  for ((attempt=1; attempt<=3; attempt++)); do
+    if output=$(k "$@" <<< "$input" 2>"$error_file"); then
+      cat "$error_file" >&2
+      rm -f -- "$error_file"
+      [[ -z "$output" ]] || printf '%s\n' "$output"
+      return 0
+    else
+      status=$?
+    fi
+    errors=$(cat "$error_file")
+    printf '%s\n' "$errors" >&2
+    if ((attempt == 3)) || ! [[ "$errors" =~ (i/o[[:space:]]timeout|TLS[[:space:]]handshake[[:space:]]timeout|connection[[:space:]]reset[[:space:]]by[[:space:]]peer|connection[[:space:]]refused) ]]; then
+      rm -f -- "$error_file"
+      return "$status"
+    fi
+    printf 'Kubernetes API connection failed, retrying CRD request (%s/3).\n' "$attempt" >&2
+    sleep "$((attempt * 2))"
+  done
+}
+
 robust() {
-  local crds name
+  local crds name live_crd
   validate_secret primus-robust primus-robust-logs-security-config internal_users.yml
   crds=$(h template primus-robust "$ROBUST_SRC" -n primus-robust \
     "${ROBUST_HELM_ARGS[@]}" --include-crds |
     python3 -c 'import sys,yaml; docs=[d for d in yaml.safe_load_all(sys.stdin) if d and d.get("kind")=="CustomResourceDefinition"]; assert docs; yaml.safe_dump_all(docs,sys.stdout,sort_keys=False)')
   # CRDs are shared API definitions: refuse to take ownership from another release.
   while IFS= read -r name; do
-    if [[ -n "$(k get crd "$name" --ignore-not-found -o name)" ]]; then
-      k get crd "$name" -o json | jq -e '.metadata.annotations["meta.helm.sh/release-name"] == null or (.metadata.annotations["meta.helm.sh/release-name"]=="primus-robust" and .metadata.annotations["meta.helm.sh/release-namespace"]=="primus-robust")' >/dev/null || die "CRD $name is owned by another Helm release."
+    live_crd=$(retry_robust_crd_request get crd "$name" --ignore-not-found -o json)
+    if [[ -n "$live_crd" ]]; then
+      jq -e '.metadata.annotations["meta.helm.sh/release-name"] == null or (.metadata.annotations["meta.helm.sh/release-name"]=="primus-robust" and .metadata.annotations["meta.helm.sh/release-namespace"]=="primus-robust")' <<< "$live_crd" >/dev/null || die "CRD $name is owned by another Helm release."
     fi
   done < <(printf '%s\n' "$crds" | python3 -c 'import sys,yaml; print("\n".join(d["metadata"]["name"] for d in yaml.safe_load_all(sys.stdin)))')
-  printf '%s\n' "$crds" | k apply --server-side -f -
+  retry_robust_crd_request apply --server-side -f - <<< "$crds"
   while IFS= read -r name; do
-    k label "crd/$name" app.kubernetes.io/managed-by=Helm --overwrite
-    k annotate "crd/$name" meta.helm.sh/release-name=primus-robust meta.helm.sh/release-namespace=primus-robust --overwrite
-    k wait "crd/$name" --for=condition=Established --timeout=3m
+    retry_robust_crd_request label "crd/$name" app.kubernetes.io/managed-by=Helm --overwrite
+    retry_robust_crd_request annotate "crd/$name" meta.helm.sh/release-name=primus-robust meta.helm.sh/release-namespace=primus-robust --overwrite
+    retry_robust_crd_request wait "crd/$name" --for=condition=Established --timeout=3m
   done < <(printf '%s\n' "$crds" | python3 -c 'import sys,yaml; print("\n".join(d["metadata"]["name"] for d in yaml.safe_load_all(sys.stdin)))')
   local handoff_pid=""
   if ! exists opensearchcluster primus-robust-logs primus-robust; then
+    check_opensearch_security_job_admission
     # Start before Helm creates the CR. The guard holds the fresh operator only
     # after bootstrap/StatefulSet/security Job exist, before bootstrap retirement.
     python3 "$OPENSEARCH_HELPER" guard --context "$CONTEXT" --replicas "$OPENSEARCH_REPLICAS" \

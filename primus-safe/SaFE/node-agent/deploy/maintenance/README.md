@@ -134,7 +134,7 @@ the state files or Node annotations to bypass the gate. If no integrated
 anchor exists, do not run the confirmation command.
 
 After the release succeeds, resolve any separately reported legacy
-Condition/taint/Fault state, load and attest the immutable image on all target
+Condition/taint/Fault state, load and verify the selected image on all target
 Nodes, and perform a zero-change standalone validation:
 
 ```bash

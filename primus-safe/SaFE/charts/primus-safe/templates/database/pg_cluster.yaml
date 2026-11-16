@@ -25,6 +25,14 @@ spec:
         - "primus-safe-db"
   backups:
     pgbackrest:
+      {{- with include "primus-safe.installationNodeAffinity" . }}
+      repoHost:
+        affinity:
+          {{- . | nindent 10 }}
+      jobs:
+        affinity:
+          {{- . | nindent 10 }}
+      {{- end }}
       global:
         repo1-retention-full: "14"
         repo1-retention-full-type: time
@@ -43,6 +51,9 @@ spec:
               storageClassName: {{ .Values.global.storage_class }}
   instances:
     - affinity:
+        {{- with include "primus-safe.installationNodeAffinity" . }}
+        {{- . | nindent 8 }}
+        {{- end }}
         podAntiAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
             - weight: 100

@@ -4,7 +4,7 @@
 # from a single nginx container.
 #
 # Build context MUST be the Web/ directory (the pnpm workspace root):
-#   docker build -f Web/Dockerfile -t primus-web:<tag> Web/
+#   docker build -f Web/Dockerfile -t primus-safe-web:v1.0.1 Web/
 #
 # Optional build args (forwarded to the SaFE app at build time):
 #   --build-arg VITE_MCP_BASE_URL=...

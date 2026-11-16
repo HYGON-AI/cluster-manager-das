@@ -51,7 +51,7 @@ python3 hack/config_tool.py \
 
 ```yaml
 node_agent:
-  image_reference: "primus-safe/node-agent:sha256-<hash>"
+  image_reference: "primus-safe-node-agent:v1.0.0"
   image_mode: offline
   image_pull_policy: IfNotPresent
   image_pull_secret: ""
@@ -92,7 +92,7 @@ Bootstrap 会自动完成 policy 校验、resource-manager canary、镜像验证
 export MODULE_ROOT=/path/to/code/primus-safe/SaFE/node-agent
 export NAMESPACE=primus-safe
 export SELECTOR='hygon.com/hcu=true'
-export IMAGE=primus-safe/node-agent:sha256-<hash>
+export IMAGE=primus-safe-node-agent:v1.0.0
 export CLUSTER_UID=$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')
 
 mkdir -p "$MODULE_ROOT/logs-integrated" "$MODULE_ROOT/journals-integrated"

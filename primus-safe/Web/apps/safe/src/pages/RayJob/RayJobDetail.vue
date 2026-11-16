@@ -29,6 +29,12 @@
           <el-descriptions-item :label="$t('rayjob.pages_rayjob_rayjobdetail.dispatchcount_a866b131')">{{
             detailData.dispatchCount
           }}</el-descriptions-item>
+          <el-descriptions-item :label="$t('rayjob.detail.failure_retries')" :span="2">
+            <template v-if="detailData.rayRetry">
+              {{ $t('rayjob.detail.failure_retry_breakdown', detailData.rayRetry) }}
+            </template>
+            <span v-else>{{ $t('rayjob.detail.failure_retries_unavailable') }}</span>
+          </el-descriptions-item>
           <el-descriptions-item :label="$t('rayjob.pages_rayjob_rayjobdetail.secondsuntiltimeout_2c117285')" v-if="detailData.secondsUntilTimeout">{{
             detailData.secondsUntilTimeout
           }}</el-descriptions-item>
@@ -242,6 +248,7 @@ import WorkloadTimeline from '@/components/Workload/WorkloadTimeline.vue'
 import WorkloadNotificationCard from '@/components/Workload/WorkloadNotificationCard.vue'
 import { decodeFromBase64String } from '@/utils'
 import { useUserStore } from '@/stores/user'
+import { useIntervalFn } from '@vueuse/core'
 import { useWorkloadDetail } from '@/composables/useWorkloadDetail'
 import { usePodActions } from '@/composables/usePodActions'
 import { useWorkloadWriteGuard } from '@/composables/useWorkloadWriteGuard'
@@ -348,6 +355,12 @@ const workerIndexes = computed(() => {
 const goDetail = (id: string) => {
   router.push({ path: '/rayjob/detail', query: { id } })
 }
+
+// Refresh active workloads so a retry is visible without a page reload.
+useIntervalFn(() => {
+  if (activeTab.value !== 'overview' || document.hidden || detailLoading.value) return
+  if (['Pending', 'Running', 'Updating'].includes(detailData.value?.phase)) void getDetail()
+}, 5000)
 
 onMounted(() => {
   userStore.fetchEnvs()

@@ -37,13 +37,13 @@ cd:
   gpu_type: ''
 apiserver:
   service_account_name: ''
-  image: primus-safe/apiserver:primusbench-groups-results-20261111-v1
+  image: primus-safe-apiserver:v1.0.1
   replicas: 1
   cpu: 2000m
   memory: 4Gi
   node_port: 32495
 primusbench:
-  image: primus-safe/primusbench-runtime:primusbench-script-20261111-v1
+  image: primus-safe-primusbench-runtime:v1.0.0
   v2CreateEnabled: true
   nhc:
     initImage: ''
@@ -58,8 +58,8 @@ tracing:
   enable: true
 resource_manager:
   service_account_name: ''
-  image: primus-safe/resource-manager:primusbench-model-report-20261111-v2
-  addon_runner_image: primus-safe/addon-runner:node-agent-nhc-policy-20261112-v1
+  image: primus-safe-resource-manager:v1.0.0
+  addon_runner_image: primus-safe-addon-runner:v1.0.0
   # Bootstrap compatibility only: the controller replaces this list from SaFE
   # installation membership. Never grants nodes/status outside that node set.
   addon_canary_nodes: []
@@ -68,7 +68,7 @@ resource_manager:
   memory: 4Gi
 job_manager:
   service_account_name: ''
-  image: primus-safe/job-manager:primusbench-model-report-20261111-v1
+  image: primus-safe-job-manager:v1.0.0
   image_pull_policy: ''
   replicas: 1
   cpu: 2000m
@@ -77,12 +77,12 @@ job_manager:
 webhooks:
   cert_manager_enabled: true
   ca_bundle: ''
-  image: primus-safe/webhooks:hcu-20261030-v1
+  image: primus-safe-webhooks:v1.0.1
   replicas: 1
   cpu: 2000m
   memory: 4Gi
 web:
-  image: primus-safe/safe-web:primusbench-model-report-20261111-v1
+  image: primus-safe-web:v1.0.1
   nodeSelector: {}
   api_upstream: http://primus-safe-apiserver.primus-safe.svc.cluster.local:8088
   grafana_upstream: http://grafana-service.primus-safe.svc.cluster.local:3000
@@ -115,7 +115,7 @@ db:
   backup_storage: 100Gi
 hooks:
   postgres_image: registry.developers.crunchydata.com/crunchydata/crunchy-postgres:ubi9-17.4-2516
-  tools_image: primus-safe/hook-tools:ssh-opensearch-20261022
+  tools_image: primus-safe-hook-tools:v1.0.0
   base_image: docker.io/library/alpine:latest
   curl_image: docker.io/curlimages/curl:latest
 opensearch:

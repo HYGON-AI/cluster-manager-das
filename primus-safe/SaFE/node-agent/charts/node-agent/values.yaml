@@ -4,8 +4,8 @@ node_agent:
   rdma_name: rdma/hca_shared_devices_0
   node_selector:
     hygon.com/hcu: 'true'
-  image_reference: primus-safe/node-agent:sha256-828dda4836c9
-  image: primus-safe/node-agent:sha256-828dda4836c9
+  image_reference: primus-safe-node-agent:v1.0.0
+  image: primus-safe-node-agent:v1.0.0
   image_registry: ''
   image_pull_policy: IfNotPresent
   image_pull_secret: ''

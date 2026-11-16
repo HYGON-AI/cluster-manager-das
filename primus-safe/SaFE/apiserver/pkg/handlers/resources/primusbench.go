@@ -55,8 +55,8 @@ func (h *Handler) createGuidedPrimusBench(c *gin.Context) (interface{}, error) {
 	// atomically, while automatic grouping is recomputed from the final set.
 	selectedNodes := primusBenchRequestedNodeNames(req.Inputs)
 	image := strings.TrimSpace(os.Getenv(primusBenchImageEnv))
-	if err := validatePrimusBenchImageReference(image); err != nil {
-		return nil, err
+	if image == "" {
+		return nil, commonerrors.NewInternalError(primusBenchImageEnv + " is not configured")
 	}
 	requestUser, err := h.getAndSetUsername(c)
 	if err != nil {
@@ -323,7 +323,7 @@ func validatePrimusBenchModel(req *view.CreatePrimusBenchRequest, modelSelected 
 	if model.Image == "" {
 		return commonerrors.NewBadRequest("model image is required")
 	}
-	return validatePrimusBenchImageReference(model.Image)
+	return nil
 }
 
 func validPrimusBenchLogicalPath(value string) bool {
@@ -368,22 +368,6 @@ func buildPrimusBenchEnv(req *view.CreatePrimusBenchRequest, suites []string) ma
 		}
 	}
 	return env
-}
-
-func validatePrimusBenchImageReference(image string) error {
-	image = strings.TrimSpace(image)
-	if image == "" {
-		return commonerrors.NewInternalError(primusBenchImageEnv + " is not configured")
-	}
-	if strings.Contains(image, "@sha256:") {
-		return nil
-	}
-	lastSlash := strings.LastIndex(image, "/")
-	lastColon := strings.LastIndex(image, ":")
-	if lastColon <= lastSlash || lastColon == len(image)-1 || strings.EqualFold(image[lastColon+1:], "latest") {
-		return commonerrors.NewInternalError(primusBenchImageEnv + " must use a sha256 digest or an explicit non-latest release tag")
-	}
-	return nil
 }
 
 func hasKey(values map[string]struct{}, key string) bool {

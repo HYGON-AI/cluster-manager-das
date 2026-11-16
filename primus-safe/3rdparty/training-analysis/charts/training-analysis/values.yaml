@@ -1,7 +1,7 @@
 # Existing verified image, loaded on every possible target Node.
 image:
-  repository: training-analysis
-  tag: verl-native-20261109-v1
+  repository: primus-safe-training-analysis
+  tag: v1.0.0
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 robustAnalyzer:

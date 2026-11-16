@@ -27,9 +27,10 @@ endif
 # REGISTRY is the container registry to push
 # into. The default is to push to the staging
 # registry, not production(registry.k8s.io).
-REGISTRY?=docker.io/primussafe
-RELEASE_VERSION?=v$(shell date +%Y%m%d)-$(shell git describe --tags --match "v*")
-RELEASE_IMAGE:=kube-scheduler:$(RELEASE_VERSION)
+REGISTRY?=
+RELEASE_VERSION?=v$(shell date +%Y%m%d)-$(shell git describe --tags --match "v*" 2>/dev/null || git rev-parse --short HEAD)
+SCHEDULER_IMAGE_TAG?=v1.0.0
+RELEASE_IMAGE:=primus-safe-kube-scheduler:$(SCHEDULER_IMAGE_TAG)
 RELEASE_CONTROLLER_IMAGE:=controller:$(RELEASE_VERSION)
 GO_BASE_IMAGE?=golang:$(GO_VERSION)
 DISTROLESS_BASE_IMAGE?=gcr.io/distroless/static:nonroot
@@ -70,13 +71,15 @@ build-images:
 	EXTRA_ARGS=$(EXTRA_ARGS) hack/build-images.sh
 
 .PHONY: local-image
-local-image: PLATFORMS="linux/$$(uname -m)"
+LOCAL_IMAGE_ARCH?=$(shell uname -m | sed -e s/^x86_64$$/amd64/ -e s/^aarch64$$/arm64/)
+local-image: PLATFORMS="linux/$(LOCAL_IMAGE_ARCH)"
 local-image: RELEASE_VERSION="v0.0.0"
-local-image: REGISTRY="localhost:5000/scheduler-plugins"
+local-image: REGISTRY=
 local-image: EXTRA_ARGS="--load"
 local-image: clean build-images
 
 .PHONY: release-images
+push-images: REGISTRY=docker.io/primussafe
 push-images: EXTRA_ARGS="--push"
 push-images: build-images
 

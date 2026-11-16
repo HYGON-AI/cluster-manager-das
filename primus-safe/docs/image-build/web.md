@@ -3,8 +3,7 @@
 从 `primus-safe/` 根目录执行。SaFE Helm Chart 会传入 API 和 Grafana 的上游地址，单独构建 SaFE 控制台时用 `Web/Dockerfile.safe`。最后的 `Web` 是构建上下文。构建需要能访问 Node、nginx、npm 和 Alpine 镜像源。
 
 ```bash
-TAG="$(date +%Y%m%d-%H%M%S)"
-IMAGE="primus-safe/safe-web:$TAG"
+IMAGE="primus-safe-web:v1.0.1"
 docker build --build-arg VITE_PRIMUS_SAFE_PLATFORM=hcu \
   -f Web/Dockerfile.safe -t "$IMAGE" Web
 

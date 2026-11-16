@@ -3,8 +3,7 @@
 从 `primus-safe/` 根目录开始。 构建上下文用本仓库 `3rdparty` 里的组件目录。
 
 ```bash
-TAG="$(date +%Y%m%d-%H%M%S)"
-IMAGE="training-analysis:$TAG"
+IMAGE="primus-safe-training-analysis:v1.0.0"
 CONTEXT="3rdparty/training-analysis"
 docker build \
   --build-arg GOPROXY=https://goproxy.cn,direct \

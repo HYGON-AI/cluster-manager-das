@@ -29,7 +29,7 @@ SaFE 的 RayJob head 丢失恢复依赖本仓库的 KubeRay 补丁。上游固�
 FROM quay.io/kuberay/operator:v1.4.2
 COPY --chown=65532:65532 manager /manager
 EOF
-  IMAGE="primus-safe/kuberay-operator:v1.4.2-head-recovery-$(date +%Y%m%d-%H%M%S)"
+  IMAGE="primus-safe-kuberay-operator:v1.0.0"
   docker build -t "$IMAGE" "$BUILD/image"
   docker image inspect "$IMAGE" --format '{{.Id}} {{json .Config.Entrypoint}} {{.Config.User}}'
   docker run --rm --entrypoint /manager "$IMAGE" --help

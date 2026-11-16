@@ -211,7 +211,7 @@ operators
     def test_chart_options_keep_current_semantics(self):
         q = self.run_shell('prepare_kuberay_args; printf "%s\\n" "${KUBERAY_HELM_ARGS[@]}"')
         self.assertEqual(q.returncode, 0, q.stderr)
-        for value in ['env[0].value=false', 'leaderElectionEnabled=true', 'singleNamespaceInstall=false', 'image.tag=v1.4.2', 'resources.requests.memory=4Gi']:
+        for value in ['env[0].value=false', 'leaderElectionEnabled=true', 'singleNamespaceInstall=false', 'image.repository=primus-safe-kuberay-operator', 'image.tag=v1.0.0', 'resources.requests.memory=4Gi']:
             self.assertIn(value, q.stdout)
 
 

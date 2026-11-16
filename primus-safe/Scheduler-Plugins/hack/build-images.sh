@@ -20,8 +20,6 @@ set -o pipefail
 
 SCRIPT_ROOT=$(realpath $(dirname "${BASH_SOURCE[@]}")/..)
 
-SCHEDULER_DIR="${SCRIPT_ROOT}"/build/scheduler
-CONTROLLER_DIR="${SCRIPT_ROOT}"/build/controller
 
 # -t is the Docker engine default
 TAG_FLAG="-t"
@@ -50,12 +48,12 @@ fi
 # If it's set, use it; otherwise use "$BUILDER buildx"
 ${IMAGE_BUILD_CMD} build \
   --platform=${PLATFORMS} \
-  -f ${SCHEDULER_DIR}/Dockerfile \
+  -f "${SCRIPT_ROOT}/Dockerfile.scheduler" \
   --build-arg RELEASE_VERSION=${RELEASE_VERSION} \
   --build-arg GO_BASE_IMAGE=${GO_BASE_IMAGE} \
   --build-arg DISTROLESS_BASE_IMAGE=${DISTROLESS_BASE_IMAGE} \
   --build-arg CGO_ENABLED=0 \
-  ${EXTRA_ARGS:-}  ${TAG_FLAG:-} ${REGISTRY}/${IMAGE} --push .
+  ${EXTRA_ARGS:---load} "${TAG_FLAG}" "${REGISTRY:+${REGISTRY}/}${IMAGE}" .
 
 # ${IMAGE_BUILD_CMD} build \
 #   --platform=${PLATFORMS} \
