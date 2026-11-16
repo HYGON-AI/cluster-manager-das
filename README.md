@@ -25,7 +25,7 @@ HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提
                         （Kubernetes 容错插件）
                         primus-safe
                         （Kubernetes 训练容错与观测平台，含训练前节点筛选）
-                        ＋ hcu_resiliency_ext（可选，PyTorch 训练韧性库 HCU 适配）
+                        ＋ nvidia_resiliency_ext（可选，PyTorch 训练韧性库 HCU 适配）
 ```
 
 面向在 HCU 集群开展大模型训练的算法、基础设施与集群运维工程师，也可供深度学习平台开发厂商集成，用于构建开箱即用的训练可靠性能力。
@@ -100,7 +100,7 @@ HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提
 | 拓扑分析 | 按 Megatron PP/TP/DP 并行拓扑定位异常 rank | ✅ |
 | 隔离建议 | 输出建议驱逐机器列表（只建议，不自动驱逐） | ✅ |
 
-### PyTorch 训练韧性库（可选）：hcu_resiliency_ext
+### PyTorch 训练韧性库（可选）：nvidia_resiliency_ext
 
 基于 NVIDIA `nvidia-resiliency-ext`，功能与上游保持一致，针对海光 HCU 完成适配。
 
@@ -111,7 +111,10 @@ HCU 大模型训练可靠性工具集：面向大规模 HCU分布式训练，提
 | 异步/本地 checkpoint | 高效异步与本地 checkpoint 保存 | ✅ |
 | 掉队者检测 | 按 rank 监测 GPU/CPU 性能，标记拖慢训练的节点 | ✅ |
 
-本目录是上游库的海光 HCU 适配补丁：在固定 commit 的上游源码上注入适配实现，不能独立 `pip install`。
+本目录是上游库的海光 HCU 适配层和自动构建工程：在临时副本中注入适配实现并生成 wheel，不直接修改固定 commit 的上游 submodule 工作树。
+
+- [README](nvidia_resiliency_ext/README.md)
+- [安装与验证](nvidia_resiliency_ext/docs/INSTALLATION_CN.md)
 
 ## 🗂️ 目录结构
 
@@ -128,7 +131,7 @@ cluster-manager-das/
 │   ├── Bench/                  #   基准测试与环境检查
 │   └── 3rdparty/               #   训练控制器、日志链路与分析通知组件
 ├── stack-analyzer/             # hang 堆栈诊断
-└── hcu_resiliency_ext/         # PyTorch 训练韧性库 HCU 适配
+└── nvidia_resiliency_ext/      # PyTorch 训练韧性库 HCU 适配与 wheel 构建
     └── nvidia_resiliency_ext/  #   子模块：NVIDIA 上游源码（固定 commit）
 ```
 
@@ -160,6 +163,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 - [hygon-ft-k8s 快速开始](hygon-ft-k8s/README.md)
 - [primus-safe 安装与首次使用](primus-safe/README-CN.md#安装与首次使用)
 - [stack-analyzer 内置演示](stack-analyzer/README.md)
+- [nvidia_resiliency_ext 构建与安装](nvidia_resiliency_ext/README.md)
 - [端到端使用流程](docs/END_TO_END_WORKFLOW_CN.md)
 
 ## 📦 安装指南
@@ -171,7 +175,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 | hygon-ft-k8s | 构建控制器镜像后在管理节点 `bash start.sh install` |
 | primus-safe | 按[源码安装手册](primus-safe/INSTALL_SOURCE.md)准备 Kubernetes、HCU 运行环境、共享存储与镜像，通过 Helm 和配套脚本部署平台及所需组件 |
 | stack-analyzer | `pip install .` |
-| hcu_resiliency_ext | 在固定 commit 的上游源码上注入适配，见[安装说明](hcu_resiliency_ext/docs/INSTALLATION_CN.md) |
+| nvidia_resiliency_ext | 自动构建注入 HCU 适配器的 wheel，见[安装说明](nvidia_resiliency_ext/docs/INSTALLATION_CN.md) |
 
 ## 📘 使用指南
 
@@ -184,6 +188,7 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 | hygon-ft-k8s | [安装指南](hygon-ft-k8s/docs/INSTALLATION_CN.md)、[运行与恢复](hygon-ft-k8s/docs/OPERATIONS_AND_RECOVERY_CN.md)、[故障处理语义](hygon-ft-k8s/docs/FAULT_HANDLING_CN.md) |
 | primus-safe | [中文使用指南](primus-safe/README-CN.md)、[源码安装与升级](primus-safe/INSTALL_SOURCE.md)、[训练示例](primus-safe/docs/examples/)、[日志分析](primus-safe/3rdparty/training-analysis/README.md)、[训练通知](primus-safe/3rdparty/training-notification/README.md) |
 | stack-analyzer | [采集与分析操作手册](stack-analyzer/docs/COLLECTION_AND_ANALYSIS_CN.md)、[分析处理链路](stack-analyzer/docs/ANALYSIS_PIPELINE_CN.md) |
+| nvidia_resiliency_ext | [构建与使用](nvidia_resiliency_ext/README.md)、[安装与验证](nvidia_resiliency_ext/docs/INSTALLATION_CN.md) |
 
 ## 🔒 安全边界
 
@@ -192,12 +197,12 @@ bash bin/hcu-cluster-run shared-conda platform,resource -f hostfile --env-script
 - `hygon-ft-k8s` 可能创建集群级资源、taint 节点、删除 Pod 并触发任务重建。
 - `primus-safe` 部署涉及 CRD 与集群级 RBAC，按已启用的恢复规则可能重建训练作业；节点检查组件的特权容器与主机挂载按安装手册配置。
 - `stack-analyzer` 需要 ptrace 权限；分析结果是诊断证据，不会自动执行驱逐。
-- `hcu_resiliency_ext` 只能在已验证的第三方库版本上使用。
+- `nvidia_resiliency_ext` 只能在已验证的第三方库版本上使用。
 
 ## 🧩 兼容性
 
 - Python ≥3.10，Bash，目标节点免密 SSH。
-- 训练框架：Megatron 系训练框架（stack-analyzer 拓扑分析与 hcu_resiliency_ext 适配场景）。
+- 训练框架：Megatron 系训练框架（stack-analyzer 拓扑分析与 nvidia_resiliency_ext 适配场景）。
 - Kubernetes：需要 Volcano / Kubeflow Training Operator 配合（hygon-ft-k8s 前置条件）。
 - `primus-safe`：需要 Kubernetes、HCU 驱动与设备资源、共享存储及 kubectl/Helm；PyTorchJob 使用 Training Operator，RayJob 使用安装手册指定的配套 KubeRay，日志分析与通知需接入日志采集链路。
 - 资源调度：Slurm 由用户在工具外申请节点（hcu-envcheck），hcu-training-reliability 支持 Slurm 作业校验。
