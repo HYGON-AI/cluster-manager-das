@@ -22,9 +22,9 @@ PUBLIC_IP=${PUBLIC_IP-10.211.9.29}
 # 平台内的集群标识，用于资源命名和节点标签。
 CLUSTER_ID=${CLUSTER_ID:-k8s}
 # 离线镜像包目录；留空跳过镜像检查和导入。填写后扫描第一层 .tar/.tar.gz/.tgz。
-IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/final-images}
+IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-}
 # 可选：自建镜像和外部依赖分开归档时填写。需同时设置 IMAGE_ARCHIVE_DIR。
-RELEASE_IMAGE_ARCHIVE_DIR=${RELEASE_IMAGE_ARCHIVE_DIR-/public/home/zhaoyu/zhougf/final-images}
+RELEASE_IMAGE_ARCHIVE_DIR=${RELEASE_IMAGE_ARCHIVE_DIR-}
 # kubeconfig context，留空使用当前 context。
 KUBE_CONTEXT=${KUBE_CONTEXT-}
 # 安装机连接目标节点的普通账户，默认当前用户；需具备所选操作的权限。
