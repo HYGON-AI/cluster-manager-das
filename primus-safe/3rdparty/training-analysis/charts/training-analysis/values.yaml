@@ -1,7 +1,7 @@
 # Existing verified image, loaded on every possible target Node.
 image:
   repository: primus-safe-training-analysis
-  tag: v1.0.0
+  tag: traceback-log-links-20261119-v1
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 robustAnalyzer:

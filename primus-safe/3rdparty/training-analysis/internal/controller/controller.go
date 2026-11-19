@@ -307,7 +307,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 	if summary.Capabilities.MultilineOrder {
 		delete(state.Conditions, "MultilineSourceIncompatible")
 	} else {
-		state.Conditions["MultilineSourceIncompatible"] = "python-traceback disabled: OpenSearch index has multiple primary shards without Pod routing"
+		state.Conditions["MultilineSourceIncompatible"] = "traceback assembly disabled: OpenSearch index has multiple primary shards without Pod routing; single-line header detection remains enabled"
 	}
 	closeExpiredSubmitterAttempts(&state, now)
 	compactClosedSubmitterAttempts(&state)

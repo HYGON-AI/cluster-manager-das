@@ -22,7 +22,7 @@ nodeAgent:
 trainingAnalysis:
   image:
     repository: primus-safe-training-analysis
-    tag: v1.0.0
+    tag: traceback-log-links-20261119-v1
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   robustAnalyzer:
@@ -59,9 +59,11 @@ trainingAnalysis:
     enabled: true
     apiServerCIDR: 0.0.0.0/0
 trainingNotification:
+  # Browser-facing site URL; install.sh supplies the resolved value.
+  webBaseURL: ""
   image:
     repository: primus-safe-training-notification
-    tag: v1.0.0
+    tag: traceback-log-links-20261119-v1
     pullPolicy: IfNotPresent
   replicaCount: 1
   resources:

@@ -51,16 +51,17 @@ class RuleGoldenTests(unittest.TestCase):
         self.assertNotIn("ib-completion-error", self.rules("mlx5 link active; send completion successful"))
 
     def test_traceback_multiline_and_normal_stack_text(self):
-        self.assertEqual([], self.engine.analyze(record("Traceback (most recent call last):", "a")))
+        self.assertEqual("python-traceback", self.engine.analyze(record("Traceback (most recent call last):", "a"))[0]["rule"])
         result = self.engine.analyze(record("  File \"train.py\", line 2\nValueError: bad dataset path", "b"))
-        self.assertIn("python-traceback", {item["rule"] for item in result})
+        self.assertEqual([], result)  # The header already produced the generic event.
+        self.assertEqual({}, self.engine.export_state())
         self.assertNotIn("python-traceback", self.rules("printing stack depth without an exception"))
 
     def test_traceback_state_bounds_new_lines_by_utf8_bytes(self):
-        start = "Traceback (most recent call last):" + ("x" * 5000)
+        start = ("x" * 5000) + " | Traceback (most recent call last):"
         continuation = "界" * 2000
 
-        self.assertEqual([], self.engine.analyze(record(start, "long-start")))
+        self.assertEqual(1, len(self.engine.analyze(record(start, "long-start"))))
         self.assertEqual([], self.engine.analyze(record(continuation, "long-continuation")))
 
         state = self.engine.export_state()
@@ -181,9 +182,9 @@ class RuleGoldenTests(unittest.TestCase):
         self.assertEqual(4.5, metric["metrics"]["ups"])
         self.assertEqual(1.25e-4, metric["metrics"]["lr"])
 
-    def test_traceback_rule_is_strictly_disabled_without_source_order(self):
+    def test_traceback_header_still_detected_without_source_order(self):
         engine = RuleEngine(multiline_enabled=False)
-        self.assertEqual([], engine.analyze(record("Traceback (most recent call last):", "disabled-a")))
+        self.assertEqual("python-traceback", engine.analyze(record("Traceback (most recent call last):", "disabled-a"))[0]["rule"])
         self.assertEqual([], engine.analyze(record('  File "train.py", line 2\nValueError: bad data', "disabled-b")))
         self.assertEqual({}, engine.export_state())
 
@@ -216,17 +217,19 @@ class RuleGoldenTests(unittest.TestCase):
         resumed = RuleEngine()
         resumed.load_state(state)
         result = resumed.analyze(record('  File "train.py", line 2\nValueError: old dispatch', "old-b"))
-        self.assertIn("python-traceback", {item["rule"] for item in result})
+        self.assertEqual([], result)  # Persisted emitted flag prevents a duplicate.
+        self.assertEqual({}, resumed.export_state())
 
     def test_rank_prefixed_and_backend_traceback_terminals(self):
-        self.assertEqual([], self.engine.analyze(record("[rank3]: Traceback (most recent call last):", "rank-a")))
+        result = self.engine.analyze(record("[rank3]: Traceback (most recent call last):", "rank-a"))
+        self.assertEqual(3, result[0]["rank"])
         result = self.engine.analyze(record("[rank3]:   File \"train.py\", line 2\n[rank3]: torch.distributed.DistBackendError: NCCL failed", "rank-b"))
-        fault = next(item for item in result if item["rule"] == "python-traceback")
-        self.assertEqual(3, fault["rank"])
+        self.assertEqual([], result)
+        self.assertEqual({}, self.engine.export_state())
 
     def test_attribute_error_and_fatal_python_error(self):
         self.engine.analyze(record("Traceback (most recent call last):", "attr-a"))
-        self.assertIn("python-traceback", {item["rule"] for item in self.engine.analyze(record("AttributeError: missing field", "attr-b"))})
+        self.assertEqual([], self.engine.analyze(record("AttributeError: missing field", "attr-b")))
         self.assertIn("python-traceback", self.rules("Fatal Python error: Segmentation fault"))
 
     def test_new_traceback_emits_unclosed_previous_frame(self):

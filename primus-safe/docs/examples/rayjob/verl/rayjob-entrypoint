@@ -11,7 +11,7 @@ ulimit -n 65536 || true
 
 镜像
 
-zhougf_verl:rayjob-no-token-20261105-163215
+zhougf_verl:rayjob-clean-20261116-v1
 
 使用前确认镜像可由目标节点加载，工作空间已挂载 verl 源码、模型和数据。
 按容器内的实际路径调整两处命令。单节点示例在 Head 申请 8 张 HCU。

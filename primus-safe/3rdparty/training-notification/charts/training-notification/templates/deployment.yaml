@@ -27,5 +27,8 @@ spec:
         - name: controller
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: PRIMUS_SAFE_WEB_BASE_URL
+              value: {{ .Values.webBaseURL | default "" | quote }}
           resources:
 {{ toYaml .Values.resources | indent 12 }}

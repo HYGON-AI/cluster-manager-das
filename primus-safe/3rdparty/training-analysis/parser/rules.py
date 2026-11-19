@@ -67,8 +67,17 @@ IB_COMPLETION = re.compile(
 )
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 PROCESS_PREFIX = re.compile(r"^(?:\([^\)\r\n]{1,256}\)\s*)+")
+RAY_REPEAT_SUFFIX = re.compile(r"\s+\[repeated\s+\d+(?:x|\s+times?)?\s+across\s+cluster\]\s*$", re.I)
 TRACE_PREFIX = r"(?:\[[^\]]+\]\s*:?\s*)*"
-TRACEBACK_START = re.compile(rf"^{TRACE_PREFIX}Traceback \(most recent call last\):", re.I)
+# Match a complete header after logging prefixes, including prefixes unknown to
+# us. Requiring the header to end the line excludes quoted code and prose such
+# as `print("Traceback ...")` and `Traceback ... is an example`.
+TRACEBACK_START = re.compile(r"(?:^|[\s:|])Traceback\s+\(most recent call last\)\s*:?\s*$", re.I)
+LOG_TIMESTAMP = r"(?:\d{4}-\d{2}-\d{2}[T ]|\d{2}-\d{2}\s+)\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?"
+LOG_PREFIX = re.compile(
+    rf"^(?:{LOG_TIMESTAMP}|(?:TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|CRITICAL|FATAL)\b|\[[^\]\r\n]{{1,256}}\])\s*[:|\-]?\s*",
+    re.I,
+)
 TRACEBACK_END = re.compile(
     rf"^{TRACE_PREFIX}(?:[A-Za-z_][\w.]*"
     r"(?:Error|Exception)|DistBackendError|AttributeError|RuntimeError|"
@@ -193,9 +202,16 @@ class RuleEngine:
         else:
             for line in message.splitlines() or [message]:
                 normalized = self._normalize_line(line)
-                fault = self._specific_fault(normalized)
+                # A header is evidence by itself; detecting it does not require
+                # a source with reliable cross-document ordering.
+                if TRACEBACK_START.search(normalized):
+                    observations.append(self._traceback_header(record))
+                # Prefix cleanup is for traceback boundaries. Specific fault
+                # rules still inspect the original text (e.g. "[CUDA OOM]").
+                fault_line = ANSI_ESCAPE.sub("", line).strip()
+                fault = self._specific_fault(fault_line)
                 if fault is not None:
-                    observations.append(self._specific_observation(record, fault, normalized))
+                    observations.append(self._specific_observation(record, fault, fault_line))
 
         nan_count = NAN_COUNT.search(message)
         explicit_nonfinite = EXPLICIT_NAN_INF.search(message)
@@ -210,19 +226,20 @@ class RuleEngine:
         result: List[Dict[str, Any]] = []
         for raw_line in message.splitlines() or [message]:
             line = self._normalize_line(raw_line)
-            rank_match = RANK.search(line)
+            fault_line = ANSI_ESCAPE.sub("", raw_line).strip()
+            rank_match = RANK.search(fault_line)
             rank = int(rank_match.group(1)) if rank_match else None
             key = self._trace_key(record, rank)
             state = self._find_trace(record, rank)
-            fault = self._specific_fault(line)
+            fault = self._specific_fault(fault_line)
             fatal = FATAL_PYTHON.search(line)
             if fatal:
                 if state is not None:
-                    self._record_trace_fault(state.value, record, line, fault)
-                    result.append(self._observation_from_state(state.value, ""))
+                    self._record_trace_fault(state.value, record, fault_line, fault)
+                    result.extend(self._finish_trace(state.value, ""))
                     self._tracebacks.pop(self._key_for_state(state), None)
                 elif fault is not None:
-                    result.append(self._specific_observation(record, fault, line))
+                    result.append(self._specific_observation(record, fault, fault_line))
                 else:
                     result.append(self._observation(record, "python-traceback", "PythonException", "Error", self._summary(line)))
                 continue
@@ -231,25 +248,31 @@ class RuleEngine:
                     # A new traceback proves that the preceding frame ended without
                     # a terminal line in the fetched context. Emit its useful prefix
                     # instead of silently overwriting it.
-                    result.append(self._observation_from_state(state.value, "traceback superseded by a new traceback"))
+                    result.extend(self._finish_trace(state.value, "traceback superseded by a new traceback"))
                     self._tracebacks.pop(self._key_for_state(state), None)
                 state = TraceState(value=self._new_trace_state(record, rank, line))
                 self._tracebacks[key] = state
-                self._record_trace_fault(state.value, record, line, fault)
+                self._record_trace_fault(state.value, record, fault_line, fault)
+                # Report now: a killed process or a truncated log may never
+                # produce a terminal exception line. Persist this flag through
+                # the existing Go TraceFrameState.Emitted field to avoid
+                # reporting the same generic traceback again after a restart.
+                result.append(self._traceback_header(record))
+                state.value["emitted"] = True
                 continue
             if state is None:
                 # With multiline parsing enabled, lines outside a traceback still
                 # need the concrete rules (503, Raylet, transport, and so on).
                 if fault is not None:
-                    result.append(self._specific_observation(record, fault, line))
+                    result.append(self._specific_observation(record, fault, fault_line))
                 continue
             self._append_trace_state(state.value, record, line)
-            self._record_trace_fault(state.value, record, line, fault)
+            self._record_trace_fault(state.value, record, fault_line, fault)
             if TRACEBACK_END.search(line):
                 exception = TRACEBACK_END.match(line)
                 state.value["exceptionType"] = exception.group(0).split(":", 1)[0].split("]: ")[-1].strip() if exception else "PythonException"
                 state.value["terminalEvidenceId"] = str(record.get("evidenceId") or "")
-                result.append(self._observation_from_state(state.value, ""))
+                result.extend(self._finish_trace(state.value, ""))
                 self._tracebacks.pop(self._key_for_state(state), None)
                 state = None
         return result
@@ -257,10 +280,31 @@ class RuleEngine:
     @staticmethod
     def _normalize_line(line: Any) -> str:
         value = ANSI_ESCAPE.sub("", str(line)).strip()
-        # Ray/SGLang prefixes such as ``(RolloutManager pid=...)`` are
-        # repeated on every rank line and would otherwise hide the exception
-        # type from the anchored traceback terminal rule.
-        return PROCESS_PREFIX.sub("", value).strip()
+        value = RAY_REPEAT_SUFFIX.sub("", value).strip()
+        # Prefixes can be nested: (Worker pid=...) ERROR 11-19 09:20:18
+        # [multiproc_executor.py:944] ValueError: ... . Strip one layer at a
+        # time; each iteration must consume characters. Rank is read from the
+        # original line before these prefixes are removed.
+        while value:
+            if FATAL_PYTHON.match(value):
+                break  # "Fatal Python error" is the exception, not a log level.
+            stripped = PROCESS_PREFIX.sub("", value).strip()
+            stripped = LOG_PREFIX.sub("", stripped, count=1).strip()
+            if stripped == value:
+                break
+            value = stripped
+        return value
+
+    def _traceback_header(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        return self._observation(record, "python-traceback", "PythonException", "Error",
+                                 "Python traceback detected; see the original log for details.")
+
+    def _finish_trace(self, state: Dict[str, Any], suffix: str) -> List[Dict[str, Any]]:
+        # Keep more specific classifiers (OOM, NCCL, Ray actor, etc.). The
+        # generic header has already been reported, including its exact locator.
+        if state.get("emitted") and not state.get("faultRule"):
+            return []
+        return [self._observation_from_state(state, suffix)]
 
     @staticmethod
     def _specific_fault(line: str) -> Optional[Tuple[str, str, str, int]]:

@@ -43,6 +43,7 @@ var (
 )
 
 type controller struct {
+	webBaseURL      string
 	dynamic         dynamic.Interface
 	core            kubernetes.Interface
 	http            *http.Client
@@ -73,6 +74,13 @@ func (e *deliveryError) Error() string { return e.err.Error() }
 func main() {
 	klog.InitFlags(nil)
 	flag.Parse()
+	webBaseURL, err := validateWebBaseURL(os.Getenv("PRIMUS_SAFE_WEB_BASE_URL"))
+	if err != nil {
+		klog.Fatal(err)
+	}
+	if webBaseURL == "" {
+		klog.Warning("PRIMUS_SAFE_WEB_BASE_URL is unset; notification detail links are disabled")
+	}
 	cfg, err := clusterConfig()
 	if err != nil {
 		klog.Fatalf("build kubernetes config: %v", err)
@@ -86,6 +94,7 @@ func main() {
 		klog.Fatalf("build kubernetes client: %v", err)
 	}
 	c := &controller{
+		webBaseURL: webBaseURL,
 		dynamic:    dyn,
 		core:       core,
 		http:       &http.Client{Timeout: 10 * time.Second},
@@ -409,26 +418,6 @@ func eventDeliveryKey(sub, event *unstructured.Unstructured) string {
 	}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return fmt.Sprintf("%x", sum[:])
-}
-
-func committedEventText(current map[string]interface{}) string {
-	rule := fmt.Sprint(current["rule"])
-	severity := fmt.Sprint(current["severity"])
-	category := fmt.Sprint(current["category"])
-	occurrences := fmt.Sprint(current["occurrences"])
-	line := fmt.Sprintf("规则=%s，级别=%s，类别=%s，次数=%s", rule, severity, category, occurrences)
-	if samples, ok := current["samples"].([]interface{}); ok && len(samples) > 0 {
-		if sample, ok := samples[0].(map[string]interface{}); ok {
-			message := strings.TrimSpace(fmt.Sprint(sample["message"]))
-			if len([]rune(message)) > 8192 {
-				message = string([]rune(message)[:8192]) + "…"
-			}
-			if message != "" {
-				line += "\n" + message
-			}
-		}
-	}
-	return line
 }
 
 const eventClaimLease = 5 * time.Minute
@@ -1078,6 +1067,7 @@ func (c *controller) deliverAndRecord(ctx context.Context, sub *unstructured.Uns
 }
 
 func (c *controller) deliver(ctx context.Context, sub *unstructured.Unstructured, text string) error {
+	text = c.appendWorkloadLink(sub, text)
 	ns := nestedString(sub, "spec", "channel", "secretRef", "namespace")
 	name := nestedString(sub, "spec", "channel", "secretRef", "name")
 	key := nestedString(sub, "spec", "channel", "secretRef", "key")

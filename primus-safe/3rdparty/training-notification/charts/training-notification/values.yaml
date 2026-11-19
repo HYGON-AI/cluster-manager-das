@@ -1,9 +1,12 @@
 # Native verl metrics; retains durable Running history and Slime/RayJob support.
 image:
   repository: primus-safe-training-notification
-  tag: v1.0.0
+  tag: traceback-log-links-20261119-v1
   pullPolicy: IfNotPresent
 replicaCount: 1
+# Browser-facing primus-safe address, e.g. http://42.228.13.157:40937.
+# Empty preserves legacy behavior without a details link.
+webBaseURL: ""
 resources:
   requests:
     cpu: 50m

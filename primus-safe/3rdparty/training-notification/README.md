@@ -3,6 +3,24 @@
 Consumes existing TrainingNotificationSubscriptions and analysis sessions,
 using the configured Lanxin/Feishu webhook Secret and delivery retry behavior.
 
+## Fault notifications and training details
+
+Set Helm value `webBaseURL` (environment `PRIMUS_SAFE_WEB_BASE_URL`) to the
+browser-facing primus-safe address, for example `http://42.228.13.157:40937`.
+Notifications then include `/rayjob/detail?id=...` for RayJob or
+`/training/detail?id=...` for PyTorchJob, using the subscription's workload kind.
+This is a normal authenticated details-page link, not a direct log download or
+an automatic log filter. Use the Pod and timestamp in the notice to find the
+failed attempt in the details page. Existing subscriptions without a workload
+kind need to be saved again from the training details page to populate it.
+
+Fault notices include the event sample's Pod, Pod UID, node and original log
+time (UTC+8), even if the workload has since restarted. Python tracebacks use a
+short prompt; other fault excerpts are limited to 160 characters. Full stacks
+remain in the logging backend. An unset base URL emits a startup warning and
+omits the link; it does not block delivery. Links are also appended to running,
+progress and completion notices without changing delivery cursors or retries.
+
 ## verl notifications
 
 Snapshots explicitly marked `framework: verl` have independent notifications

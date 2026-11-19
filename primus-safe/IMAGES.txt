@@ -24,7 +24,7 @@ harbor.sourcefind.cn:5443/hcu/admin/base/hcu-label-node:v3.0.0
 kubesphere/fluent-operator:v3.1.0
 opensearchproject/opensearch-operator:2.6.0
 opensearchproject/opensearch:2.11.0
-primus-safe-addon-runner:v1.0.0
+primus-safe-addon-runner:traceback-log-links-20261119-v1
 primus-safe-apiserver:v1.0.1
 primus-safe-hook-tools:v1.0.0
 primus-safe-job-manager:v1.0.0
@@ -33,8 +33,8 @@ primus-safe-kuberay-operator:v1.0.0
 primus-safe-node-agent:v1.0.0
 primus-safe-primusbench-runtime:v1.0.0
 primus-safe-resource-manager:v1.0.0
-primus-safe-training-analysis:v1.0.0
-primus-safe-training-notification:v1.0.0
+primus-safe-training-analysis:traceback-log-links-20261119-v1
+primus-safe-training-notification:traceback-log-links-20261119-v1
 primus-safe-web:v1.0.1
 primus-safe-webhooks:v1.0.1
 primussafe/audit-agent:latest

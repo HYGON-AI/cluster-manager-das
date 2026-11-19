@@ -103,27 +103,19 @@ func TestSubscriptionMatchesEventNamespaceAndWorkload(t *testing.T) {
 }
 
 func TestCommittedEventTextTruncatesEvidence(t *testing.T) {
-	for _, size := range []int{301, 8192, 8193} {
+	for _, size := range []int{159, 160, 161, 8193} {
 		current := map[string]interface{}{
-			"rule":        "python-traceback",
-			"severity":    "Error",
-			"category":    "PythonException",
-			"occurrences": int64(1),
-			"samples": []interface{}{map[string]interface{}{
-				"message": strings.Repeat("故", size),
-			}},
+			"rule": "ray-actor-failure", "severity": "Error", "category": "RayActorFailure", "occurrences": int64(1),
+			"samples": []interface{}{map[string]interface{}{"message": strings.Repeat("故", size)}},
 		}
 		text := committedEventText(current)
-		if !strings.Contains(text, "规则=python-traceback") || strings.HasSuffix(text, "…") != (size > 8192) {
-			t.Fatalf("unexpected truncation for %d runes", size)
-		}
-		_, evidence, found := strings.Cut(text, "\n")
+		_, excerpt, found := strings.Cut(text, "\n")
 		want := size
-		if size > 8192 {
-			want = 8193 // 8192 evidence runes plus the ellipsis.
+		if size > maxFaultSummaryRunes {
+			want = maxFaultSummaryRunes + 1
 		}
-		if !found || len([]rune(evidence)) != want {
-			t.Fatalf("unexpected evidence length for %d runes", size)
+		if !found || len([]rune(excerpt)) != want || strings.HasSuffix(excerpt, "…") != (size > maxFaultSummaryRunes) {
+			t.Fatalf("unexpected excerpt length for %d runes: %q", size, text)
 		}
 	}
 }

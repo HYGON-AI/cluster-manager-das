@@ -72,7 +72,7 @@ spec:
             - name: PRIMUS_SAFE_INSTALLATION_SERVICE_ACCOUNT
               value: {{ default .Release.Name .Values.resource_manager.service_account_name | quote }}
             - name: PRIMUS_ADDON_RUNNER_IMAGE
-              value: {{ default "primus-safe-addon-runner:v1.0.0" .Values.resource_manager.addon_runner_image | quote }}
+              value: {{ default "primus-safe-addon-runner:traceback-log-links-20261119-v1" .Values.resource_manager.addon_runner_image | quote }}
             - name: PRIMUS_SAFE_SSH_PROXY_SECRET
               value: {{ printf "%s-ssh-proxy" .Release.Name | quote }}
             - name: PRIMUS_SAFE_SSH_PROXY_SECRET_NAMESPACE

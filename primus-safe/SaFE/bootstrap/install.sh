@@ -19,6 +19,9 @@ NODE_FILE=${NODE_FILE-/public/home/zhaoyu/zhougf/code/open/cluster-manager-das/p
 STORAGE_CLASS=${STORAGE_CLASS-managed-nfs-storage}
 # 控制台入口 IPv4 或主机名，不含协议和端口；留空使用首个节点的 InternalIP。例：saFE.example.com
 PUBLIC_IP=${PUBLIC_IP-10.211.9.29}
+# 通知中具体训练任务的浏览器入口，含协议和端口；留空使用 http://$PUBLIC_IP:32494。
+# 通过端口映射访问时填写外部地址，例如 http://42.228.13.157:40937。
+NOTIFICATION_WEB_BASE_URL=${NOTIFICATION_WEB_BASE_URL-}
 # 平台内的集群标识，用于资源命名和节点标签。
 CLUSTER_ID=${CLUSTER_ID:-k8s}
 # 离线镜像包目录；留空跳过镜像检查和导入。填写后扫描第一层 .tar/.tar.gz/.tgz。
@@ -96,13 +99,13 @@ RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1
 JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:v1.0.0}
 WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
 WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
-ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:v1.0.0}
+ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 # node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。
 # 故障策略：211 筛选后仍有故障时添加 NoSchedule 污点；005、008、206 继续上报故障，取消加污点。
 AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:v1.0.0}
-NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:v1.0.0}
+ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:traceback-log-links-20261119-v1}
+NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
 
@@ -170,6 +173,7 @@ usage() {
 NODE_FILE 每行一个 Kubernetes Node 名，支持空行和 # 注释。
 路径使用绝对路径，不含空白、引号、逗号或反斜线。源码、运行目录与所用镜像包
 需在所有安装节点以相同路径访问。PUBLIC_IP 填 IPv4 或主机名，不含协议和端口。
+NOTIFICATION_WEB_BASE_URL 填浏览器访问平台的完整地址，用于通知中的具体任务链接。
 
 默认安装基础组件、SaFE、PGO、Grafana 和 Robust，导入当前 Kubernetes 集群，
 补装缺失的训练控制器，并准备 node-agent、training-analysis、training-notification
@@ -388,9 +392,18 @@ CHARTS
 prepare_catalog_args() {
   # node_agent.nhc_interval_minutes 继承 catalog/values.yaml，部署页面可覆盖。
   local values
-  values=$(python3 - "$SELECTOR" "$AGENT_RUNTIME_ROOT" "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" <<'PY'
+  values=$(python3 - "$SELECTOR" "$AGENT_RUNTIME_ROOT" "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$NOTIFICATION_WEB_BASE_URL" "$PUBLIC_IP" <<'PY'
 import sys,json
-selector,root,agent,analysis,notification=sys.argv[1:]
+from urllib.parse import urlsplit
+selector,root,agent,analysis,notification,web_base_url,public_host=sys.argv[1:]
+web_base_url=(web_base_url or 'http://'+public_host+':32494').rstrip('/')
+url=urlsplit(web_base_url)
+try:
+    valid_port=url.port
+except ValueError:
+    sys.exit('NOTIFICATION_WEB_BASE_URL has an invalid port')
+if url.scheme not in ('http','https') or not url.hostname or url.username is not None or url.password is not None or url.query or url.fragment or any(c.isspace() for c in web_base_url):
+    sys.exit('NOTIFICATION_WEB_BASE_URL must be an http(s) site URL without credentials, query or fragment')
 key,value=selector.split('=',1)
 def image(ref):
     assert '@' not in ref and ':' in ref.rsplit('/',1)[-1], 'Use a tagged image for the UI training components'
@@ -400,7 +413,7 @@ print(json.dumps({'nodeAgent':{'node_agent':{'node_selector':{key:value},'image_
  'state_root':root+'/state','log_root':root+'/state','journal_root':root+'/journal'},
  'installer':{'selector':selector,'runtimeRoot':root}},
  'trainingAnalysis':{'image':image(analysis),'nodeSelector':{key:value}},
- 'trainingNotification':{'image':image(notification),'nodeSelector':{key:value}}}))
+ 'trainingNotification':{'image':image(notification),'nodeSelector':{key:value},'webBaseURL':web_base_url}}))
 PY
 )
   # Structured Helm arguments; no generated .install/values/credential file.

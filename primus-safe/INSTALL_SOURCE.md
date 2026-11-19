@@ -95,6 +95,7 @@ OpenSearch Operator 创建 `primus-robust-logs-securityconfig-update` 时，SaFE
 | `NODE_FILE` | 必填 | 安装机上的节点清单文件，每行一个 Kubernetes Node 名，支持空行和 `#` 注释 |
 | `STORAGE_CLASS` | 必填 | 集群中已有的 StorageClass 名称 |
 | `PUBLIC_IP` | 可选，建议确认 | 浏览器可访问的入口 IPv4 或主机名，不含协议和端口；留空取首个节点的 InternalIP |
+| `NOTIFICATION_WEB_BASE_URL` | 使用反向代理或端口映射时填写 | 浏览器访问平台的完整地址，含协议和端口。默认 `http://$PUBLIC_IP:32494`；本环境填 `http://42.228.13.157:40937` |
 | `CLUSTER_ID` | 可选 | 平台内的集群标识，默认 `k8s` |
 | `IMAGE_ARCHIVE_DIR` | 可选 | 脚本导入时填写归档所在目录。节点已加载镜像时，与 `RELEASE_IMAGE_ARCHIVE_DIR` 一起显式留空 |
 | `RELEASE_IMAGE_ARCHIVE_DIR` | 可选 | 使用 811 单包时留空。自建镜像另存时填写，需同时设置 `IMAGE_ARCHIVE_DIR` |
@@ -124,6 +125,7 @@ done
 export NODE_FILE=${NODE_FILE-}            # 节点清单的绝对路径
 export STORAGE_CLASS=${STORAGE_CLASS-}    # 已有 StorageClass
 export PUBLIC_IP=${PUBLIC_IP-}
+export NOTIFICATION_WEB_BASE_URL=${NOTIFICATION_WEB_BASE_URL-}
 export CLUSTER_ID=${CLUSTER_ID:-k8s}
 export IMAGE_ARCHIVE_DIR=${IMAGE_ARCHIVE_DIR-}
 export RELEASE_IMAGE_ARCHIVE_DIR=${RELEASE_IMAGE_ARCHIVE_DIR-}  # 使用 811 单包时留空
@@ -211,11 +213,11 @@ export RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-man
 export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:v1.0.0}
 export WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
 export WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
-export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:v1.0.0}
+export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 export AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:v1.0.0}
-export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:v1.0.0}
+export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:traceback-log-links-20261119-v1}
+export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 export PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
 
@@ -1052,9 +1054,18 @@ python3 "$OPENSEARCH_HELPER" verify --context "$CONTEXT" --replicas "$OPENSEARCH
 本节与 install.sh 的 addons 阶段一致，只注册模板，不安装三个可选组件。默认镜像、节点选择器和 node-agent 运行目录从本次变量生成。
 
 ```bash
-values=$(python3 - "$SELECTOR" "$AGENT_RUNTIME_ROOT" "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" <<'PY'
+values=$(python3 - "$SELECTOR" "$AGENT_RUNTIME_ROOT" "$AGENT_IMAGE" "$ANALYSIS_IMAGE" "$NOTIFICATION_IMAGE" "$NOTIFICATION_WEB_BASE_URL" "$PUBLIC_IP" <<'PY'
 import sys,json
-selector,root,agent,analysis,notification=sys.argv[1:]
+from urllib.parse import urlsplit
+selector,root,agent,analysis,notification,web_base_url,public_host=sys.argv[1:]
+web_base_url=(web_base_url or 'http://'+public_host+':32494').rstrip('/')
+url=urlsplit(web_base_url)
+try:
+    valid_port=url.port
+except ValueError:
+    sys.exit('NOTIFICATION_WEB_BASE_URL has an invalid port')
+if url.scheme not in ('http','https') or not url.hostname or url.username is not None or url.password is not None or url.query or url.fragment or any(c.isspace() for c in web_base_url):
+    sys.exit('NOTIFICATION_WEB_BASE_URL must be an http(s) site URL without credentials, query or fragment')
 key,value=selector.split('=',1)
 def image(ref):
     assert '@' not in ref and ':' in ref.rsplit('/',1)[-1], 'Use a tagged image for the UI training components'
@@ -1064,7 +1075,7 @@ print(json.dumps({'nodeAgent':{'node_agent':{'node_selector':{key:value},'image_
  'state_root':root+'/state','log_root':root+'/state','journal_root':root+'/journal'},
  'installer':{'selector':selector,'runtimeRoot':root}},
  'trainingAnalysis':{'image':image(analysis),'nodeSelector':{key:value}},
- 'trainingNotification':{'image':image(notification),'nodeSelector':{key:value}}}))
+ 'trainingNotification':{'image':image(notification),'nodeSelector':{key:value},'webBaseURL':web_base_url}}))
 PY
 )
   # Structured Helm arguments; no generated .install/values/credential file.
@@ -1146,19 +1157,21 @@ REFRESH_BUILTIN_VALUES
 
 ## 16. 在页面安装可选组件并验证训练
 
+2026-11-19 起，分析、通知和内置安装器使用 `traceback-log-links-20261119-v1`。基础 811 镜像包需再配上本节末尾列出的三个增量归档；旧包不包含这次修复。
+
 安装或升级 Node Agent 时，请使用同一发布版本的主 Chart、`addon-runner` 和 Node Agent Chart。安装器会核对线上 `primus-safe-fault` 中的策略摘要和内容，确保节点上报的故障能按控制面使用的规则处理。
 
 出现 `live policy annotation mismatch` 时，比较 Runner 内置策略与线上 `primus-safe-fault`。主 Chart 的故障策略、Addon Runner 和 node-agent 镜像应使用本节列出的配套版本。
 
 | 参数 | 当前镜像 | 离线归档 |
 | --- | --- | --- |
-| `ADDON_RUNNER_IMAGE` | `primus-safe-addon-runner:v1.0.0` | `primus-safe-addon-runner-v1.0.0.tar` |
+| `ADDON_RUNNER_IMAGE` | `primus-safe-addon-runner:traceback-log-links-20261119-v1` | `primus-safe-addon-runner-traceback-log-links-20261119-v1.tar` |
 | `AGENT_IMAGE` | `primus-safe-node-agent:v1.0.0` | `primus-safe-node-agent-v1.0.0.tar` |
 
 将两个归档和同名 `.sha256` 文件放入 `IMAGE_ARCHIVE_DIR`，或提前将镜像加载到目标节点。在归档目录核对校验和。
 
 ```bash
-sha256sum -c primus-safe-addon-runner-v1.0.0.tar.sha256
+sha256sum -c primus-safe-addon-runner-traceback-log-links-20261119-v1.tar.sha256
 sha256sum -c primus-safe-node-agent-v1.0.0.tar.sha256
 ```
 
@@ -1186,6 +1199,8 @@ test -n "$live_policy" && test "$live_policy" = "$image_policy"
 | 3 | training-notification.0.1.0 | training-notification | training-notification-system |
 
 node-agent 依赖 resource-manager，使用 integrated 安装器生成锁和 canary 并验收；不要用缺少集群身份参数的裸 Helm install 替代。training-analysis 依赖 Robust/OpenSearch 的真实日志链路，分析组件正常后再部署通知。机器人地址由用户配置，不交付旧 token。当前通知版本持久化 Running 历史，首次进入通知“已开始运行”，真实再次进入才通知“已重新进入运行状态”。
+
+通知组件的 Values 中，`webBaseURL` 应是用户浏览器能访问的平台地址。本环境为 `http://42.228.13.157:40937`。通知会按任务类型和任务 ID 生成具体详情链接：RayJob 使用 `/rayjob/detail?id=任务ID`，PyTorchJob 使用 `/training/detail?id=任务ID`。异常通知保留出错 Pod、Pod UID 和原始日志时间；进入详情页后，按这些信息查日志。
 
 node-agent 启动后执行首轮 `run_nhc`，之后默认每 20 分钟执行。目标节点需预装 `/usr/local/bin/run_nhc`。页面部署时无需填写该程序的 SHA-256。
 
@@ -1419,7 +1434,7 @@ Ready 只表示控制器就绪。升级后先确认 `primus-safe/primus-job-mana
 
 ## 21. training-analysis 原生恢复终态修复版本
 
-`ANALYSIS_IMAGE` 的发布默认值为 `primus-safe-training-analysis:v1.0.0`，并包含第 29 节的成功状态核对。原生恢复终态判定沿用此前修复：KubeRay 的 `jobDeploymentStatus=Complete/Failed/Suspended` 才开始收尾；单次应用 `FAILED` 出现在 `Running/Retrying/Initializing` 时继续发现 submitter 和分析日志。PyTorchJob 仍依据 `Succeeded/Failed=True` 条件收尾，日志识别规则保持原有行为。
+`ANALYSIS_IMAGE` 的发布默认值为 `primus-safe-training-analysis:traceback-log-links-20261119-v1`，并包含第 29 节的成功状态核对。原生恢复终态判定沿用此前修复：KubeRay 的 `jobDeploymentStatus=Complete/Failed/Suspended` 才开始收尾；单次应用 `FAILED` 出现在 `Running/Retrying/Initializing` 时继续发现 submitter 和分析日志。PyTorchJob 仍依据 `Succeeded/Failed=True` 条件收尾，日志识别规则保持原有行为。
 
 旧版回退归档为 `$IMAGE_ARCHIVE_DIR/training-analysis-ray-native-terminal-20261030-v1.tar`；发布版归档为 `primus-safe-training-analysis-v1.0.0.tar`。在所有符合 analysis 节点选择器的目标节点加载并核对 Image ID 后再升级；共享盘有 tar 不代表节点运行时已加载。首次安装沿用本手册的镜像导入与页面模板流程。已经存在的 analysis Release 不会因默认值变化而自动升级，需要单独执行维护升级。
 
@@ -1717,3 +1732,53 @@ node-agent 的检测编号仍为 `010`，59 个检测项及策略、Chart 配置
     ssh -o BatchMode=yes -o ConnectTimeout=10 <用户>@<节点地址> hostname
 
 预检不安装组件。镜像构建还需要构建机能够访问基础镜像仓库及包仓库。
+
+
+## 2026-11-19：Traceback 报警、具体任务链接和配套安装器
+
+本次发布使用三个镜像，版本号均为 `traceback-log-links-20261119-v1`：
+
+| 镜像 | 用途 |
+| --- | --- |
+| `primus-safe-training-analysis:traceback-log-links-20261119-v1` | 识别带日志前后缀的 Traceback；发现明确开头就记录事件，不等堆栈收齐 |
+| `primus-safe-training-notification:traceback-log-links-20261119-v1` | 简短报警、出错 Pod、Pod UID、原始日志时间，以及该任务自己的详情页链接 |
+| `primus-safe-addon-runner:traceback-log-links-20261119-v1` | 携带配套的分析和通知 Chart，供页面首次安装使用；沿用原 Node Agent 安装内容 |
+
+交付目录：`/public/home/zhaoyu/zhougf/final-images`。移交其他环境时，把下面三个归档及校验文件复制到所有安装节点均可读取的镜像目录：
+
+```text
+primus-safe-training-analysis-traceback-log-links-20261119-v1.tar
+primus-safe-training-notification-traceback-log-links-20261119-v1.tar
+primus-safe-addon-runner-traceback-log-links-20261119-v1.tar
+```
+
+每个归档都有同名 `.sha256` 校验文件；镜像 ID、归档大小和校验和记录在 `training-log-links-20261119-v1.images.json`。导入前用 `sha256sum -c 文件名.tar.sha256` 检查，然后按实际节点运行时执行 `docker load -i 文件名.tar` 或使用安装脚本的镜像导入功能。
+
+首次安装时，`install.sh` 已使用上面的默认镜像。设置 `NOTIFICATION_WEB_BASE_URL` 为用户浏览器打开平台的地址；本环境为：
+
+```bash
+export NOTIFICATION_WEB_BASE_URL=http://42.228.13.157:40937
+```
+
+这个变量会写入页面模板的 `trainingNotification.webBaseURL`，通知 Chart 再将它传给 `PRIMUS_SAFE_WEB_BASE_URL`。留空时，脚本采用 `http://$PUBLIC_IP:32494`；有外部端口映射时要显式填写外部地址。RayJob 链接为 `/rayjob/detail?id=任务ID`，PyTorchJob 链接为 `/training/detail?id=任务ID`。链接进入具体任务详情页，日志仍需按通知里的 Pod 和时间查看。
+
+已有 Release 不会因重新点击页面安装而升级。先备份 `helm get values`、Deployment 和 `helm history`，将新镜像导入所有可能调度到的节点，再执行：
+
+```bash
+helm upgrade training-analysis "$ANALYSIS_SRC/charts/training-analysis" \
+  -n primus-safe --reuse-values \
+  --set-string image.repository=primus-safe-training-analysis \
+  --set-string image.tag=traceback-log-links-20261119-v1 \
+  --wait --atomic --timeout 10m
+
+helm upgrade training-notification "$NOTIFICATION_SRC/charts/training-notification" \
+  -n training-notification-system --reuse-values \
+  --set-string image.repository=primus-safe-training-notification \
+  --set-string image.tag=traceback-log-links-20261119-v1 \
+  --set-string webBaseURL="$NOTIFICATION_WEB_BASE_URL" \
+  --wait --atomic --timeout 10m
+```
+
+同时更新主 Release 的 `resource_manager.addon_runner_image` 和模板 Release 的 `trainingAnalysis.image`、`trainingNotification.image`、`trainingNotification.webBaseURL`，保留其他现有值。升级主 Chart 前先对比渲染结果，避免覆盖现场其他配置。模板更新后，按第 15 节刷新 `helmStatus.values` / `valuesYaml` 缓存。仅修改本地默认值不会改变线上已有模板。
+
+更新后检查两个 Deployment Ready、新 Pod 的镜像 ID、通知容器中的 `PRIMUS_SAFE_WEB_BASE_URL`，以及页面模板中的镜像和网站地址。用离线日志回放或本地模拟 Webhook 验证格式，不需要向真实群聊发送测试消息。回退时使用更新前记录的 Helm revision；旧镜像及归档应保留。
