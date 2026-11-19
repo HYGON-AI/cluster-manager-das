@@ -271,3 +271,8 @@ SaFE/tools/sync-image/syncimage
 
 # Required installation Chart
 !/SaFE/charts/kuberay-operator-1.4.2.tgz
+
+!SaFE/charts/cert-manager-v1.17.2.tgz
+!SaFE/charts/ingress-nginx-4.12.0.tgz
+!SaFE/charts/scheduler-plugins-0.31.8.tgz
+!SaFE/charts/kuberay-operator-1.4.2.tgz

@@ -116,9 +116,9 @@ ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
 ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
 OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
 # 基础 Chart 可覆盖为本地目录/归档；使用仓库引用时需要相应网络访问。
-CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
-INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
-SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
+CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-$SRC/SaFE/charts/cert-manager-v1.17.2.tgz}
+INGRESS_CHART=${INGRESS_CHART:-$SRC/SaFE/charts/ingress-nginx-4.12.0.tgz}
+SCHEDULER_CHART=${SCHEDULER_CHART:-$SRC/SaFE/charts/scheduler-plugins-0.31.8.tgz}
 INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-registry.k8s.io}
 INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-ingress-nginx/controller}
 INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}

@@ -215,13 +215,13 @@ export KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 # 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
 export APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe-apiserver:v1.0.1}
 export RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1.0.0}
-export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:v1.0.0}
+export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:submitter-hang-20261118-v1}
 export WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
 export WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
 export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 export AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:traceback-log-links-20261119-v1}
+export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:hang-loglinks-20261119-v1}
 export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 export PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
@@ -233,9 +233,9 @@ export ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
 export ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
 export OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
 # 基础 Chart 可覆盖为本地目录/归档；使用仓库引用时需要相应网络访问。
-export CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
-export INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
-export SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
+export CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-$SRC/SaFE/charts/cert-manager-v1.17.2.tgz}
+export INGRESS_CHART=${INGRESS_CHART:-$SRC/SaFE/charts/ingress-nginx-4.12.0.tgz}
+export SCHEDULER_CHART=${SCHEDULER_CHART:-$SRC/SaFE/charts/scheduler-plugins-0.31.8.tgz}
 export INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-registry.k8s.io}
 export INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-ingress-nginx/controller}
 export INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
@@ -1787,3 +1787,19 @@ helm upgrade training-notification "$NOTIFICATION_SRC/charts/training-notificati
 同时更新主 Release 的 `resource_manager.addon_runner_image` 和模板 Release 的 `trainingAnalysis.image`、`trainingNotification.image`、`trainingNotification.webBaseURL`，保留其他现有值。升级主 Chart 前先对比渲染结果，避免覆盖现场其他配置。模板更新后，按第 15 节刷新 `helmStatus.values` / `valuesYaml` 缓存。仅修改本地默认值不会改变线上已有模板。
 
 更新后检查两个 Deployment Ready、新 Pod 的镜像 ID、通知容器中的 `PRIMUS_SAFE_WEB_BASE_URL`，以及页面模板中的镜像和网站地址。用离线日志回放或本地模拟 Webhook 验证格式，不需要向真实群聊发送测试消息。回退时使用更新前记录的 Helm revision；旧镜像及归档应保留。
+
+
+## v1.1.0 离线镜像包（2026-11-19）
+
+镜像压缩包位于 /public/home/zhaoyu/zhougf/final-images/primus-safe-811-v1.1.0/primus-safe-811-v1.1.0.tar.gz。它与同目录的 .tar 包含同一组镜像。installation/INSTALLATION-CONFIGS-v1.1.0.tgz 提供配套源码配置增量。
+
+在各目标节点导入镜像，然后按新集群设置节点清单、共享运行目录、StorageClass 和入口地址，再执行安装脚本。
+
+```bash
+cd /public/home/zhaoyu/zhougf/final-images/primus-safe-811-v1.1.0
+sha256sum -c primus-safe-811-v1.1.0.tar.gz.sha256
+docker load -i primus-safe-811-v1.1.0.tar.gz
+bash /public/home/zhaoyu/zhougf/code/open/cluster-manager-das/primus-safe/SaFE/bootstrap/install.sh
+```
+
+安装脚本准备 node-agent、training-analysis、training-notification 的页面模板。用户进入模板页面检查 Values，点击部署这三个组件。三个基础 Chart 随源码提供，供离线安装使用。
