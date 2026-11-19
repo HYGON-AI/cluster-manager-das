@@ -1,3 +1,8 @@
+> 2026-11-19 合并发布：RayJob submitter 20 分钟日志静默、traceback 头部识别与原日志定位、verl 解析必须一起保留。
+> 正式源码：`/public/home/zhaoyu/zhougf/code/primus-safe/3rdparty/training-analysis`。
+> 发布前执行 `make verify-release-images`，检查实际 training-analysis 和 job-manager 镜像；旧镜像会被拒绝。
+> Python-only 增量构建也会检查基础镜像是否包含 Hang 功能，禁止用旧 Go 程序覆盖当前控制器。
+
 # training-analysis
 
 `training-analysis` is an independent Helm Addon that diagnoses SaFE-managed

@@ -68,7 +68,7 @@ resource_manager:
   memory: 4Gi
 job_manager:
   service_account_name: ''
-  image: primus-safe-job-manager:v1.0.0
+  image: primus-safe-job-manager:submitter-hang-20261118-v1
   image_pull_policy: ''
   replicas: 1
   cpu: 2000m

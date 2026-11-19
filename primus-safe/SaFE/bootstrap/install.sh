@@ -96,7 +96,7 @@ KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 # 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
 APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe-apiserver:v1.0.1}
 RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1.0.0}
-JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:v1.0.0}
+JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:submitter-hang-20261118-v1}
 WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
 WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
 ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
@@ -104,7 +104,7 @@ ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-
 # node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。
 # 故障策略：211 筛选后仍有故障时添加 NoSchedule 污点；005、008、206 继续上报故障，取消加污点。
 AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:traceback-log-links-20261119-v1}
+ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:hang-loglinks-20261119-v1}
 NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}

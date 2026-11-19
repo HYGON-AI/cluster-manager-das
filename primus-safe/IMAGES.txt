@@ -54,3 +54,5 @@ victoriametrics/vmagent:v1.103.0
 victoriametrics/vminsert:v1.103.0-cluster
 victoriametrics/vmselect:v1.103.0-cluster
 victoriametrics/vmstorage:v1.103.0-cluster
+primus-safe-training-analysis:hang-loglinks-20261119-v1
+primus-safe-job-manager:submitter-hang-20261118-v1

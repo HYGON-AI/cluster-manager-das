@@ -1,0 +1,25 @@
+{
+  "release": "hang-loglinks-20261119-v1",
+  "images": [
+    {
+      "image": "primus-safe-training-analysis:hang-loglinks-20261119-v1",
+      "id": "sha256:04830a7b3941c6d3427e36b1170f9b093c239e989f3af990194e3d403336363a",
+      "created": "2026-11-19T06:53:50.27273384Z",
+      "size": 458910425,
+      "platform": "linux/amd64"
+    },
+    {
+      "image": "primus-safe-job-manager:submitter-hang-20261118-v1",
+      "id": "sha256:4095e4aad8a796f5819659ad47c4b9934569c63ea91ed7c7a06159031184b589",
+      "created": "2026-11-18T10:14:46.529413378Z",
+      "size": 1215035492,
+      "platform": "linux/amd64"
+    }
+  ],
+  "requiresBaseBundle": "primus-safe-811-v1.1.0",
+  "features": [
+    "ray-submitter-log-hang",
+    "traceback-header-locator",
+    "verl-parser"
+  ]
+}

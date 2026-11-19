@@ -173,6 +173,9 @@ func (r *SyncerReconciler) getK8sObjectStatus(ctx context.Context, message *reso
 	if err := r.reviewRaySuccess(ctx, clientSets, message, adminWorkload, k8sObject, status); err != nil {
 		return nil, err
 	}
+	if err := r.reviewRaySubmitterHang(ctx, clientSets, message, adminWorkload, k8sObject, status); err != nil {
+		return nil, err
+	}
 	if commonworkload.IsRayJob(adminWorkload) {
 		if status.Phase == string(v1.K8sFailed) && strings.HasPrefix(status.Message, rayDriverLost) {
 			if err := jobutils.AuthorizeRayFallback(ctx, r.Client, adminWorkload, k8sObject, message.dispatchCount); err != nil {

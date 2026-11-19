@@ -2,5 +2,5 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 coverage.out
-/training-analysis
+training-analysis
 *.tgz

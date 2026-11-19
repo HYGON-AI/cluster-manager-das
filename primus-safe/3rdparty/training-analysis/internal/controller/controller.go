@@ -208,6 +208,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 			return err
 		}
 	}
+	syncRaySubmitterHang(identity, &state, now)
 	waitingForSubmitter := identity.JobKind == "RayJob" && identity.SubmissionMode == "K8sJobMode" && !identity.Orphan && !identity.Terminal && state.CurrentSubmitterAttemptUID == ""
 	if state.Phase == "Sealed" {
 		return nil
@@ -233,6 +234,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 		return c.kube.SaveSession(ctx, identity.Namespace, item.session.Name, state)
 	}
 	newRecords := 0
+	rejectedBefore := rejectedTotal(state)
 	backfillPending := false
 	if identity.JobKind == "RayJob" {
 		for ai := 0; ai < len(state.SubmitterAttempts); ai++ {
@@ -257,6 +259,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 					return err
 				})
 				if backfillErr != nil {
+					suppressRaySubmitterHang(&state, now)
 					state.LastSourceError = backfillErr.Error()
 					state.Conditions[conditionName(backfillErr)] = backfillErr.Error()
 					_ = c.kube.SaveSession(context.WithoutCancel(ctx), identity.Namespace, item.session.Name, state)
@@ -287,6 +290,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 		}
 	}
 	if backfillPending {
+		suppressRaySubmitterHang(&state, now)
 		return c.kube.SaveSession(ctx, identity.Namespace, item.session.Name, state)
 	}
 	delete(state.Conditions, "SubmitterBackfillPending")
@@ -297,6 +301,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 		return err
 	})
 	if sourceErr != nil {
+		suppressRaySubmitterHang(&state, now)
 		state.LastSourceError = sourceErr.Error()
 		state.Conditions[conditionName(sourceErr)] = sourceErr.Error()
 		_ = c.kube.SaveSession(context.WithoutCancel(ctx), identity.Namespace, item.session.Name, state)
@@ -316,8 +321,11 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 		hangs := []model.Observation{}
 		if identity.JobKind != "RayJob" || identity.SubmissionMode != "K8sJobMode" {
 			hangs = evaluateHang(identity, state, now, c.config.HangThreshold)
+		} else {
+			hangs = evaluateRaySubmitterHang(identity, &state, summary, rejectedTotal(state) > rejectedBefore, now)
 		}
 		if len(hangs) != 0 {
+			hangBaseline := cloneSessionState(state)
 			eligible := hangs[:0]
 			for i := range hangs {
 				slot, ok := item.slots[hangs[i].PodUID]
@@ -325,7 +333,11 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 					continue
 				}
 				hangs[i].PodRef = &slot.Ref
-				recordRayReviewFault(identity, &state, slot.Identity)
+				if hangs[i].Rule != raySubmitterHangRule {
+					recordRayReviewFault(identity, &state, slot.Identity)
+				} else {
+					state.RaySubmitterHang.EventEpoch = state.CommittedEpoch + 1
+				}
 				state.HangEmitted[hangKey(identity, hangs[i].PodUID, hangs[i].ContainerID)] = true
 				eligible = append(eligible, hangs[i])
 			}
@@ -335,7 +347,7 @@ func (c *Controller) reconcile(ctx context.Context, item workItem) error {
 				}
 				updated, err := c.kube.CommitPage(ctx, kube.CommitRequest{
 					Identity: identity, SessionName: item.session.Name, SessionUID: item.session.UID,
-					State: cloneSessionState(state), ProposedState: cloneSessionState(state), Page: model.SourcePage{Completeness: model.SearchCompleteness{Complete: true, Rejected: map[string]int{}}},
+					State: hangBaseline, ProposedState: cloneSessionState(state), Page: model.SourcePage{Completeness: model.SearchCompleteness{Complete: true, Rejected: map[string]int{}}},
 					Observations: eligible, Slots: item.slots, EpisodeWindow: c.config.EpisodeAdjacency, DetectedAt: now,
 				})
 				if err != nil {
@@ -412,6 +424,7 @@ func (c *Controller) commitSourcePage(ctx context.Context, item workItem, state 
 			recordSubmitterLogActivity(&proposed, record.PodUID, now)
 		}
 		proposed.LastActivityAt[record.PodUID] = now
+		recordRaySubmitterHangActivity(&proposed, record, now)
 		filteredRecords = append(filteredRecords, record)
 	}
 	page.Records = filteredRecords

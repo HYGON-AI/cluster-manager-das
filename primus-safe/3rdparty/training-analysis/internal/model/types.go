@@ -27,6 +27,7 @@ type WorkloadIdentity struct {
 	RaySubmissionID    string
 	RayClusterName     string
 	RayNativeRetries   int64
+	RayRunning         bool
 	WorkloadID         string
 	WorkloadUID        string
 	Dispatch           string

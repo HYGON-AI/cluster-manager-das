@@ -40,7 +40,7 @@ func cleanupLostRayJob(ctx context.Context, sets *ClusterClientSets, message *re
 		return nil
 	}
 	for _, condition := range workload.Status.Conditions {
-		if condition.Type != string(v1.K8sFailed) || !strings.HasPrefix(condition.Message, rayDriverLost) {
+		if condition.Type != string(v1.K8sFailed) || (!strings.HasPrefix(condition.Message, rayDriverLost) && !strings.HasPrefix(condition.Message, jobutils.RaySubmitterHangFailure)) {
 			continue
 		}
 		// The caller only handles the current dispatch; verify the condition below.

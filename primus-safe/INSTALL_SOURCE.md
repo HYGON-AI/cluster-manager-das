@@ -1,3 +1,8 @@
+> 2026-11-19 Hang + traceback 合并修复：安装默认镜像以 IMAGES-hang-loglinks-20261119-v1.json 为准。
+> 离线安装使用 /public/home/zhaoyu/zhougf/final-images/primus-safe-811-v1.1.0-hang-loglinks，
+> 该目录同时包含 v1.1.0 基础总包与修复包。发布前执行正式 training-analysis 目录中的 make verify-release-images。
+> 当前生产阈值保持 1200 秒；验收任务由用户手工启动，不能将单元测试视为实际超时重试验收。
+
 # Primus-SaFE 首次安装：逐步执行手册
 
 适用于已具备 Kubernetes、Hygon 设备驱动和共享存储的环境。将源码与镜像包复制到现场后，按本手册各节依次执行，可完成与当前 `SaFE/bootstrap/install.sh` 相同的平台安装与验收，并注册页面部署模板。

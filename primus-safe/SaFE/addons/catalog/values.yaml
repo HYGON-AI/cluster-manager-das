@@ -22,7 +22,7 @@ nodeAgent:
 trainingAnalysis:
   image:
     repository: primus-safe-training-analysis
-    tag: traceback-log-links-20261119-v1
+    tag: hang-loglinks-20261119-v1
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   robustAnalyzer:

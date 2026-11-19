@@ -115,6 +115,7 @@ type RaySuccessReview struct {
 }
 
 type SessionState struct {
+	RaySubmitterHang *RaySubmitterHangState           `json:"raySubmitterHang,omitempty"`
 	RaySuccessReview *RaySuccessReview                `json:"raySuccessReview,omitempty"`
 	SchemaVersion    string                           `json:"schemaVersion"`
 	Phase            string                           `json:"phase"`
@@ -259,6 +260,9 @@ func (c *Client) Discover(ctx context.Context) ([]model.WorkloadIdentity, error)
 			identity.RaySubmissionID, _, _ = unstructured.NestedString(job.Object, "status", "jobId")
 			identity.RayClusterName, _, _ = unstructured.NestedString(job.Object, "status", "rayClusterName")
 			identity.RayNativeRetries, _, _ = unstructured.NestedInt64(job.Object, "status", "failed")
+			app, _, _ := unstructured.NestedString(job.Object, "status", "jobStatus")
+			deployment, _, _ := unstructured.NestedString(job.Object, "status", "jobDeploymentStatus")
+			identity.RayRunning = app == "RUNNING" && deployment == "Running" && job.GetDeletionTimestamp() == nil
 			identity.Terminal, identity.TerminalAt = rayJobTerminalState(job)
 			identity.Pods, err = c.rayPods(ctx, job, identity)
 			if err != nil {

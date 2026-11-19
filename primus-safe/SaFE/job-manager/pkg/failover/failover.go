@@ -330,8 +330,12 @@ func (r *FailoverReconciler) handle(ctx context.Context, workload *v1.Workload) 
 		workload.Name, workload.SpecKind(), v1.IsWorkloadPreempted(workload), jobutils.FindFailedCondition(workload),
 		v1.GetWorkloadDispatchCnt(workload), workload.Spec.MaxRetry)
 
-	if _, err := jobutils.DeleteObjectsByWorkload(ctx, r.Client, clusterClientSets.ClientFactory(), workload); err != nil {
+	if handled, err := deleteRayHangAttempt(ctx, clusterClientSets.ClientFactory().DynamicClient(), workload); err != nil {
 		return ctrlruntime.Result{}, err
+	} else if !handled {
+		if _, err := jobutils.DeleteObjectsByWorkload(ctx, r.Client, clusterClientSets.ClientFactory(), workload); err != nil {
+			return ctrlruntime.Result{}, err
+		}
 	}
 
 	message := ""

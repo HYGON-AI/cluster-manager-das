@@ -15,6 +15,7 @@ RUN useradd --uid 65532 --create-home --shell /usr/sbin/nologin training-analysi
 WORKDIR /app
 COPY --from=go-builder /out/training-analysis /app/training-analysis
 COPY parser /app/parser
+RUN python3 -c 'from pathlib import Path; b=Path("/app/training-analysis").read_bytes(); assert b"ray-submitter-log-hang" in b and b"raySubmitterHang" in b, "RayJob Hang capability missing from build"'
 RUN chmod 0555 /app/training-analysis /app/parser/worker.py && \
     chown -R 65532:65532 /app
 USER 65532:65532

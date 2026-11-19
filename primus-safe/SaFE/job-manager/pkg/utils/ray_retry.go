@@ -20,10 +20,11 @@ const RayRetryAnnotation = commonworkload.RayRetryAnnotation
 const RayRetryFinalizer = "primus-safe.hygon.com/ray-retry-budget"
 const RayRecoveryStalled = "RayJobNativeRecoveryStalled: "
 const RayAnalysisFailure = "RayJobTrainingAnalysisFault: "
+const RaySubmitterHangFailure = "RayJobHangTimeout: "
 const RaySuccessReviewAnnotation = "analysis.primus-safe.io/success-review"
 
 func IsRayRecoveryFailure(message string) bool {
-	return strings.HasPrefix(message, RayRecoveryStalled) || strings.HasPrefix(message, RayAnalysisFailure)
+	return strings.HasPrefix(message, RayRecoveryStalled) || strings.HasPrefix(message, RayAnalysisFailure) || strings.HasPrefix(message, RaySubmitterHangFailure)
 }
 
 type RayRetryAttempt = commonworkload.RayRetryAttempt
