@@ -1,5 +1,4 @@
-#!/usr/bin/env bash
-# Modified by Hygon Information Technology Co., Ltd., 2026.
+
 
 # Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
 # See LICENSE for license information.
@@ -12,13 +11,13 @@ umask 077
 # 必填：已挂载且安装账户可写的共享运行目录，所有安装节点须以相同路径访问。
 # 作用是存放 node-agent、opensearch 的状态文件和日志记录
 # 末尾的 / 会自动去掉。默认 node-agent 子目录须位于 /public、/mnt 或 /srv 下；其他路径需覆盖 AGENT_RUNTIME_ROOT。
-SHARED_ROOT=${SHARED_ROOT-/public/home/zhaoyu/zhougf/code/}
+SHARED_ROOT=${SHARED_ROOT-/public/home/qianyongjun_zp/zhougf}
 # 必填：安装机上的节点清单，每行一个 Kubernetes Node 名，支持空行和 # 注释。
-NODE_FILE=${NODE_FILE-/public/home/zhaoyu/zhougf/code/open/cluster-manager-das/primus-safe/hostfile}
+NODE_FILE=${NODE_FILE-/public/home/qianyongjun_zp/zhougf/code/cluster-manager-das/primus-safe/hostfile}
 # 必填：集群中已有的 StorageClass 名称。例：managed-nfs-storage
 STORAGE_CLASS=${STORAGE_CLASS-managed-nfs-storage}
 # 控制台入口 IPv4 或主机名，不含协议和端口；留空使用首个节点的 InternalIP。例：saFE.example.com
-PUBLIC_IP=${PUBLIC_IP-10.211.9.29}
+PUBLIC_IP=${PUBLIC_IP-172.20.2.86}
 # 通知中具体训练任务的浏览器入口，含协议和端口；留空使用 http://$PUBLIC_IP:32494。
 # 通过端口映射访问时填写外部地址，例如 http://42.228.13.157:40937。
 NOTIFICATION_WEB_BASE_URL=${NOTIFICATION_WEB_BASE_URL-}
@@ -96,16 +95,16 @@ KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 # 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
 APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe-apiserver:v1.0.1}
 RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1.0.0}
-JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:pending-hang-merged-20261119-v1}
+JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:submitter-hang-20261118-v1}
 WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
-WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:shanghai-notice-20261120-v1}
-ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:cas-retry-20261120-v2}
+WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
+ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 # node-agent 默认运行 run_nhc，每 20 分钟一次。周期在 Addon 页面 Values 的 node_agent.nhc_interval_minutes 中设置。
 # 故障策略：211 筛选后仍有故障时添加 NoSchedule 污点；005、008、206 继续上报故障，取消加污点。
 AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:shanghai-time-20261119-v1}
-NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:shanghai-time-20261119-v1}
+ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:hang-loglinks-20261119-v1}
+NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
 
@@ -116,9 +115,9 @@ ROBUST_DB_NAME=${ROBUST_DB_NAME:-robust}
 ROBUST_DB_USER=${ROBUST_DB_USER:-robust}
 OPENSEARCH_REPLICAS=${OPENSEARCH_REPLICAS:-auto}
 # 基础 Chart 可覆盖为本地目录/归档；使用仓库引用时需要相应网络访问。
-CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-$SRC/SaFE/charts/cert-manager-v1.17.2.tgz}
-INGRESS_CHART=${INGRESS_CHART:-$SRC/SaFE/charts/ingress-nginx-4.12.0.tgz}
-SCHEDULER_CHART=${SCHEDULER_CHART:-$SRC/SaFE/charts/scheduler-plugins-0.31.8.tgz}
+CERT_MANAGER_CHART=${CERT_MANAGER_CHART:-jetstack/cert-manager}
+INGRESS_CHART=${INGRESS_CHART:-ingress-nginx/ingress-nginx}
+SCHEDULER_CHART=${SCHEDULER_CHART:-scheduler-plugins/scheduler-plugins}
 INGRESS_IMAGE_REGISTRY=${INGRESS_IMAGE_REGISTRY:-registry.k8s.io}
 INGRESS_IMAGE_NAME=${INGRESS_IMAGE_NAME:-ingress-nginx/controller}
 INGRESS_IMAGE_TAG=${INGRESS_IMAGE_TAG:-v1.12.0}
