@@ -220,6 +220,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -340,7 +342,7 @@ const goToJobDetail = (row: WorkflowRun) => {
 }
 
 const formatTime = (time: string) => {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const formatRelativeTime = (time: string) => {

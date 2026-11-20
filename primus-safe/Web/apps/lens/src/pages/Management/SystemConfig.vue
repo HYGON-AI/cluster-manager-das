@@ -296,6 +296,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh, Plus, Setting, Box, View, Edit } from '@element-plus/icons-vue'
@@ -367,7 +369,7 @@ function formatRelativeTime(time: string): string {
 
 function formatFullTime(time: string): string {
   if (!time) return '-'
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 async function loadConfigs() {

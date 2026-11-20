@@ -196,6 +196,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
@@ -295,7 +297,7 @@ const resetFilters = () => {
 }
 
 const formatDate = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const goToDetail = (row: WorkflowConfig) => {

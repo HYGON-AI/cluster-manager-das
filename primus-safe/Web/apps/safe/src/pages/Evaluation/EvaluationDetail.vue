@@ -440,7 +440,9 @@
   </div>
 </template>
 
-<script setup lang="ts">import { uiText as localizeUiText } from '@/i18n/locale'
+<script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, watch, h } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -537,7 +539,7 @@ const isTaskCompleted = (status?: string) => {
 
 const formatTime = (time?: string) => {
   if (!time) return '-'
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const calculateDuration = (startTime?: string, endTime?: string) => {

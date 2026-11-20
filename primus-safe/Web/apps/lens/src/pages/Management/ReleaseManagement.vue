@@ -310,6 +310,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { 
@@ -410,7 +412,7 @@ const activeVersions = computed(() => {
 
 // Methods
 const formatDate = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm')
 }
 
 const getChannelTagType = (channel: string) => {

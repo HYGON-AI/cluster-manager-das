@@ -221,7 +221,8 @@ function formatDate(iso?: string) {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '-'
   // locale date (English UI)
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString('zh-CN', {
+    timeZone: 'Asia/Shanghai', hour12: false,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',

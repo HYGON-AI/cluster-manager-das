@@ -48,10 +48,21 @@ def main():
          args.job_manager_image, '/opt/primus-safe/job-manager/job_manager'],
         check=True, stdout=subprocess.PIPE,
     ).stdout
-    assert b'RayJobHangTimeout' in manager, 'job-manager image lacks RayJob Hang recovery'
+    manager_capabilities = {
+        'ray-submitter-hang': [b'RayJobHangTimeout', b'raySubmitterHangDecision'],
+        'pending-node-taint-details': [
+            b'pendingNodeReason', b'matchesPendingNodeConstraints',
+            '没有可调度节点'.encode('utf-8'),
+        ],
+    }
+    for capability, markers in manager_capabilities.items():
+        assert all(marker in manager for marker in markers), (
+            f'job-manager image lacks {capability}'
+        )
     print(json.dumps({'analysisImage': args.analysis_image, 'analysis': analyzer,
                      'jobManagerImage': args.job_manager_image,
-                     'jobManagerSHA256': hashlib.sha256(manager).hexdigest()}, indent=2))
+                     'jobManagerSHA256': hashlib.sha256(manager).hexdigest(),
+                     'jobManagerCapabilities': list(manager_capabilities)}, indent=2))
 
 
 if __name__ == '__main__':

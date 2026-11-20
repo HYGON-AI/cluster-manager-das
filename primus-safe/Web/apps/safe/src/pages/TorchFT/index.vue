@@ -28,7 +28,7 @@
 
     <!-- Right search, aligned right -->
     <div class="flex flex-wrap items-center mt-2 mb-2 sm:mt-0 ml-auto">
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="searchParams.dateRange"
         size="default"
         type="datetimerange"
@@ -326,7 +326,11 @@
     :title="dialog.title"
   />
 </template>
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount, h, computed } from 'vue'
 import { useWorkloadWriteGuard } from '@/composables/useWorkloadWriteGuard'
@@ -494,7 +498,7 @@ const viewChart = async (r: any) => {
     const rows = ((res?.data?.data ?? res?.data ?? res) as any[]) || []
 
     // Compute avg only, converting to local time and percentage
-    const x = rows.map((it) => dayjs.utc(it.stat_hour).local().format('MM-DD HH:mm'))
+    const x = rows.map((it) => formatDisplayTime(dayjs.utc(it.stat_hour), 'MM-DD HH:mm'))
     const avg = rows.map((it) => {
       const v = it?.avg_utilization
       if (v == null) return null

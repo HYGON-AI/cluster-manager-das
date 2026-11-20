@@ -148,8 +148,8 @@ export const getStepByTimestampDiff = (start: number, end: number): number => {
 export const formatMetricTimeLabel = (times: number, range: string): string => {
   const d = dayjs(times * 1000)
   if(['1h', '3h', '6h'].includes(range)){
-    return d.tz(dayjs.tz.guess()).format('HH:mm')
+    return d.tz('Asia/Shanghai').format('HH:mm')
   }else{
-    return d.tz(dayjs.tz.guess()).format('MM-DD HH:mm')
+    return d.tz('Asia/Shanghai').format('MM-DD HH:mm')
   }
 }

@@ -150,6 +150,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, onBeforeUnmount, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -279,7 +281,7 @@ const cancelTask = async (task: PySpyTask) => {
 }
 
 const formatDateTime = (dateStr: string) => {
-  return dayjs(dateStr).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(dateStr, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const formatFileSize = (bytes?: number) => {

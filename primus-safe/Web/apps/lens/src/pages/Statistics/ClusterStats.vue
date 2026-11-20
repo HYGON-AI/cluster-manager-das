@@ -6,7 +6,7 @@
         <div class="filters">
           <el-form :inline="true" :model="filters">
           <el-form-item>
-            <el-date-picker
+            <ShanghaiDatePicker
               v-model="timeRange"
               type="datetimerange"
               range-separator="to"
@@ -242,6 +242,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { QuestionFilled } from '@element-plus/icons-vue'
@@ -1094,7 +1098,7 @@ const initializeTimeRange = () => {
 
 // Format time
 const formatTime = (time: string) => {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Get progress bar color

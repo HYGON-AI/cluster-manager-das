@@ -46,7 +46,7 @@
         <el-option label="Backfill" value="backfill" />
         <el-option label="Manual" value="manual" />
       </el-select>
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="filters.dateRange"
         type="daterange"
         range-separator="to"
@@ -224,6 +224,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, reactive, onMounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -336,7 +340,7 @@ const getConfigName = (configId: number) => {
 
 const formatDate = (date: string) => {
   if (!date) return '-'
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const getDuration = (run: WorkflowRun) => {

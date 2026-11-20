@@ -379,7 +379,7 @@
               <el-row :gutter="20">
                 <el-col :span="12">
                   <el-form-item label="Time Range">
-                    <el-date-picker
+                    <ShanghaiDatePicker
                       v-model="queryForm.timeRange"
                       type="datetimerange"
                       range-separator="to"
@@ -1006,7 +1006,7 @@
     >
       <el-form :model="backfillForm" label-width="120px">
         <el-form-item label="Time Range">
-          <el-date-picker
+          <ShanghaiDatePicker
             v-model="backfillForm.timeRange"
             type="datetimerange"
             range-separator="to"
@@ -1096,6 +1096,12 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayISO } from '@/utils/displayTime'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -2578,7 +2584,7 @@ const renderChart = () => {
     },
     xAxis: {
       type: 'category',
-      data: timestamps.map(t => dayjs(t).format('YYYY-MM-DD')),
+      data: timestamps.map(t => formatDisplayTime(t, 'YYYY-MM-DD')),
       axisLabel: {
         rotate: 30,
         interval: 'auto',
@@ -2717,7 +2723,7 @@ const renderGroupedCharts = () => {
       },
       xAxis: {
         type: 'category',
-        data: timestamps.map(t => dayjs(t).format('YYYY-MM-DD')),
+        data: timestamps.map(t => formatDisplayTime(t, 'YYYY-MM-DD')),
         axisLabel: {
           rotate: 30,
           interval: 'auto',
@@ -2826,7 +2832,7 @@ const renderMetricCharts = () => {
         formatter: (params: any) => {
           if (!params || params.length === 0) return ''
           const timestamp = sortedTimestamps[params[0].dataIndex]
-          let result = `<div style="font-weight: bold; margin-bottom: 4px;">${dayjs(timestamp).format('YYYY-MM-DD HH:mm')}</div>`
+          let result = `<div style="font-weight: bold; margin-bottom: 4px;">${formatDisplayTime(timestamp, 'YYYY-MM-DD HH:mm')}</div>`
           for (const p of params) {
             if (p.value !== null && p.value !== undefined) {
               result += `<div style="display: flex; justify-content: space-between; gap: 20px;">
@@ -2853,7 +2859,7 @@ const renderMetricCharts = () => {
       xAxis: {
         type: 'category',
         boundaryGap: chartType.value === 'bar',
-        data: sortedTimestamps.map(ts => dayjs(ts).format('YYYY-MM-DD')),
+        data: sortedTimestamps.map(ts => formatDisplayTime(ts, 'YYYY-MM-DD')),
         axisLabel: {
           rotate: 45
         }
@@ -2927,7 +2933,7 @@ const exportCSV = () => {
     ...dimKeys.map(k => row.dimensions?.[k] || ''),
     ...metricKeys.map(k => row.metrics?.[k] || ''),
     row.sourceFile || '',
-    row.collectedAt || ''
+    row.collectedAt ? formatDisplayISO(row.collectedAt) : ''
   ].join(','))
 
   const csv = [headers.join(','), ...rows].join('\n')
@@ -2936,13 +2942,13 @@ const exportCSV = () => {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `metrics-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+  a.download = `metrics-${formatDisplayTime(dayjs(), 'YYYYMMDD-HHmmss')}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }
 
 const formatDate = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm')
 }
 
 const formatDuration = (start: string, end: string) => {

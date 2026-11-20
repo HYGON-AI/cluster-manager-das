@@ -59,7 +59,7 @@ tracing:
 resource_manager:
   service_account_name: ''
   image: primus-safe-resource-manager:v1.0.0
-  addon_runner_image: primus-safe-addon-runner:traceback-log-links-20261119-v1
+  addon_runner_image: primus-safe-addon-runner:cas-retry-20261120-v2
   # Bootstrap compatibility only: the controller replaces this list from SaFE
   # installation membership. Never grants nodes/status outside that node set.
   addon_canary_nodes: []
@@ -68,7 +68,7 @@ resource_manager:
   memory: 4Gi
 job_manager:
   service_account_name: ''
-  image: primus-safe-job-manager:submitter-hang-20261118-v1
+  image: primus-safe-job-manager:pending-hang-merged-20261119-v1
   image_pull_policy: ''
   replicas: 1
   cpu: 2000m
@@ -82,7 +82,7 @@ webhooks:
   cpu: 2000m
   memory: 4Gi
 web:
-  image: primus-safe-web:v1.0.1
+  image: primus-safe-web:shanghai-notice-20261120-v1
   nodeSelector: {}
   api_upstream: http://primus-safe-apiserver.primus-safe.svc.cluster.local:8088
   grafana_upstream: http://grafana-service.primus-safe.svc.cluster.local:3000

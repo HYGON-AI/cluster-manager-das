@@ -521,6 +521,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, onBeforeUnmount, nextTick, computed, watch, type ComponentPublicInstance } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Promotion, Loading, CircleCloseFilled, WarningFilled } from '@element-plus/icons-vue'
@@ -698,7 +700,7 @@ const sendMessage = async () => {
   const userMessage: ChatMessage = {
     role: 'user',
     content: query,
-    timestamp: new Date().toLocaleTimeString(),
+    timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
     messageId: messageIdCounter++
   }
   messages.value.push(userMessage)
@@ -715,7 +717,7 @@ const sendMessage = async () => {
   const assistantMessage: ChatMessage & { insights?: string[], chart_data?: ChartData, processingSteps?: ProcessingStep[], pendingApproval?: any } = {
     role: 'assistant',
     content: '',
-    timestamp: new Date().toLocaleTimeString(),
+    timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
     messageId: messageIdCounter++,
     insights: [],
     chart_data: undefined,
@@ -763,7 +765,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'progress',
               message: '🚀 Starting to process your query...',
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             break
 
@@ -772,7 +774,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'routing',
               message: '🧭 ' + (event.message || 'Analyzing query intent...'),
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             assistantMessage.content = 'Understanding your request...'
             nextTick(() => scrollToBottom())
@@ -785,7 +787,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'routing',
                 message: `✅ Routing complete - Using ${decision.target_crew || 'default crew'} (confidence: ${(decision.confidence * 100).toFixed(1)}%)`,
-                timestamp: new Date().toLocaleTimeString(),
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
                 details: decision
               })
             }
@@ -799,7 +801,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'progress',
               message: '❓ Need more information',
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
 
             // Set clarification message
@@ -818,7 +820,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'crew_execution',
               message: `🔧 ${event.message || 'Executing analysis task...'}`,
-              timestamp: new Date().toLocaleTimeString(),
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
               details: { crew: event.crew }
             })
             assistantMessage.content = `Executing ${event.crew || ''} analysis...`
@@ -830,7 +832,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'agent_thinking',
               message: `🤔 ${event.agent || 'Agent'}: ${event.message || 'Thinking...'}`,
-              timestamp: new Date().toLocaleTimeString(),
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
               agent: event.agent,
               details: event.data
             })
@@ -842,7 +844,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'tool_execution',
               message: `🛠️ Using tool: ${event.tool || 'Unknown tool'}`,
-              timestamp: new Date().toLocaleTimeString(),
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
               tool: event.tool,
               details: {
                 input: event.tool_input,
@@ -858,7 +860,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `⚙️ ${event.message}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
               currentContent = event.message
               assistantMessage.content = currentContent
@@ -910,7 +912,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'progress',
               message: '✨ Analysis complete',
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
 
             nextTick(() => scrollToBottom())
@@ -933,7 +935,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: '⏹️ Aborted by user',
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             } else {
               assistantMessage.content = `Sorry, encountered an issue while processing your request: ${errMsg}`
@@ -941,7 +943,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `❌ Error: ${errMsg}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             break
@@ -957,7 +959,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'crew_execution',
               message: `🚀 ${event.data?.crew || 'Crew'} started`,
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             nextTick(() => scrollToBottom())
             break
@@ -967,7 +969,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'crew_execution',
               message: `✅ ${event.data?.crew || 'Crew'} completed`,
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             nextTick(() => scrollToBottom())
             break
@@ -984,7 +986,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `📝 [Step ${event.step.index}/${event.step.total}] ${event.step.name}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
 
               if (event.step.description) {
@@ -1008,7 +1010,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `⚙️ ${event.step.name}: ${progressMsg}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             nextTick(() => scrollToBottom())
@@ -1027,7 +1029,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `✅ ${event.step.name} completed`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             nextTick(() => scrollToBottom())
@@ -1045,7 +1047,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `❌ ${event.step.name} failed: ${event.error?.message || 'Unknown error'}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             nextTick(() => scrollToBottom())
@@ -1058,7 +1060,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'progress',
               message: '📝 Generating response...',
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             nextTick(() => scrollToBottom())
             break
@@ -1093,7 +1095,7 @@ const sendMessage = async () => {
             currentProcessingSteps.value.push({
               type: 'progress',
               message: '✨ Response generated',
-              timestamp: new Date().toLocaleTimeString()
+              timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
             })
             nextTick(() => scrollToBottom())
             break
@@ -1109,7 +1111,7 @@ const sendMessage = async () => {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: '📊 Chart data loaded',
-                  timestamp: new Date().toLocaleTimeString()
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
                 })
                 nextTick(() => scrollToBottom())
               } else if (dataType === 'chart') {
@@ -1118,7 +1120,7 @@ const sendMessage = async () => {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: '📊 Chart data loaded (legacy format)',
-                  timestamp: new Date().toLocaleTimeString()
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
                 })
                 nextTick(() => scrollToBottom())
               } else if (dataType === 'user_table') {
@@ -1136,7 +1138,7 @@ const sendMessage = async () => {
                   currentProcessingSteps.value.push({
                     type: 'progress',
                     message: '📋 User table loaded',
-                    timestamp: new Date().toLocaleTimeString()
+                    timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
                   })
                   nextTick(() => scrollToBottom())
                 }
@@ -1146,7 +1148,7 @@ const sendMessage = async () => {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: `👥 Detected ${userCount} low-utilization users`,
-                  timestamp: new Date().toLocaleTimeString(),
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
                   details: event.data
                 })
               } else if (dataType === 'parameters') {
@@ -1154,7 +1156,7 @@ const sendMessage = async () => {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: `📊 Parameters extracted: ${JSON.stringify(event.data)}`,
-                  timestamp: new Date().toLocaleTimeString(),
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
                   details: event.data
                 })
               } else if (dataType === 'query_result') {
@@ -1162,14 +1164,14 @@ const sendMessage = async () => {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: `📈 Data queried: ${event.data.data_points || 'N/A'} data points`,
-                  timestamp: new Date().toLocaleTimeString(),
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
                   details: event.data
                 })
               } else {
                 currentProcessingSteps.value.push({
                   type: 'progress',
                   message: `📦 Data received: ${dataType || 'unknown type'}`,
-                  timestamp: new Date().toLocaleTimeString(),
+                  timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }),
                   details: event.data
                 })
               }
@@ -1189,7 +1191,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `⏳ Waiting for approval: ${event.data.tool_name}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             nextTick(() => scrollToBottom())
@@ -1203,7 +1205,7 @@ const sendMessage = async () => {
               currentProcessingSteps.value.push({
                 type: 'progress',
                 message: `✅ Approval resolved: ${event.data.decision}`,
-                timestamp: new Date().toLocaleTimeString()
+                timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
               })
             }
             nextTick(() => scrollToBottom())
@@ -1230,7 +1232,7 @@ const sendMessage = async () => {
         currentProcessingSteps.value.push({
           type: 'progress',
           message: `❌ Connection error: ${error.message}`,
-          timestamp: new Date().toLocaleTimeString()
+          timestamp: new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
         })
 
         ElMessage.error(error.message || 'Connection failed')
@@ -1390,7 +1392,7 @@ const loadConversationHistory = async (item: ConversationListItem) => {
         messages.value.push({
           role: 'user',
           content: conv.query,
-          timestamp: response.created_at ? new Date(response.created_at).toLocaleTimeString() : new Date().toLocaleTimeString()
+          timestamp: response.created_at ? new Date(response.created_at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
         })
       }
 
@@ -1399,7 +1401,7 @@ const loadConversationHistory = async (item: ConversationListItem) => {
         const assistantMessage: ChatMessage & { insights?: string[], chart_data?: ChartData, processingSteps?: ProcessingStep[] } = {
           role: 'assistant',
           content: conv.result,  // conv.result is already a string (Markdown format)
-          timestamp: response.created_at ? new Date(response.created_at).toLocaleTimeString() : new Date().toLocaleTimeString()
+          timestamp: response.created_at ? new Date(response.created_at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
         }
 
         // Extract chart_data from messages metadata
@@ -1424,7 +1426,7 @@ const loadConversationHistory = async (item: ConversationListItem) => {
         const messageItem: ChatMessage & { insights?: string[], chart_data?: ChartData } = {
           role: msg.role,
           content: msg.content,
-          timestamp: msg.timestamp || new Date().toLocaleTimeString()
+          timestamp: msg.timestamp || new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
         }
 
         // If it's an assistant message, process additional data
@@ -1567,7 +1569,7 @@ const formatTime = (timestamp: string) => {
   }
 
   // Show specific date
-  return date.toLocaleDateString()
+  return date.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 // Displayed conversation list (search results or all)
@@ -1606,7 +1608,7 @@ const initChart = (container: HTMLElement, chart_data: ChartData, index: number)
   // Format time axis
   const formatXAxis = (dateStr: string) => {
     const date = new Date(dateStr)
-    return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours()}:00`
+    return formatDisplayTime(date, 'M/D H:00')
   }
 
   // Normalize chart data structure (handle backend format)

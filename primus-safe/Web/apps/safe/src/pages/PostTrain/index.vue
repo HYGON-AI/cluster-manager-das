@@ -17,7 +17,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <el-input v-model="filters.baseModel" :placeholder="$t('posttrain.pages_posttrain_index.base_model_234a18cf')" clearable style="width: 140px" @keyup.enter="onSearch({ resetPage: true })" @clear="onSearch({ resetPage: true })" />
       <el-input v-model="filters.owner" :placeholder="$t('posttrain.pages_posttrain_index.owner_89ff3122')" clearable style="width: 120px" @keyup.enter="onSearch({ resetPage: true })" @clear="onSearch({ resetPage: true })" />
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="filters.dateRange"
         type="datetimerange"
         range-separator="To"
@@ -241,7 +241,9 @@
   />
 </template>
 
-<script setup lang="ts">import { uiText as localizeUiText } from '@/i18n/locale'
+<script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, reactive, computed, onMounted, onBeforeUnmount, nextTick, h, type Component } from 'vue'
 import { useRouter } from 'vue-router'

@@ -137,6 +137,7 @@ func TestCanPlaceRdmaWorkloadRejectsFragmentedPerNodeCapacity(t *testing.T) {
 
 func TestCanPlaceRdmaWorkloadIgnoresExplicitlyPreemptedUsage(t *testing.T) {
 	node := rdmaPlacementNode("node-a", "64", "8")
+	node.Status.Resources[corev1.ResourceMemory] = resource.MustParse("2Gi")
 	cl := ctrlfake.NewClientBuilder().WithScheme(ttlScheme(t)).WithObjects(node).Build()
 	r := &SchedulerReconciler{Client: cl}
 	request := &v1.Workload{

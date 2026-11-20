@@ -90,17 +90,17 @@
       </el-table-column>
       <el-table-column prop="creationTime" :label="$t('evaluation.pages_evaluation_index.creation_time_80b37acb')" width="180">
         <template #default="{ row }">
-          {{ row.creationTime ? dayjs(row.creationTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.creationTime ? formatDisplayTime(row.creationTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="startTime" :label="$t('evaluation.pages_evaluation_index.start_time_41c1074d')" width="180">
         <template #default="{ row }">
-          {{ row.startTime ? dayjs(row.startTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.startTime ? formatDisplayTime(row.startTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="endTime" :label="$t('evaluation.pages_evaluation_index.end_time_4c640e92')" width="180">
         <template #default="{ row }">
-          {{ row.endTime ? dayjs(row.endTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.endTime ? formatDisplayTime(row.endTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="duration" :label="$t('evaluation.pages_evaluation_index.duration_1370004d')" width="120">
@@ -190,7 +190,9 @@
   />
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, h, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'

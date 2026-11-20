@@ -591,7 +591,7 @@ function videoStatusTagType(status: unknown): '' | 'success' | 'warning' | 'dang
 function formatCreatedAt(value: unknown) {
   const timestamp = Number(value)
   if (!Number.isFinite(timestamp) || timestamp <= 0) return '-'
-  return new Date(timestamp * 1000).toLocaleString()
+  return new Date(timestamp * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 function upsertRecentVideo(item: VideoGeneration) {

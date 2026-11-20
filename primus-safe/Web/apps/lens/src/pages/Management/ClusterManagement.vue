@@ -677,7 +677,7 @@ const getTaskStatusType = (status: string) => {
 const formatDate = (dateStr: string) => {
   if (!dateStr) return '-'
   const date = new Date(dateStr)
-  return date.toLocaleString()
+  return date.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 const fetchClusters = async () => {

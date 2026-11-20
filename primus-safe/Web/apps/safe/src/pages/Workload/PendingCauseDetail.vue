@@ -99,7 +99,7 @@
         :span="4"
         v-if="analysisResult.problem_description"
       >
-        {{ analysisResult.problem_description }}
+        {{ formatDiagnosticText(analysisResult.problem_description) }}
       </el-descriptions-item>
     </el-descriptions>
 
@@ -113,7 +113,7 @@
         <div class="report-container" v-if="analysisResult?.result?.report">
           <div class="legacy-report-content">
             <el-alert
-              :title="analysisResult.result.report"
+              :title="formatDiagnosticText(analysisResult.result.report)"
               type="warning"
               :closable="false"
               show-icon
@@ -261,7 +261,7 @@
                     </el-tag>
                     <div class="flex-1">
                       <div class="font-semibold text-base mb-2">{{ event.reason }}</div>
-                      <div class="text-sm text-gray-600 dark:text-gray-400">{{ event.message }}</div>
+                      <div class="text-sm text-gray-600 dark:text-gray-400">{{ formatDiagnosticText(event.message) }}</div>
                       <div class="mt-2 text-xs text-gray-500">
                         <span v-if="event.count > 1" class="mr-3">{{ $t('workload.pages_workload_pendingcausedetail.count_366dff44') }} {{ event.count }}</span>
                         <span v-if="event.source?.component">{{ $t('workload.pages_workload_pendingcausedetail.component_c2064c7f') }} {{ event.source.component }}</span>
@@ -294,7 +294,9 @@
   </el-tabs>
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDiagnosticText } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
@@ -359,7 +361,7 @@ const eventCollection = computed(() => {
 
 const renderedReport = computed(() => {
   if (!analysisResult.value?.result?.report) return ''
-  return renderMarkdown(analysisResult.value.result.report)
+  return renderMarkdown(formatDiagnosticText(analysisResult.value.result.report))
 })
 
 // Parse different sections of the report (only for new format)
@@ -383,19 +385,19 @@ const reportSections = computed(() => {
   // Extract Pending Cause section
   const pendingCauseMatch = report.match(/## Pending Cause\s*\n([\s\S]*?)(?=\n## |$)/i)
   if (pendingCauseMatch) {
-    sections.pendingCause = renderMarkdown('## Pending Cause\n' + pendingCauseMatch[1])
+    sections.pendingCause = renderMarkdown(formatDiagnosticText('## Pending Cause\n' + pendingCauseMatch[1]))
   }
 
   // Extract Key Evidence section
   const keyEvidenceMatch = report.match(/## Key Evidence\s*\n([\s\S]*?)(?=\n## |$)/i)
   if (keyEvidenceMatch) {
-    sections.keyEvidence = renderMarkdown('## Key Evidence\n' + keyEvidenceMatch[1])
+    sections.keyEvidence = renderMarkdown(formatDiagnosticText('## Key Evidence\n' + keyEvidenceMatch[1]))
   }
 
   // Extract Recommended Action section
   const recommendedActionMatch = report.match(/## Recommended Action\s*\n([\s\S]*?)(?=\n## |$)/i)
   if (recommendedActionMatch) {
-    sections.recommendedAction = renderMarkdown('## Recommended Action\n' + recommendedActionMatch[1])
+    sections.recommendedAction = renderMarkdown(formatDiagnosticText('## Recommended Action\n' + recommendedActionMatch[1]))
   }
 
   return sections
@@ -430,27 +432,7 @@ const getEventType = (type: string) => {
   return types[type] || 'info'
 }
 
-const formatEventTime = (timeStr: string) => {
-  if (!timeStr) return '-'
-
-  // Handle Go time format: "2026-02-10 00:23:57 +0000 UTC"
-  // Check if it's the zero time
-  if (timeStr.startsWith('0001-01-01')) return '-'
-
-  try {
-    // Parse the time string
-    // Format: "YYYY-MM-DD HH:mm:ss +0000 UTC"
-    const parts = timeStr.split(' ')
-    if (parts.length >= 2) {
-      const dateTime = `${parts[0]}T${parts[1]}Z`
-      return formatTimeStr(dateTime)
-    }
-    return timeStr
-  } catch (error) {
-    console.error('Failed to format event time:', error)
-    return timeStr
-  }
-}
+const formatEventTime = (timeStr: string) => formatTimeStr(timeStr)
 
 const formatTimestamp = (step: { started_at?: string; completed_at?: string }) => {
   if (step.completed_at) return formatTimeStr(step.completed_at)
@@ -460,7 +442,7 @@ const formatTimestamp = (step: { started_at?: string; completed_at?: string }) =
 
 const copyReport = () => {
   if (!analysisResult.value?.result?.report) return
-  copyText(analysisResult.value.result.report)
+  copyText(formatDiagnosticText(analysisResult.value.result.report))
   ElMessage.success(localizeUiText("Report copied to clipboard"))
 }
 

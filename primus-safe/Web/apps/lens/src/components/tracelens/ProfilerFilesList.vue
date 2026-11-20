@@ -38,7 +38,7 @@
       <!-- Created Time Column -->
       <el-table-column prop="createdAt" label="Created Time" min-width="200">
         <template #default="{ row }">
-          <el-tooltip :content="dayjs(row.createdAt).format('YYYY-MM-DD HH:mm:ss')" placement="top">
+          <el-tooltip :content="formatDisplayTime(row.createdAt, 'YYYY-MM-DD HH:mm:ss')" placement="top">
             <span class="created-time">{{ formatRelativeTime(row.createdAt) }}</span>
           </el-tooltip>
         </template>
@@ -138,6 +138,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'

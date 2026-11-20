@@ -62,7 +62,7 @@ export const formatTimeStr = (timeStr: string): string => {
   } else if (days < 7) {
     return `${days} days ago`
   } else {
-    return date.toLocaleDateString()
+    return date.toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
   }
 }
 

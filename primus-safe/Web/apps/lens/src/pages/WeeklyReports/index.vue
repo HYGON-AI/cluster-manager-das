@@ -182,6 +182,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -327,12 +329,12 @@ const viewReportDetail = (row: WeeklyReport) => {
 // Formatters
 const formatDate = (date: any) => {
   if (!date) return 'N/A'
-  return dayjs(date).format('YYYY-MM-DD')
+  return formatDisplayTime(date, 'YYYY-MM-DD')
 }
 
 const formatDateTime = (date: any) => {
   if (!date) return 'N/A'
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const formatPercent = (value: any) => {

@@ -79,7 +79,7 @@
       </el-table-column>
       <el-table-column prop="creationTime" :label="$t('workspace.pages_workspace_index.creation_time_80b37acb')" width="180">
         <template #default="{ row }">
-          {{ row.creationTime ? dayjs(row.creationTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.creationTime ? formatDisplayTime(row.creationTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="queuePolicy" :label="$t('workspace.pages_workspace_index.queue_policy_e7f3a75e')" width="160" />
@@ -122,7 +122,9 @@
   <AddDialog v-model:visible="addVisible" :action="curAction" :wsid="curId" @success="refetch" />
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, h } from 'vue'
 import { deleteWorkspace } from '@/services/workspace/index'

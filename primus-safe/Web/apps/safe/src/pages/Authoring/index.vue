@@ -29,7 +29,7 @@
 
     <!-- Right search, aligned right -->
     <div class="flex flex-wrap items-center mt-2 mb-2 sm:mt-0 ml-auto" data-tour="authoring-filters">
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="searchParams.dateRange"
         size="default"
         type="datetimerange"
@@ -294,7 +294,9 @@
     @success="onSearch({ resetPage: false })"
   />
 </template>
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount, h, computed } from 'vue'
 import { useWorkloadWriteGuard } from '@/composables/useWorkloadWriteGuard'

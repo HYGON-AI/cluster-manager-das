@@ -170,6 +170,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -259,7 +261,7 @@ function formatRelativeTime(time: string): string {
 }
 
 function formatFullTime(time: string): string {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 async function loadOrCreateSession() {

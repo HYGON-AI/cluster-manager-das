@@ -163,7 +163,7 @@
     <el-dialog v-model="showBackfillDialog" title="Trigger Backfill" width="500px">
       <el-form :model="backfillForm" label-width="100px">
         <el-form-item label="Time Range">
-          <el-date-picker
+          <ShanghaiDatePicker
             v-model="backfillForm.timeRange"
             type="datetimerange"
             range-separator="to"
@@ -189,6 +189,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, reactive, onMounted, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -307,11 +311,11 @@ const submitBackfill = async () => {
 }
 
 const formatDate = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const formatNumber = (num: number) => {
-  return num.toLocaleString()
+  return num.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 const getStatusType = (status: string) => {

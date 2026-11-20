@@ -1,7 +1,7 @@
 .PHONY: test test-go test-python helm verify-release-images
 
 ANALYSIS_IMAGE ?= primus-safe-training-analysis:hang-loglinks-20261119-v1
-JOB_MANAGER_IMAGE ?= primus-safe-job-manager:submitter-hang-20261118-v1
+JOB_MANAGER_IMAGE ?= primus-safe-job-manager:pending-hang-merged-20261119-v1
 
 verify-release-images:
 	python3 hack/verify-release-images.py --analysis-image "$(ANALYSIS_IMAGE)" --job-manager-image "$(JOB_MANAGER_IMAGE)"

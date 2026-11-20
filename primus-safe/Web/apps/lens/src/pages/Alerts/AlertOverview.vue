@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import * as echarts from 'echarts'
@@ -102,7 +104,7 @@ function updateTrendChart() {
   
   const times = trendData.value.map(p => {
     const date = new Date(p.timestamp)
-    return `${date.getHours()}:00`
+    return formatDisplayTime(date, 'H:00')
   })
   
   const isDark = document.documentElement.classList.contains('dark')

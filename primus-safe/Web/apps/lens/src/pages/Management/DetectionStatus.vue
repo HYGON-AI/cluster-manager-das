@@ -438,6 +438,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, reactive, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
@@ -698,7 +700,7 @@ const getConfidenceColor = (confidence: number) => {
 // Format time
 const formatTime = (time: string) => {
   if (!time) return '-'
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Initialize

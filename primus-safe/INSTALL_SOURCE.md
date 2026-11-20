@@ -1,6 +1,18 @@
+### Job Manager 版本（2026-11-19）
+
+当前使用 `primus-safe-job-manager:pending-hang-merged-20261119-v1`。镜像从本目录正式源码构建，同时包含 RayJob hang 处置、共享重试预算和 Pending 节点、taint 提示。升级时保留现有 Helm values，并只更新 Job Manager；发布校验会拒绝缺少 hang 或 Pending 能力的旧镜像。
+
 > 2026-11-19 Hang + traceback 合并修复：安装默认镜像以 IMAGES-hang-loglinks-20261119-v1.json 为准。
-> 离线安装使用 /public/home/zhaoyu/zhougf/final-images/primus-safe-811-v1.1.0-hang-loglinks，
-> 该目录同时包含 v1.1.0 基础总包与修复包。发布前执行正式 training-analysis 目录中的 make verify-release-images。
+
+### 首页统计与 Web 版本
+
+Web 使用 `primus-safe-web:shanghai-notice-20261120-v1`。首页任务请求携带工作空间，统计请求转发给 `homepage-stats`；其他页面保持当前源码实现。升级时须同时保存 Helm 的 `web.image`，避免后续升级恢复旧版本。
+
+首页统计服务使用 `primus-safe-homepage-stats:20261118-v1`，源码和独立安装步骤位于 `SaFE/homepage-stats/`。本次修复复用现有服务与数据库。新集群需要按该目录 README.txt 完成统计服务的独立安装；主 `install.sh` 不会自动安装它。只有导入镜像，不会创建服务或数据库。
+
+node-agent、Training Analysis、Training Notification 仍仅准备页面模板，由用户在页面点击部署。
+> 当前完整离线包位于 /public/home/zhaoyu/zhougf/final-images/primus-safe-811-v1.1.0。
+> 旧的 -hang-loglinks 目录不包含当前首页和 Job Manager 修复，不作为当前安装入口。发布前执行正式 training-analysis 目录中的 make verify-release-images，同时检查 hang 和 Pending 提示能力。
 > 当前生产阈值保持 1200 秒；验收任务由用户手工启动，不能将单元测试视为实际超时重试验收。
 
 # Primus-SaFE 首次安装：逐步执行手册
@@ -9,7 +21,7 @@
 
 ## 用安装脚本安装
 
-本版提供 `primus-safe-811-v1.0.0.tar`（Linux x86-64）。一份归档包含 Primus-SaFE、训练控制器和相关组件镜像，各镜像沿用安装配置中的标签。下载地址填在下方示例中。训练任务使用的镜像、模型和数据由用户准备。
+本版提供 `primus-safe-811-v1.1.0.tar`（Linux x86-64）。一份归档包含 Primus-SaFE、训练控制器和相关组件镜像，各镜像沿用安装配置中的标签。下载地址填在下方示例中。训练任务使用的镜像、模型和数据由用户准备。
 
 按第 1 节填写 `SHARED_ROOT`、`NODE_FILE`、`STORAGE_CLASS`。安装使用当前 kubeconfig context，可用 `KUBE_CONTEXT` 指定。下面两种镜像导入方式任选一种。示例中的路径和 StorageClass 换成现场值。
 
@@ -19,9 +31,9 @@
 
 ```bash
 base_url='http://42.228.13.241:18000/others'  # 填写镜像包所在目录的下载地址
-wget -c "$base_url/primus-safe-811-v1.0.0.tar" &&
-wget -O primus-safe-811-v1.0.0.tar.sha256 "$base_url/primus-safe-811-v1.0.0.tar.sha256" &&
-sha256sum -c primus-safe-811-v1.0.0.tar.sha256
+wget -c "$base_url/primus-safe-811-v1.1.0.tar" &&
+wget -O primus-safe-811-v1.1.0.tar.sha256 "$base_url/primus-safe-811-v1.1.0.tar.sha256" &&
+sha256sum -c primus-safe-811-v1.1.0.tar.sha256
 ```
 
 ### 方式一　先在节点上导入
@@ -29,7 +41,7 @@ sha256sum -c primus-safe-811-v1.0.0.tar.sha256
 下载并校验通过后，在 `NODE_FILE` 列出的每个 Docker 节点上执行一次。镜像包只需在导入时可读。
 
 ```bash
-docker load -i primus-safe-811-v1.0.0.tar
+docker load -i primus-safe-811-v1.1.0.tar
 ```
 
 然后在安装机运行以下命令。两个镜像目录参数都显式留空，安装脚本使用节点已有镜像，跳过镜像检查和导入。
@@ -45,7 +57,7 @@ bash /path/to/primus-safe/SaFE/bootstrap/install.sh --dry-run
 
 ### 方式二　让安装脚本导入
 
-下载并校验通过后，把 `primus-safe-811-v1.0.0.tar` 放到单独的共享目录里，确认安装机和所有目标节点都能用同一个绝对路径读取。把**目录路径**填到 `IMAGE_ARCHIVE_DIR`，`RELEASE_IMAGE_ARCHIVE_DIR` 留空。脚本会检查各节点的镜像并按需导入。使用 containerd 时，还需填写实际的 `CRI_ENDPOINT`。
+下载并校验通过后，把 `primus-safe-811-v1.1.0.tar` 放到单独的共享目录里，确认安装机和所有目标节点都能用同一个绝对路径读取。把**目录路径**填到 `IMAGE_ARCHIVE_DIR`，`RELEASE_IMAGE_ARCHIVE_DIR` 留空。脚本会检查各节点的镜像并按需导入。使用 containerd 时，还需填写实际的 `CRI_ENDPOINT`。
 
 ```bash
 SHARED_ROOT=/mnt/primus-safe-runtime \
@@ -71,7 +83,7 @@ bash /path/to/primus-safe/SaFE/bootstrap/install.sh --dry-run
 
 历史交付包 `/path/to/image-staging/primus-safe-hcu-remediation-20261102-v1.tar.gz` 包含 2026-11-02 的六个整改镜像，不包含本次新镜像。此前的镜像 ID 和验证记录保存在 `/path/to/code/job_record/hcu-migration-20261102/`。历史章节中的标签仅对应当次交付，当前默认值见第 1 节“高级配置与默认值”。
 
-RayJob 详情中的「SaFE 调度次数」用于日志分组。「故障重试」单独显示 KubeRay 重试、SaFE 重试和剩余次数，沿用任务创建时的重试上限。该页面需要配套的 `primus-safe-apiserver:v1.0.1` 和 `primus-safe-web:v1.0.1`。离线安装前，把两个镜像归档放到镜像目录。已有部署按升级章节同时更新这两个镜像。使用 Helm 的 `--reuse-values` 时，显式传入 `apiserver.image` 和 `web.image`，覆盖旧 Release 保存的标签。
+RayJob 详情中的「SaFE 调度次数」用于日志分组。「故障重试」单独显示 KubeRay 重试、SaFE 重试和剩余次数，沿用任务创建时的重试上限。该页面需要配套的 `primus-safe-apiserver:v1.0.1` 和 `primus-safe-web:shanghai-notice-20261120-v1`。离线安装前，把两个镜像归档放到镜像目录。已有部署按升级章节同时更新这两个镜像。使用 Helm 的 `--reuse-values` 时，显式传入 `apiserver.image` 和 `web.image`，覆盖旧 Release 保存的标签。
 
 本手册主体用于首次安装。`install.sh` 复用已部署的 Helm Release，不会因为默认镜像变化就自动升级已有 Release；已有集群按第 19 节升级。
 
@@ -215,14 +227,14 @@ export KUBERAY_IMAGE_ARCHIVE=${KUBERAY_IMAGE_ARCHIVE-}
 # 交付镜像版本。覆盖时应与现场镜像包一致，不从归档文件名推断标签。
 export APISERVER_IMAGE=${APISERVER_IMAGE:-primus-safe-apiserver:v1.0.1}
 export RESOURCE_MANAGER_IMAGE=${RESOURCE_MANAGER_IMAGE:-primus-safe-resource-manager:v1.0.0}
-export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:submitter-hang-20261118-v1}
+export JOB_MANAGER_IMAGE=${JOB_MANAGER_IMAGE:-primus-safe-job-manager:pending-hang-merged-20261119-v1}
 export WEBHOOKS_IMAGE=${WEBHOOKS_IMAGE:-primus-safe-webhooks:v1.0.1}
-export WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:v1.0.1}
-export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:traceback-log-links-20261119-v1}
+export WEB_IMAGE=${WEB_IMAGE:-primus-safe-web:shanghai-notice-20261120-v1}
+export ADDON_RUNNER_IMAGE=${ADDON_RUNNER_IMAGE:-primus-safe-addon-runner:cas-retry-20261120-v2}
 # AGENT、ANALYSIS、NOTIFICATION 镜像用于页面模板，本脚本不部署这三个组件。
 export AGENT_IMAGE=${AGENT_IMAGE:-primus-safe-node-agent:v1.0.0}
-export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:hang-loglinks-20261119-v1}
-export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:traceback-log-links-20261119-v1}
+export ANALYSIS_IMAGE=${ANALYSIS_IMAGE:-primus-safe-training-analysis:shanghai-time-20261119-v1}
+export NOTIFICATION_IMAGE=${NOTIFICATION_IMAGE:-primus-safe-training-notification:shanghai-time-20261119-v1}
 # 未设置时使用交付版本；显式传空值时读取源码 Chart 的 primusbench.image。
 export PRIMUSBENCH_IMAGE=${PRIMUSBENCH_IMAGE-primus-safe-primusbench-runtime:v1.0.0}
 
@@ -1170,13 +1182,13 @@ REFRESH_BUILTIN_VALUES
 
 | 参数 | 当前镜像 | 离线归档 |
 | --- | --- | --- |
-| `ADDON_RUNNER_IMAGE` | `primus-safe-addon-runner:traceback-log-links-20261119-v1` | `primus-safe-addon-runner-traceback-log-links-20261119-v1.tar` |
+| `ADDON_RUNNER_IMAGE` | `primus-safe-addon-runner:cas-retry-20261120-v2` | `primus-safe-addon-runner-cas-retry-20261120-v2.tar` |
 | `AGENT_IMAGE` | `primus-safe-node-agent:v1.0.0` | `primus-safe-node-agent-v1.0.0.tar` |
 
 将两个归档和同名 `.sha256` 文件放入 `IMAGE_ARCHIVE_DIR`，或提前将镜像加载到目标节点。在归档目录核对校验和。
 
 ```bash
-sha256sum -c primus-safe-addon-runner-traceback-log-links-20261119-v1.tar.sha256
+sha256sum -c primus-safe-addon-runner-cas-retry-20261120-v2.tar.sha256
 sha256sum -c primus-safe-node-agent-v1.0.0.tar.sha256
 ```
 
@@ -1274,7 +1286,7 @@ Resource Manager 镜像为 `primus-safe-resource-manager:v1.0.0`。镜像包 `pr
 
 ### Pending 任务的节点阻塞提示
 
-Job Manager 镜像为 `primus-safe-job-manager:v1.0.0`。离线包 `primus-safe-job-manager-v1.0.0.tar` 及同名 `.sha256` 文件保存在 `/path/to/safe-images`。首次安装使用上文的 `JOB_MANAGER_IMAGE`，已有部署可单独滚动更新 Job Manager。
+Job Manager 镜像为 `primus-safe-job-manager:pending-hang-merged-20261119-v1`，同时包含 RayJob hang 处置和 Pending 节点、taint 提示。单镜像归档为 `primus-safe-job-manager-pending-hang-merged-20261119-v1.tar`，附带同名 `.sha256` 文件。首次安装使用上文的 `JOB_MANAGER_IMAGE`；已有部署更新前须核对 Helm 渲染差异，确保只更新 Job Manager。
 
 当工作空间内符合任务约束的节点均不可调度时，任务详情的 Pending 提示会列出节点和阻塞原因，包含任务未容忍的 taint。有候选节点但资源不足时，提示仍显示缺少的资源。
 
@@ -1803,3 +1815,27 @@ bash /public/home/zhaoyu/zhougf/code/open/cluster-manager-das/primus-safe/SaFE/b
 ```
 
 安装脚本准备 node-agent、training-analysis、training-notification 的页面模板。用户进入模板页面检查 Values，点击部署这三个组件。三个基础 Chart 随源码提供，供离线安装使用。
+
+
+## 2026-11-19 上海时间显示版本
+
+当前发布镜像：`primus-safe-web:shanghai-notice-20261120-v1`、`primus-safe-training-analysis:shanghai-time-20261119-v1`、`primus-safe-training-notification:shanghai-time-20261119-v1`、`primus-safe-addon-runner:cas-retry-20261120-v2`。
+
+页面时间、日期选择框、Grafana 展示时区、飞书通知、故障说明和复制的诊断报告统一使用 `Asia/Shanghai`（UTC+8）。例如 `2026-11-19T02:06:47Z` 显示为 `2026-11-19 10:06:47`；报告中保留 `+08:00` 时区标识。原始日志、API 时间字段、事件比较、超时计算和去重仍使用原有数据。日期选择框只转换显示，回传 API 的实际时刻不变。
+
+本版本从当前完整源码编译 Web、training-analysis 和 training-notification；analysis 镜像包含全部 parser 源码。原有 Traceback、日志入口、具体任务链接、verl 指标、RayJob 卡住检测、成功状态核对和首页统计功能保留。并发数、Leader 选举、调度与恢复策略未调整。
+
+已有安装需显式升级对应 Helm Release，沿用现有 values，仅更新这些镜像。只更新安装默认值不会自动升级已安装组件。镜像加载到所有可调度节点后再升级；主 Release 同时保存 `web.image` 和 `resource_manager.addon_runner_image`，其他组件配置与镜像保持现场值。
+
+
+## 2026-11-20 通知卡片时间显示修复
+
+Web 镜像更新为 `primus-safe-web:shanghai-notice-20261120-v1`。RayJob 和 PyTorchJob 详情页共用的通知卡片，“最近发送”改为上海时间并标注 UTC+8。例如原始 `2026-11-20T01:27:38.932577687Z` 显示为 `2026-11-20 09:27:38（UTC+8）`。通知记录、发送逻辑和原始时间字段保持原样。本次只升级 Web，使用当前完整前端源码构建，其他组件沿用现场版本。
+
+### Node Agent 页面安装并发更新修复（2026-11-20）
+
+Addon Runner primus-safe-addon-runner:cas-retry-20261120-v2 修复安装前 Resource Manager 校验遇到节点状态更新时直接失败的问题。临时 Condition 和策略的写入、清理最多尝试 8 次，每次重新读取对象，仅在确认版本变化后重试；保留 UID、已有记录和策略值校验。权限错误或对象替换仍停止安装。
+
+本次仅更新安装器，Node Agent 运行镜像及 NHC 过滤规则不变。页面安装使用 Resource Manager 的 PRIMUS_ADDON_RUNNER_IMAGE；导入镜像后还需更新该引用。已失败的安装 Job 不会自动重跑，需要重新发起安装尝试。
+
+页面安装保留 Pod 就绪、运行镜像一致性、Resource Manager 消费链路以及全部启用检测项的首轮新结果校验。首轮通过后即结束安装，不再固定等待第二轮独立结果；Node Agent 继续按配置周期检测，NHC 默认每 20 分钟一次。

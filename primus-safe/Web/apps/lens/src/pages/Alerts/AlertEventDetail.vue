@@ -98,7 +98,7 @@ function shareLink() {
 // Utility functions
 function formatTime(timestamp?: string) {
   if (!timestamp) return '-'
-  return new Date(timestamp).toLocaleString()
+  return new Date(timestamp).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 function formatDuration(startsAt: string, endsAt?: string) {

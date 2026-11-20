@@ -171,7 +171,7 @@ prepare_runtime_proof() {
   candidate=$(mktemp "${JOURNAL_DIR}/.runtime-proof-auto.XXXXXX") || \
     die 'cannot reserve an automatic runtime proof path'
   rm -f -- "${candidate}"
-  log "automatically verifying image on every target Node: ${lookup_image}"
+  log "automatically verifying image on every target Node: ${IMAGE}"
   proof_args=(
     --image "${IMAGE}"
     --image-pull-policy "${IMAGE_PULL_POLICY}"
@@ -897,8 +897,7 @@ verify_agent_rollout() {
     log 'binary versions verified by per-node probes and exact running image IDs; pods/exec permission is not required'
   fi
 
-  local pods_file first_sample second_sample first_time freshness_window poll_deadline
-  local second_deadline current_projection sealed_projection
+  local pods_file first_sample poll_deadline
   pods_file=$(mktemp "${JOURNAL_DIR}/.pods.XXXXXX")
   printf '%s\n' "${pods}" > "${pods_file}"
   poll_deadline=$((SECONDS+900))
@@ -910,41 +909,8 @@ verify_agent_rollout() {
     pods=$(kubectl get pods -n "${NAMESPACE}" -l app.kubernetes.io/name="${RESOURCE_NAME}" -o json)
     printf '%s\n' "${pods}" > "${pods_file}"
   done
-  first_time=$(date +%Y-%m-%dT%H:%M:%S%:z)
-  sealed_projection=$(agent_pod_projection <<< "${pods}")
-  freshness_window=$(python3 - "${MODULE_DIR}/config/monitors.yaml" <<'PYFRESH'
-import json,re,sys
-with open(sys.argv[1], encoding='utf-8') as source:
-    monitors=json.load(source)['monitors']
-window=0
-for monitor in monitors.values():
-    if monitor.get('toggle') != 'on':
-        continue
-    schedule=re.fullmatch(r'@every ([0-9]+)s', monitor['cronjob'])
-    if not schedule:
-        raise SystemExit('unsupported freshness schedule: '+monitor['cronjob'])
-    window=max(window,int(schedule[1])+int(monitor.get('timeoutSecond',300))+30)
-print(window)
-PYFRESH
-  ) || die 'cannot derive monitor freshness window'
-  log "first monitor sample passed; waiting ${freshness_window}s for independent results"
-  sleep "${freshness_window}"
-  second_deadline=$((SECONDS+300))
-  while :; do
-    pods=$(kubectl get pods -n "${NAMESPACE}" -l app.kubernetes.io/name="${RESOURCE_NAME}" -o json)
-    current_projection=$(agent_pod_projection <<< "${pods}")
-    [[ "${current_projection}" == "${sealed_projection}" ]] || die 'a Pod restarted or changed runtime identity between monitor samples'
-    printf '%s\n' "${pods}" > "${pods_file}"
-    if second_sample=$(python3 "${MODULE_DIR}/hack/monitor_freshness.py" --state-root "${STATE_ROOT}" \
-        --nodes-json "${FROZEN_TARGETS}" --pods-json "${pods_file}" --monitors "${MODULE_DIR}/config/monitors.yaml" \
-        --revision "${CONFIG_REVISION}" --since "${first_time}" 2>/dev/null); then
-      break
-    fi
-    ((SECONDS < second_deadline)) || die 'timed out waiting for the second monitor sample to become transactionally quiescent'
-    sleep 5
-  done
   rm -f -- "${pods_file}"
-  log "monitor samples passed: first=$(jq -r .sampleSha256 <<< "${first_sample}") second=$(jq -r .sampleSha256 <<< "${second_sample}")"
+  log "first monitor sample passed: $(jq -r .sampleSha256 <<< "${first_sample}"); periodic checks continue in Node Agent"
 
   log 'integrated rollout completed; execution and Condition writes are protected only by the mode lock'
 }

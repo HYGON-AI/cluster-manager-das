@@ -20,7 +20,7 @@ export function buildGrafanaIframeUrl(
 ): string {
   const params = new URLSearchParams()
   if (options.orgId != null) params.set('orgId', String(options.orgId))
-  params.set('timezone', 'browser')
+  params.set('timezone', 'Asia/Shanghai')
   if (options.datasource) params.set('var-Datasource', options.datasource)
   if (options.varKey && options.varValue) params.append(options.varKey, options.varValue)
   for (const [key, rawValues] of Object.entries(options.variables || {})) {

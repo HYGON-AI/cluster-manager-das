@@ -9,10 +9,10 @@
       "platform": "linux/amd64"
     },
     {
-      "image": "primus-safe-job-manager:submitter-hang-20261118-v1",
-      "id": "sha256:4095e4aad8a796f5819659ad47c4b9934569c63ea91ed7c7a06159031184b589",
-      "created": "2026-11-18T10:14:46.529413378Z",
-      "size": 1215035492,
+      "image": "primus-safe-job-manager:pending-hang-merged-20261119-v1",
+      "id": "sha256:d7695e96868450fa0cea14ae20e8cc2e94d05fcb1f782ad136ad7a8777d029f8",
+      "created": "2026-11-19T13:14:17.672118775Z",
+      "size": 1329972708,
       "platform": "linux/amd64"
     }
   ],
@@ -20,6 +20,8 @@
   "features": [
     "ray-submitter-log-hang",
     "traceback-header-locator",
-    "verl-parser"
-  ]
+    "verl-parser",
+    "pending-node-taint-details"
+  ],
+  "jobManagerSourceManifestSHA256": "4301cc73e2327c29ec3c54eb91dc4baf430f0f7c1a5c44cd73ae6ee22d5fc8ee"
 }

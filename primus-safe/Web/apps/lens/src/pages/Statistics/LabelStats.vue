@@ -58,7 +58,7 @@
         <div v-show="showAdvanced" class="advanced-filters">
           <el-form :inline="true" :model="filters">
             <el-form-item>
-              <el-date-picker
+              <ShanghaiDatePicker
                 v-model="timeRange"
                 type="datetimerange"
                 range-separator="to"
@@ -239,6 +239,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getLabelHourlyStats, getDimensionKeys, LabelGpuHourlyStats } from '@/services/gpu-aggregation'
@@ -436,7 +440,7 @@ const loadInitialData = async () => {
 
 // Format time
 const formatTime = (time: string) => {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Get progress bar color

@@ -99,7 +99,7 @@
         :span="4"
         v-if="analysisResult.problem_description"
       >
-        {{ analysisResult.problem_description }}
+        {{ formatDiagnosticText(analysisResult.problem_description) }}
       </el-descriptions-item>
     </el-descriptions>
 
@@ -239,7 +239,9 @@
   </el-tabs>
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDiagnosticText } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -264,12 +266,12 @@ const isPolling = ref(false)
 
 const renderedReport = computed(() => {
   if (!analysisResult.value?.result?.report) return ''
-  return renderMarkdown(analysisResult.value.result.report)
+  return renderMarkdown(formatDiagnosticText(analysisResult.value.result.report))
 })
 
 // Parse different sections of the report
 const reportSections = computed(() => {
-  const report = analysisResult.value?.result?.report
+  const report = formatDiagnosticText(analysisResult.value?.result?.report)
   if (!report) {
     return {
       rootCause: '',
@@ -334,7 +336,7 @@ const formatTimestamp = (step: { started_at?: string; completed_at?: string }) =
 
 const copyReport = () => {
   if (!analysisResult.value?.result?.report) return
-  copyText(analysisResult.value.result.report)
+  copyText(formatDiagnosticText(analysisResult.value.result.report))
   ElMessage.success(localizeUiText("Report copied to clipboard"))
 }
 

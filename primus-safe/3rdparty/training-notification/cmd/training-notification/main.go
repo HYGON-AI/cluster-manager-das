@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"training-notification/internal/displaytime"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -1067,7 +1068,7 @@ func (c *controller) deliverAndRecord(ctx context.Context, sub *unstructured.Uns
 }
 
 func (c *controller) deliver(ctx context.Context, sub *unstructured.Unstructured, text string) error {
-	text = c.appendWorkloadLink(sub, text)
+	text = c.appendWorkloadLink(sub, displaytime.Text(text))
 	ns := nestedString(sub, "spec", "channel", "secretRef", "namespace")
 	name := nestedString(sub, "spec", "channel", "secretRef", "name")
 	key := nestedString(sub, "spec", "channel", "secretRef", "key")

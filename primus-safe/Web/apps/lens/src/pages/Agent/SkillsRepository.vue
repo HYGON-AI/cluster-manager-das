@@ -1017,7 +1017,7 @@ const getSourceTagType = (source: string) => {
 
 const formatDate = (dateStr: string) => {
   if (!dateStr) return '-'
-  return new Date(dateStr).toLocaleString()
+  return new Date(dateStr).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 // Import methods

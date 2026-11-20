@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"training-notification/internal/displaytime"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -41,7 +42,7 @@ func committedEventText(current map[string]interface{}) string {
 	}
 	if when != "" {
 		if parsed, err := time.Parse(time.RFC3339Nano, when); err == nil {
-			when = parsed.In(time.FixedZone("UTC+8", 8*60*60)).Format("2006-01-02 15:04:05 -07:00")
+			when = displaytime.Human(parsed)
 		}
 		line += "\n发生时间：" + when
 	}

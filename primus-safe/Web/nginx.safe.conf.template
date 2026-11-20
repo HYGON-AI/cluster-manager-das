@@ -53,6 +53,35 @@ server {
         proxy_send_timeout 3600s;
     }
 
+    # Preserve the complete URI for the authenticated SaFE Lens compatibility proxy.
+    # Dedicated statistics handler performs SaFE workspace authorization.
+    # All other Lens routes continue to use the original backend below.
+    location = /lens/v1/gpu-aggregation/namespaces/hourly-stats {
+        set $homepage_stats_backend "http://homepage-stats.primus-safe.svc.cluster.local:8090";
+        proxy_pass $homepage_stats_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 25s;
+    }
+
+    location ^~ /lens/v1/ {
+        proxy_pass $safe_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
     location ^~ /lens/grafana/ {
         proxy_pass $grafana_backend;
         proxy_http_version 1.1;

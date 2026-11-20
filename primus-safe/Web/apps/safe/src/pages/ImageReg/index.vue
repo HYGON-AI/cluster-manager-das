@@ -49,12 +49,12 @@
       <el-table-column prop="default" :label="$t('imagereg.pages_imagereg_index.default_808d7dca')" min-width="120" />
       <el-table-column prop="created_at" :label="$t('imagereg.pages_imagereg_index.created_at_5db1542e')" min-width="120">
         <template #default="{ row }">
-          {{ row.created_at ? dayjs(row.created_at * 1000).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.created_at ? formatDisplayTime(row.created_at * 1000, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="updated_at" :label="$t('imagereg.pages_imagereg_index.updated_at_22714274')" min-width="120">
         <template #default="{ row }">
-          {{ row.updated_at ? dayjs(row.updated_at * 1000).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.updated_at ? formatDisplayTime(row.updated_at * 1000, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="url" label="URL" min-width="120" />
@@ -103,7 +103,9 @@
   />
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, h, reactive } from 'vue'
 import { deleteImageReg, getImageRegList } from '@/services'

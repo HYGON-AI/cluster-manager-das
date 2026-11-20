@@ -79,7 +79,7 @@
           ]"
           @change="onQuickDateChange"
         />
-        <el-date-picker
+        <ShanghaiDatePicker
           v-model="dateRange"
           type="datetimerange"
           range-separator="To"
@@ -92,8 +92,16 @@
       </div>
     </div>
 
+    <p class="gpu-stat-explanation">
+      利用率为已分配 HCU 的小时平均值；分配率为 Pod 已申请卡数占工作空间容量的比例。
+      每分钟采样，无采样时段留空；历史缺失数据不会补成零值。
+    </p>
     <div class="gpu-layout">
       <el-card shadow="never" class="gpu-chart-card safe-card" v-loading="gpuLoading">
+        <div v-if="gpuError" role="alert" class="gpu-error">
+          <span>{{ gpuError }}</span>
+          <el-button link type="primary" @click="fetchGPUData">重试</el-button>
+        </div>
         <div ref="gpuChartRef" class="gpu-chart-box" />
       </el-card>
 
@@ -103,7 +111,7 @@
             <el-icon><List /></el-icon>
           </div>
           <div class="gpu-stat-copy">
-            <div class="gpu-stat-label">{{ $t('homepage.pages_homepage_index.total_workloads_93ad5856') }}</div>
+            <div class="gpu-stat-label">最近采样 HCU 任务数</div>
             <div class="gpu-stat-value">{{ gpuStats.totalWorkloads }}</div>
           </div>
         </el-card>
@@ -113,7 +121,7 @@
           </div>
           <div class="gpu-stat-copy">
             <div class="gpu-stat-label">{{ $t('homepage.pages_homepage_index.avg_allocation_8829646f') }}</div>
-            <div class="gpu-stat-value">{{ gpuStats.avgAllocation }}<span>%</span></div>
+            <div class="gpu-stat-value">{{ gpuStats.avgAllocation }}<span v-if="gpuStats.avgAllocation !== '—'">%</span></div>
           </div>
         </el-card>
         <el-card shadow="never" class="gpu-stat-card safe-card">
@@ -122,7 +130,7 @@
           </div>
           <div class="gpu-stat-copy">
             <div class="gpu-stat-label">{{ $t('homepage.pages_homepage_index.avg_utilization_95e46833') }}</div>
-            <div class="gpu-stat-value">{{ gpuStats.avgUtilization }}<span>%</span></div>
+            <div class="gpu-stat-value">{{ gpuStats.avgUtilization }}<span v-if="gpuStats.avgUtilization !== '—'">%</span></div>
           </div>
         </el-card>
         <el-card shadow="never" class="gpu-stat-card safe-card">
@@ -130,7 +138,7 @@
             <el-icon><WarningFilled /></el-icon>
           </div>
           <div class="gpu-stat-copy">
-            <div class="gpu-stat-label">{{ $t('homepage.pages_homepage_index.low_utilization_2771326f') }}</div>
+            <div class="gpu-stat-label">低利用率时段（&lt;30%）</div>
             <div class="gpu-stat-value">{{ gpuStats.lowUtilization }}</div>
           </div>
         </el-card>
@@ -153,7 +161,11 @@
           </el-link>
         </div>
         <div v-loading="myWlLoading" class="rail-list">
-          <template v-if="myWorkloads.length">
+          <div v-if="myWlError" role="alert">
+            <p>{{ myWlError }}</p>
+            <el-button link type="primary" @click="fetchMyWorkloads">重试</el-button>
+          </div>
+          <template v-else-if="myWorkloads.length">
             <div
               v-for="row in myWorkloads"
               :key="row.workloadId"
@@ -176,7 +188,7 @@
             </div>
           </template>
           <el-empty
-            v-else-if="!myWlLoading"
+            v-else-if="!myWlLoading && !myWlError"
             :description="$t('homepage.pages_homepage_index.no_running_or_pending_workloads_c04f6ce7')"
             :image-size="70"
           />
@@ -209,6 +221,8 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
 import { ref, computed, watch, nextTick, onBeforeUnmount, onMounted, type Component } from 'vue'
 import * as echarts from 'echarts'
 import {
@@ -235,7 +249,8 @@ import {
   buildGpuUsageSeries,
   formatDateWithTimezone,
   getDateRange,
-  unwrapGpuAggregationRows,
+  loadGpuAggregationRows,
+  GPU_AGGREGATION_PAGE_SIZE,
   type GPUAggregationItem,
 } from './gpuUsage'
 
@@ -256,6 +271,19 @@ const userStore = useUserStore()
 const myWorkloads = ref<any[]>([])
 const myWlTotal = ref(0)
 const myWlLoading = ref(false)
+const myWlError = ref('')
+let workloadRequestId = 0
+const requestScope = computed(() => {
+  const workspace = store.items.find((item) => item.workspaceId === store.currentWorkspaceId)
+  if (!store.isFetched || !clusterStore.isFetched || !userStore.userId ||
+      !workspace || !clusterStore.currentClusterId ||
+      workspace.clusterId !== clusterStore.currentClusterId) return null
+  return {
+    workspaceId: workspace.workspaceId,
+    clusterId: clusterStore.currentClusterId,
+    userId: userStore.userId,
+  }
+})
 // Admins get a short teaser (rest is one click away via "View all"); regular
 // users have no full workload page, so show more and let the list scroll.
 const MY_WL_TEASER = 8
@@ -292,26 +320,34 @@ const quickActions = computed(() =>
 )
 const goToCreate = (path: string) => router.push({ path, query: { action: 'create' } })
 const fetchMyWorkloads = async () => {
+  const requestId = ++workloadRequestId
+  const scope = requestScope.value
+  myWorkloads.value = []
+  myWlTotal.value = 0
+  myWlError.value = ''
+  myWlLoading.value = false
+  if (!scope) return
+  const isCurrent = () => requestId === workloadRequestId && scope === requestScope.value
+  myWlLoading.value = true
   try {
-    myWlLoading.value = true
     const res: any = await getWorkloadsList({
-      userId: userStore.userId,
+      ...scope,
       phase: ['Running', 'Pending'],
       offset: 0,
       limit: canManageWorkloads.value ? MY_WL_TEASER : MY_WL_MAX,
       sortBy: 'createdAt',
       order: 'desc',
-    })
+    }, { skipErrorHandler: true })
+    if (!isCurrent()) return
     myWorkloads.value = res?.items || []
     myWlTotal.value = res?.totalCount || 0
   } catch {
-    myWorkloads.value = []
-    myWlTotal.value = 0
+    if (isCurrent()) myWlError.value = '任务列表加载失败，请重试'
   } finally {
-    myWlLoading.value = false
+    if (isCurrent()) myWlLoading.value = false
   }
 }
-onMounted(fetchMyWorkloads)
+watch([requestScope, canManageWorkloads], fetchMyWorkloads, { immediate: true })
 
 const detailData = ref<any>(null)
 const resourceKeys = computed(() => {
@@ -406,6 +442,9 @@ let gpuChart: echarts.ECharts | null = null
 let chartResizeObserver: ResizeObserver | null = null
 const observedChartContainers = new Set<HTMLElement>()
 const gpuLoading = ref(false)
+const gpuError = ref('')
+let gpuRequestId = 0
+let detailRequestId = 0
 const quickDateRange = ref(7)
 const dateRange = ref<[Date, Date] | null>(null)
 const gpuData = ref<GPUAggregationItem[]>([])
@@ -459,7 +498,7 @@ async function renderGpuChart() {
       {
         title: {
           show: true,
-          text: 'No Data',
+          text: gpuError.value ? '统计服务异常' : requestScope.value ? '所选时段暂无统计数据' : '请选择工作空间',
           left: 'center',
           top: 'center',
           textStyle: { color: '#999', fontSize: 18 },
@@ -484,7 +523,7 @@ async function renderGpuChart() {
     tooltip: {
       trigger: 'axis',
       confine: true,
-      valueFormatter: (value) => `${value}%`,
+      valueFormatter: (value) => value == null ? '—' : `${Number(value).toFixed(2)}%`,
     },
     legend: {
       data: ['Avg Utilization', 'Allocation Rate'],
@@ -525,7 +564,9 @@ async function renderGpuChart() {
         name: 'Avg Utilization',
         type: 'line',
         smooth: true,
-        showSymbol: false,
+        showSymbol: true,
+        symbolSize: 5,
+        connectNulls: false,
         data: series.utilization,
         lineStyle: { width: 3, color: '#0d9488' },
         areaStyle: { color: 'rgba(13, 148, 136, 0.12)' },
@@ -534,7 +575,9 @@ async function renderGpuChart() {
         name: 'Allocation Rate',
         type: 'line',
         smooth: true,
-        showSymbol: false,
+        showSymbol: true,
+        symbolSize: 5,
+        connectNulls: false,
         data: series.allocation,
         lineStyle: { width: 3, color: '#47b881' },
         areaStyle: { color: 'rgba(71, 184, 129, 0.12)' },
@@ -612,30 +655,61 @@ const statCards = computed<StatCard[]>(() => {
 const gpuStats = computed(() => buildGpuStats(gpuData.value))
 
 async function getDetail() {
-  if (!store.currentWorkspaceId) return
-  detailData.value = await getWorkspaceDetail(store.currentWorkspaceId)
+  const requestId = ++detailRequestId
+  const scope = requestScope.value
+  detailData.value = null
+  if (!scope) return
+  try {
+    const detail = await getWorkspaceDetail(scope.workspaceId)
+    if (requestId === detailRequestId && scope === requestScope.value) detailData.value = detail
+  } catch {
+    // The request interceptor reports workspace-detail errors.
+  }
 }
 
 async function fetchGPUData() {
-  if (!dateRange.value || !store.currentWorkspaceId || !clusterStore.currentClusterId) return
-
+  const requestId = ++gpuRequestId
+  const scope = requestScope.value
+  const range = dateRange.value
+  gpuData.value = []
+  gpuError.value = ''
+  gpuLoading.value = false
+  if (!scope || !range) {
+    await renderGpuChart()
+    return
+  }
+  const isCurrent = () => requestId === gpuRequestId && scope === requestScope.value
+  const [start, end] = range
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start >= end) {
+    gpuError.value = '请选择有效的时间范围'
+    await renderGpuChart()
+    return
+  }
+  if (end.getTime() - start.getTime() > 31 * 86400000) {
+    gpuError.value = '查询时间范围不能超过31天'
+    await renderGpuChart()
+    return
+  }
   gpuLoading.value = true
   try {
-    const [start, end] = dateRange.value
-    const res = await getGPUAggregation({
-      cluster: clusterStore.currentClusterId,
-      namespace: store.currentWorkspaceId,
+    const rows = await loadGpuAggregationRows((page) => getGPUAggregation({
+      cluster: scope.clusterId,
+      namespace: scope.workspaceId,
       start_time: formatDateWithTimezone(start),
       end_time: formatDateWithTimezone(end),
-      page: 1,
-      page_size: 20,
+      page,
+      page_size: GPU_AGGREGATION_PAGE_SIZE,
       order_by: 'time',
       order_direction: 'desc',
-    })
-    gpuData.value = unwrapGpuAggregationRows(res)
-    await renderGpuChart()
+    }, { skipErrorHandler: true }), isCurrent)
+    if (isCurrent()) gpuData.value = rows
+  } catch {
+    if (isCurrent()) gpuError.value = '统计服务异常，请稍后重试'
   } finally {
-    gpuLoading.value = false
+    if (isCurrent()) {
+      gpuLoading.value = false
+      await renderGpuChart()
+    }
   }
 }
 
@@ -657,22 +731,10 @@ const onDateRangeChange = () => {
   if (dateRange.value) fetchGPUData()
 }
 
-watch(
-  () => store.currentWorkspaceId,
-  (id) => {
-    if (!id) return
-    getDetail()
-    fetchGPUData()
-  },
-  { immediate: true },
-)
-
-watch(
-  () => clusterStore.currentClusterId,
-  () => {
-    fetchGPUData()
-  },
-)
+watch(requestScope, () => {
+  getDetail()
+  fetchGPUData()
+}, { immediate: true })
 
 onMounted(() => {
   initDateRange()
@@ -680,6 +742,9 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  workloadRequestId++
+  gpuRequestId++
+  detailRequestId++
   if (nodePieChart) {
     nodePieChart.dispose()
     nodePieChart = null
@@ -893,6 +958,13 @@ watch(
 }
 .rail-more:hover {
   text-decoration: underline;
+}
+
+.gpu-stat-explanation {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 12px;
 }
 
 .gpu-chart-section {

@@ -1,6 +1,6 @@
 <template>
   <div class="date-range-filter">
-    <el-date-picker
+    <ShanghaiDatePicker
       v-model="dateRange"
       type="datetimerange"
       range-separator="To"
@@ -12,6 +12,7 @@
 </template>
 
 <script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
 import { ref, onMounted } from 'vue'
 
 const props = defineProps<{

@@ -30,7 +30,7 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="Time Range">
-              <el-date-picker
+              <ShanghaiDatePicker
                 v-model="queryForm.timeRange"
                 type="datetimerange"
                 range-separator="to"
@@ -249,6 +249,12 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayISO } from '@/utils/displayTime'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -785,7 +791,7 @@ const renderChart = () => {
     },
     xAxis: {
       type: 'category',
-      data: timestamps.map(t => dayjs(t).format('YYYY-MM-DD')),
+      data: timestamps.map(t => formatDisplayTime(t, 'YYYY-MM-DD')),
       axisLabel: {
         rotate: 30,
         interval: 'auto',
@@ -825,7 +831,7 @@ const resetQuery = () => {
 }
 
 const formatDate = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm')
 }
 
 const formatNumber = (num: number) => {
@@ -846,7 +852,7 @@ const exportCSV = () => {
     ...dimKeys.map(k => row.dimensions?.[k] || ''),
     ...metricKeys.map(k => row.metrics?.[k] || ''),
     row.sourceFile || '',
-    row.collectedAt || ''
+    row.collectedAt ? formatDisplayISO(row.collectedAt) : ''
   ].join(','))
 
   const csv = [headers.join(','), ...rows].join('\n')
@@ -855,7 +861,7 @@ const exportCSV = () => {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `metrics-${dayjs().format('YYYYMMDD-HHmmss')}.csv`
+  a.download = `metrics-${formatDisplayTime(dayjs(), 'YYYYMMDD-HHmmss')}.csv`
   a.click()
   URL.revokeObjectURL(url)
 }

@@ -26,7 +26,7 @@
           </el-form-item>
           
           <el-form-item>
-            <el-date-picker
+            <ShanghaiDatePicker
               v-model="timeRange"
               type="datetimerange"
               range-separator="to"
@@ -292,6 +292,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch, nextTick, onBeforeUnmount } from 'vue'
 import { ElMessage } from 'element-plus'
 import { QuestionFilled } from '@element-plus/icons-vue'
@@ -618,7 +622,7 @@ const resetFilters = () => {
 
 // Format time
 const formatTime = (time: string) => {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Get progress bar color
@@ -846,7 +850,7 @@ const renderGPUChart = async (workspaceId: string) => {
     xAxis: {
       type: 'category',
       boundaryGap: false,
-      data: sortedData.map(item => dayjs(item.statHour).format('MM-DD HH:mm')),
+      data: sortedData.map(item => formatDisplayTime(item.statHour, 'MM-DD HH:mm')),
       axisLine: { lineStyle: { color: borderColor } },
       axisLabel: { 
         color: textColor,

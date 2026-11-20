@@ -228,6 +228,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, onUnmounted, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -521,7 +523,7 @@ const handleIframeError = (event: Event) => {
 // formatRelativeTime is imported from services/tracelens
 
 const formatFullTime = (dateStr: string) => {
-  return dayjs(dateStr).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(dateStr, 'YYYY-MM-DD HH:mm:ss')
 }
 
 const getStatusType = (status: string): 'success' | 'warning' | 'danger' | 'info' => {

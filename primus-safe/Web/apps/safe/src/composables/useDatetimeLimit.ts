@@ -1,3 +1,4 @@
+import { formatDisplayTime } from '@/utils/displayTime'
 import { ref, computed, type Ref } from 'vue'
 
 const toJsDate = (x: any): Date | null =>
@@ -25,7 +26,7 @@ const addYears = (d: Date, y = 1) => {
 
 export function useDatetimeLimit(model: Ref<string | Date | null>, years = 1) {
   const disabledDate = (d: Date) => {
-    const now = new Date()
+    const now = new Date(formatDisplayTime(Date.now()).replace(' ', 'T'))
     const minDay = startOfDay(now)
     const maxDay = startOfDay(addYears(now, years))
     return d < minDay || d > maxDay
@@ -35,7 +36,7 @@ export function useDatetimeLimit(model: Ref<string | Date | null>, years = 1) {
     const panel = pickPanelDate(args)
     const v = panel ?? (model.value ? new Date(model.value as any) : null)
     if (!v) return []
-    const now = new Date()
+    const now = new Date(formatDisplayTime(Date.now()).replace(' ', 'T'))
     const max = addYears(now, years)
 
     const ret: number[] = []
@@ -48,7 +49,7 @@ export function useDatetimeLimit(model: Ref<string | Date | null>, years = 1) {
     const panel = pickPanelDate(args)
     const v = panel ?? (model.value ? new Date(model.value as any) : null)
     if (!v) return []
-    const now = new Date()
+    const now = new Date(formatDisplayTime(Date.now()).replace(' ', 'T'))
     const max = addYears(now, years)
 
     const ret: number[] = []
@@ -63,7 +64,7 @@ export function useDatetimeLimit(model: Ref<string | Date | null>, years = 1) {
     const panel = pickPanelDate(args)
     const v = panel ?? (model.value ? new Date(model.value as any) : null)
     if (!v) return []
-    const now = new Date()
+    const now = new Date(formatDisplayTime(Date.now()).replace(' ', 'T'))
     const max = addYears(now, years)
 
     const ret: number[] = []
@@ -77,7 +78,7 @@ export function useDatetimeLimit(model: Ref<string | Date | null>, years = 1) {
   const normalizeTodayToNow = () => {
     const v = model.value ? new Date(model.value as any) : null
     if (!v) return
-    const now = new Date()
+    const now = new Date(formatDisplayTime(Date.now()).replace(' ', 'T'))
     if (isSameDay(v, now) && v.getHours() === 0 && v.getMinutes() === 0 && v.getSeconds() === 0) {
       model.value = now as any
     }

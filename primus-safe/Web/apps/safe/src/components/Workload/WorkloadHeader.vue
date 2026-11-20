@@ -16,7 +16,7 @@
           <div class="flex items-center gap-2">
             <el-tooltip
               effect="dark"
-              :content="detailData.message || '-'"
+              :content="formatDiagnosticText(detailData.message) || '-'"
               placement="top"
               :disabled="!detailData.message"
             >
@@ -170,6 +170,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDiagnosticText } from '@/utils/displayTime'
+
 import {
   CopyDocument,
   InfoFilled,

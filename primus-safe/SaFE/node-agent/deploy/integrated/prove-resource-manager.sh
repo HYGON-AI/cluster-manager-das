@@ -44,30 +44,18 @@ attempt="rm-canary-$(date +%Y%m%dT%H%M%S%z)-$RANDOM"
 message="${attempt} no-action consumer proof"
 policy_added=false; condition_added=false; fault_uid=''
 
+node_uid=$(kubectl get node "${node}" -o jsonpath='{.metadata.uid}')
+policy_uid=''
+policy_value="{\"action\":\"\",\"id\":\"${MONITOR_ID}\",\"isAutoRepair\":true,\"toggle\":\"on\"}"
+
 patch_condition_absent() {
-  local current rv conditions patch
-  current=$(kubectl get node "${node}" -o json)
-  rv=$(jq -er '.metadata.resourceVersion' <<< "${current}")
-  conditions=$(jq -c --arg type "${condition_type}" --arg reason "${reason}" --arg message "${message}" \
-    '[.status.conditions[]?|select(.type!=$type or .reason!=$reason or .message!=$message)]' <<< "${current}")
-  [[ $(jq 'length' <<< "${conditions}") -lt $(jq '.status.conditions|length' <<< "${current}") ]] || return 0
-  patch=$(jq -cn --arg rv "${rv}" --argjson conditions "${conditions}" '
-    [{op:"test",path:"/metadata/resourceVersion",value:$rv},{op:"replace",path:"/status/conditions",value:$conditions}]')
-  kubectl patch node "${node}" --subresource=status --type=json -p "${patch}" --request-timeout=15s >/dev/null
+  python3 "${HERE}/canary_cas.py" condition-remove --node "${node}" --uid "${node_uid}" \
+    --condition-type "${condition_type}" --reason "${reason}" --message "${message}"
 }
 
 remove_policy_key() {
-  local cm uid rv value path patch
-  cm=$(kubectl get configmap primus-safe-fault -n "${NAMESPACE}" -o json) || return 1
-  value=$(jq -r --arg key "${config_key}" '.data[$key] // empty' <<< "${cm}")
-  [[ -n "${value}" ]] || return 0
-  [[ "${value}" == "{\"action\":\"\",\"id\":\"${MONITOR_ID}\",\"isAutoRepair\":true,\"toggle\":\"on\"}" ]] || return 1
-  uid=$(jq -er '.metadata.uid' <<< "${cm}"); rv=$(jq -er '.metadata.resourceVersion' <<< "${cm}")
-  path="/data/${config_key}"
-  patch=$(jq -cn --arg uid "${uid}" --arg rv "${rv}" --arg path "${path}" --arg value "${value}" '
-    [{op:"test",path:"/metadata/uid",value:$uid},{op:"test",path:"/metadata/resourceVersion",value:$rv},
-     {op:"test",path:$path,value:$value},{op:"remove",path:$path}]')
-  kubectl patch configmap primus-safe-fault -n "${NAMESPACE}" --type=json -p "${patch}" --request-timeout=15s >/dev/null
+  python3 "${HERE}/canary_cas.py" policy-remove --namespace "${NAMESPACE}" --uid "${policy_uid}" \
+    --key "${config_key}" --value "${policy_value}" --monitor-id "${MONITOR_ID}"
 }
 
 cleanup() {
@@ -93,22 +81,13 @@ jq -e --arg type "${condition_type}" --arg id "${MONITOR_ID}" '
 faults=$(kubectl get faults.hygon.com -o json)
 jq -e --arg id "${MONITOR_ID}" 'all(.items[];(.spec.monitorId // "")!=$id)' <<< "${faults}" >/dev/null || die 'reserved canary Fault already exists'
 
-uid=$(jq -er '.metadata.uid' <<< "${cm}"); rv=$(jq -er '.metadata.resourceVersion' <<< "${cm}")
-policy_value="{\"action\":\"\",\"id\":\"${MONITOR_ID}\",\"isAutoRepair\":true,\"toggle\":\"on\"}"
-patch=$(jq -cn --arg uid "${uid}" --arg rv "${rv}" --arg path "/data/${config_key}" --arg value "${policy_value}" '
-  [{op:"test",path:"/metadata/uid",value:$uid},{op:"test",path:"/metadata/resourceVersion",value:$rv},
-   {op:"add",path:$path,value:$value}]')
-kubectl patch configmap primus-safe-fault -n "${NAMESPACE}" --type=json -p "${patch}" --request-timeout=15s >/dev/null || die 'canary policy CAS failed'
+policy_uid=$(jq -er '.metadata.uid' <<< "${cm}")
+python3 "${HERE}/canary_cas.py" policy-add --namespace "${NAMESPACE}" --uid "${policy_uid}" \
+  --key "${config_key}" --value "${policy_value}" --monitor-id "${MONITOR_ID}" || die 'canary policy CAS failed'
 policy_added=true
 
-current=$(kubectl get node "${node}" -o json); rv=$(jq -er '.metadata.resourceVersion' <<< "${current}")
-jq -e --arg type "${condition_type}" 'all(.status.conditions[]?;.type!=$type)' <<< "${current}" >/dev/null || die 'canary Condition appeared concurrently'
-transition_time=$(date +%Y-%m-%dT%H:%M:%S%:z)
-conditions=$(jq -c --arg type "${condition_type}" --arg reason "${reason}" --arg message "${message}" --arg time "${transition_time}" \
-  '.status.conditions + [{type:$type,status:"True",reason:$reason,message:$message,lastHeartbeatTime:$time,lastTransitionTime:$time}]' <<< "${current}")
-patch=$(jq -cn --arg rv "${rv}" --argjson conditions "${conditions}" '
-  [{op:"test",path:"/metadata/resourceVersion",value:$rv},{op:"replace",path:"/status/conditions",value:$conditions}]')
-kubectl patch node "${node}" --subresource=status --type=json -p "${patch}" --request-timeout=15s >/dev/null || die 'canary Condition CAS failed'
+python3 "${HERE}/canary_cas.py" condition-add --node "${node}" --uid "${node_uid}" \
+  --condition-type "${condition_type}" --reason "${reason}" --message "${message}" || die 'canary Condition CAS failed'
 condition_added=true
 
 deadline=$((SECONDS+180))

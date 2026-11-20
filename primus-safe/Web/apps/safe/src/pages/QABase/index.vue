@@ -190,7 +190,7 @@
                 <span class="item-meta">
                   {{
                     getCreatedAt(item)
-                      ? new Date(getCreatedAt(item) as string).toLocaleDateString()
+                      ? new Date(getCreatedAt(item) as string).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
                       : '-'
                   }}
                 </span>

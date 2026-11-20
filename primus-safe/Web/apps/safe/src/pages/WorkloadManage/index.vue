@@ -3,7 +3,7 @@
 
   <div class="flex flex-wrap items-center gap-2 mt-4">
     <div class="flex flex-wrap items-center">
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="searchParams.dateRange"
         size="default"
         type="datetimerange"
@@ -313,7 +313,9 @@
   />
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, reactive, watch, nextTick, onMounted, onBeforeUnmount, h, computed, shallowRef } from 'vue'
 import { useWorkloadWriteGuard } from '@/composables/useWorkloadWriteGuard'

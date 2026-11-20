@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -140,7 +142,7 @@ async function silenceSelected() {
 
 // Utility functions
 function formatTime(timestamp: string) {
-  return new Date(timestamp).toLocaleString()
+  return new Date(timestamp).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 function formatRelativeTime(timestamp: string) {
@@ -254,7 +256,7 @@ onMounted(() => {
         </el-form-item>
         
         <el-form-item label="Time Range">
-          <el-date-picker
+          <ShanghaiDatePicker
             v-model="timeRange"
             type="datetimerange"
             range-separator="to"

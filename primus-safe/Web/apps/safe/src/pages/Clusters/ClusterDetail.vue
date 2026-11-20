@@ -31,7 +31,7 @@
         ><span class="label">{{ $t('clusters.pages_clusters_clusterdetail.creationtime_b1ba65f9') }}</span
         >{{
           detailData.creationTime
-            ? dayjs(detailData.creationTime).format('YYYY-MM-DD HH:mm:ss')
+            ? formatDisplayTime(detailData.creationTime, 'YYYY-MM-DD HH:mm:ss')
             : '-'
         }}</span
       >
@@ -354,6 +354,8 @@
   />
 </template>
 <script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { getClusterDetail, getNodesList, type NodesParams, NODE_PHASE } from '@/services'
 import { onMounted, ref, computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

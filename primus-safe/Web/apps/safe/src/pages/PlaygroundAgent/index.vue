@@ -1717,13 +1717,13 @@ const scrollToBottom = () => {
 const formatTime = (ts?: string) => {
   if (!ts) return ''
   const d = new Date(ts)
-  return d.toLocaleString()
+  return d.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 const formatMsgTime = (ts?: string) => {
   if (!ts) return ''
   const d = new Date(ts)
-  return d.toLocaleTimeString()
+  return d.toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 const buildMessagesForChat = (msgs: MessageWithChoices[], system?: string): PlaygroundMessage[] => {
@@ -1788,7 +1788,7 @@ const sendMessage = async () => {
   scrollToBottom()
 
   loading.value = true
-  loadingTime.value = new Date().toLocaleTimeString()
+  loadingTime.value = new Date().toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 
   // Create new AbortController for this request
   abortController.value = new AbortController()

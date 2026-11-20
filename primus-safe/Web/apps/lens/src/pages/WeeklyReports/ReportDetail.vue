@@ -131,6 +131,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -378,7 +380,7 @@ const goBack = () => {
 
 // Format datetime
 const formatDateTime = (date: string) => {
-  return dayjs(date).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(date, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Get status type for tag

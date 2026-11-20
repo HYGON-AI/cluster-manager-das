@@ -56,7 +56,7 @@
       </el-table-column>
       <el-table-column prop="expirationTime" :label="$t('apikeys.pages_apikeys_index.expiration_time_8bb2e47d')" width="180" sortable="custom">
         <template #default="{ row }">
-          {{ row.expirationTime ? dayjs(row.expirationTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.expirationTime ? formatDisplayTime(row.expirationTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column prop="status" :label="$t('apikeys.pages_apikeys_index.status_bae7d5be')" min-width="100">
@@ -123,7 +123,9 @@
   <AddDialog v-model:visible="addVisible" @success="refetch" />
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, h, reactive } from 'vue'
 import { listAPIKeys, deleteAPIKey } from '@/services/apikeys'

@@ -1,3 +1,4 @@
+import { formatDisplayTime } from '@/utils/displayTime'
 // Modified by Hygon Information Technology Co., Ltd., 2026.
 
 import { uiText as localizeUiText } from '@/i18n/locale'
@@ -314,23 +315,7 @@ export function convertListToKeyValueMap(
   )
 }
 
-export const fmtTs = (s: string) => {
-  if (!s) return ''
-  const noFrac = s.replace(/\.\d+/, '')
-  const iso = noFrac.replace(' ', 'T')
-  const d = new Date(iso)
-  if (isNaN(d.getTime())) {
-    return noFrac.replace('T', ' ').replace(/Z$/, '')
-  }
-  const pad = (n: number) => String(n).padStart(2, '0')
-  const y = d.getFullYear()
-  const M = pad(d.getMonth() + 1)
-  const D = pad(d.getDate())
-  const h = pad(d.getHours())
-  const m = pad(d.getMinutes())
-  const sec = pad(d.getSeconds())
-  return `${y}-${M}-${D} ${h}:${m}:${sec}`
-}
+export const fmtTs = (s: string) => s ? formatDisplayTime(s) : ''
 
 // Convert k,v to key-value object array in multi-line edit mapping scenario
 type KV = { key: string; value: string }
@@ -420,28 +405,18 @@ export function decodeFromBase64String(b64: string): string {
   }
 }
 
-export const formatTimeStr = (raw?: string, timeZone?: string) => {
-  if (!raw) return '-'
-
-  // Check if timezone info is included (Z or +HH:mm / -HH:mm)
-  const hasTZ = /([zZ]|[+-]\d{2}:\d{2})$/.test(raw)
-
-  // If backend didn't include timezone, append Z to treat as UTC
-  const normalized = hasTZ ? raw : raw + 'Z'
-
-  const parsed = dayjs.utc(normalized)
-  return (timeZone ? parsed.tz(timeZone) : parsed.local()).format('YYYY-MM-DD HH:mm:ss')
-}
+// Keep the optional argument for existing callers; SaFE displays Shanghai time everywhere.
+export const formatTimeStr = (raw?: string, _timeZone?: string) => formatDisplayTime(raw)
 
 // YYYY-MM-DD HH:mm convert to/from standard time
 export function toUTCISOString(minuteStr: string): string {
   // minuteStr: "YYYY-MM-DD HH:mm"
-  const d = dayjs(minuteStr, 'YYYY-MM-DD HH:mm').second(0).millisecond(0)
+  const d = dayjs(`${minuteStr.replace(' ', 'T')}:00+08:00`)
   return d.toISOString() // Automatically converts to UTC, ends with Z
 }
 export function decodeScheduleFromApi(apiSchedule?: string): string | undefined {
   if (!apiSchedule) return undefined
-  return dayjs(apiSchedule).format('YYYY-MM-DD HH:mm')
+  return formatDisplayTime(apiSchedule, 'YYYY-MM-DD HH:mm')
 }
 
 // Random state - for SSO

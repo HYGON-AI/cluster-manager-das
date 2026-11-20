@@ -263,7 +263,7 @@ function getSilenceTypeLabel(type: string) {
 
 function formatTime(timestamp?: string) {
   if (!timestamp) return 'Permanent'
-  return new Date(timestamp).toLocaleString()
+  return new Date(timestamp).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 }
 
 function getRemaining(endsAt?: string) {

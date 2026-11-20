@@ -70,6 +70,8 @@
 </template>
 
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { onMounted, ref, watch, computed, shallowRef } from 'vue';
 import type { VNode } from 'vue'
 import dayjs from 'dayjs'
@@ -132,10 +134,10 @@ const historyOnlyColumns: TableColumn[] = [
   { prop: 'podName', label: 'Pod Name', minWidth: 220 },
   { prop: 'podNamespace', label: 'Pod Namespace', width: 180 },
   { prop: 'startTime', label: 'Start Time', width: 180,
-    formatter: (row: any) => dayjs(row.startTime * 1000).format('YYYY-MM-DD HH:mm:ss')
+    formatter: (row: any) => formatDisplayTime(row.startTime * 1000, 'YYYY-MM-DD HH:mm:ss')
    },
   { prop: 'endTime', label: 'End Time', width: 180,
-    formatter: (row: any) => dayjs(row.endTime * 1000).format('YYYY-MM-DD HH:mm:ss')
+    formatter: (row: any) => formatDisplayTime(row.endTime * 1000, 'YYYY-MM-DD HH:mm:ss')
   }
 ]
 const columns = computed(() => {

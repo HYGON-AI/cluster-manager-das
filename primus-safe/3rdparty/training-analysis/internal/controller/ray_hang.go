@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"training-analysis/internal/displaytime"
 	"training-analysis/internal/kube"
 	"training-analysis/internal/model"
 )
@@ -106,7 +107,7 @@ func evaluateRaySubmitterHang(identity model.WorkloadIdentity, state *kube.Sessi
 	digest := sha256.Sum256([]byte(identity.WorkloadUID + "\x00" + identity.Dispatch + "\x00" + identity.PyTorchJobUID + "\x00" + h.PodUID + "\x00" + h.ContainerID + "\x00" + base.Format(time.RFC3339Nano)))
 	return []model.Observation{{
 		EvidenceID: hex.EncodeToString(digest[:]), Rule: raySubmitterHangRule, Category: "Hang", Severity: "Critical",
-		EventTime: eventTime, Message: fmt.Sprintf("RayJobHangTimeout: current submitter %s has no new stdout/stderr for 1200 seconds; last activity %s", h.PodName, base.Format(time.RFC3339Nano)),
+		EventTime: eventTime, Message: fmt.Sprintf("RayJobHangTimeout: current submitter %s has no new stdout/stderr for 1200 seconds; last activity %s", h.PodName, displaytime.Format(base)),
 		Pod: h.PodName, PodUID: h.PodUID, ContainerID: h.ContainerID, Node: pod.Node, Role: "submitter", ReplicaIndex: pod.ReplicaIndex,
 	}}
 }

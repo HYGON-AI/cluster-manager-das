@@ -77,12 +77,12 @@
       </el-table-column>
       <el-table-column prop="startAt" label="Start At" width="160" sortable="custom">
           <template #default="{ row }">
-              {{ dayjs(row.startAt * 1000).format('YYYY-MM-DD HH:mm:ss') }}
+              {{ formatDisplayTime(row.startAt * 1000, 'YYYY-MM-DD HH:mm:ss') }}
           </template>
       </el-table-column>
       <el-table-column prop="endAt" label="End At" width="160" sortable="custom">
           <template #default="{ row }">
-              {{ dayjs(row.endAt * 1000).format('YYYY-MM-DD HH:mm:ss') }}
+              {{ formatDisplayTime(row.endAt * 1000, 'YYYY-MM-DD HH:mm:ss') }}
           </template>
       </el-table-column>
       <el-table-column label="status" fixed="right" width="100" prop="status" sortable="custom">
@@ -102,6 +102,8 @@
 </template>
   
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
   import dayjs from 'dayjs'
   import {usePaginatedTable} from '@/pages/useTable'
   import {

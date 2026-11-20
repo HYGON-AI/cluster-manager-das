@@ -32,7 +32,7 @@ const props = defineProps<{
 const src = computed(() => {
   const p = new URLSearchParams()
   if (props.orgId != null) p.set('orgId', String(props.orgId))
-  p.set('timezone', 'browser')
+  p.set('timezone', 'Asia/Shanghai')
   if (props.datasource) p.set('var-Datasource', props.datasource)
   if (props.varKey && props.varValue) {
     p.set(props.varKey, props.varValue)

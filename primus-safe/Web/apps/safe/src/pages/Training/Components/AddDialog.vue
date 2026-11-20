@@ -485,7 +485,7 @@
                 <!-- schedulerTime -->
                 <el-col :span="12">
                   <el-form-item :label="$t('training.pages_training_components_adddialog.schedulertime_8a44ec93')">
-                    <el-date-picker
+                    <ShanghaiDatePicker
                       v-model="form.schedulerTime"
                       type="datetime"
                       :placeholder="$t('training.pages_training_components_adddialog.pick_scheduler_time_0bcd8b0a')"
@@ -603,7 +603,11 @@
   </el-drawer>
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import {
   defineProps,
@@ -869,14 +873,14 @@ watch(
     if (!val) return
 
     const picked = dayjs(val, 'YYYY-MM-DD HH:mm')
-    const now = dayjs()
+    const now = dayjs(formatDisplayTime(Date.now()))
     const sameDay =
       picked.year() === now.year() && picked.month() === now.month() && picked.date() === now.date()
     const isMidnight = picked.hour() === 0 && picked.minute() === 0
 
     // If today + still at 00:00, auto-fill with current time
     if (sameDay && isMidnight) {
-      form.schedulerTime = now.format('YYYY-MM-DD HH:mm')
+      form.schedulerTime = formatDisplayTime(Date.now(), 'YYYY-MM-DD HH:mm')
     }
   },
 )
@@ -1060,7 +1064,7 @@ const onSubmit = async (formEl: FormInstance | undefined) => {
 
     if (props.action === 'Clone' && form.schedulerTime) {
       const picked = dayjs(form.schedulerTime, 'YYYY-MM-DD HH:mm')
-      const now = dayjs()
+      const now = dayjs(formatDisplayTime(Date.now()))
 
       if (picked.isBefore(now)) {
         ElMessage.warning(localizeUiText("Selected schedule time is in the past. Please choose a future time."))

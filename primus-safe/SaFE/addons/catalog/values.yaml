@@ -22,7 +22,7 @@ nodeAgent:
 trainingAnalysis:
   image:
     repository: primus-safe-training-analysis
-    tag: hang-loglinks-20261119-v1
+    tag: shanghai-time-20261119-v1
     pullPolicy: IfNotPresent
   imagePullSecrets: []
   robustAnalyzer:
@@ -63,7 +63,7 @@ trainingNotification:
   webBaseURL: ""
   image:
     repository: primus-safe-training-notification
-    tag: traceback-log-links-20261119-v1
+    tag: shanghai-time-20261119-v1
     pullPolicy: IfNotPresent
   replicaCount: 1
   resources:

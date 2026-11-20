@@ -66,7 +66,7 @@
       </el-table-column>
       <el-table-column prop="creationTime" :label="$t('clusters.pages_clusters_index.creation_time_80b37acb')">
         <template #default="{ row }">
-          {{ row.creationTime ? dayjs(row.creationTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+          {{ row.creationTime ? formatDisplayTime(row.creationTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
         </template>
       </el-table-column>
       <el-table-column :label="$t('clusters.pages_clusters_index.actions_c3cd636a')" width="180" fixed="right">
@@ -171,7 +171,9 @@
     </template>
   </el-dialog>
 </template>
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, onMounted, reactive, nextTick, h } from 'vue'
 import { useClusterStore } from '@/stores/cluster'

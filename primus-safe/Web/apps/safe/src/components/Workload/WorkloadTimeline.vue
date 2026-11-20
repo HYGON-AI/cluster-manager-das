@@ -18,13 +18,15 @@
         style="color: var(--el-text-color-secondary)"
       >
         <span v-if="c.reason" class="mr-1">{{ c.reason }}:</span>
-        {{ c.message || '—' }}
+        {{ formatDiagnosticText(c.message) || '—' }}
       </div>
     </el-timeline-item>
   </el-timeline>
 </template>
 
 <script setup lang="ts">
+import { formatDiagnosticText } from '@/utils/displayTime'
+
 import { Clock, CircleClose, CircleCheck, InfoFilled } from '@element-plus/icons-vue'
 import type { Component } from 'vue'
 import { formatTimeStr } from '@/utils'

@@ -7,7 +7,7 @@
           <el-form :inline="true" :model="filters">
           <!-- Basic search -->
           <el-form-item>
-            <el-date-picker
+            <ShanghaiDatePicker
               v-model="timeRange"
               type="datetimerange"
               range-separator="to"
@@ -476,6 +476,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -832,7 +836,7 @@ const fetchOverviewData = async () => {
       allocatedGpuCount: item.gpuAllocated,
       requestedGpuCount: item.gpuAllocated, // Use allocated as requested
       workloadStatus: item.status,
-      statHour: dayjs(item.startAt * 1000).format('YYYY-MM-DD HH:mm:ss'),
+      statHour: formatDisplayTime(item.startAt * 1000, 'YYYY-MM-DD HH:mm:ss'),
       avgUtilization: 0,
       maxUtilization: 0,
       minUtilization: 0,
@@ -974,7 +978,7 @@ const resetFilters = () => {
 
 // Format time
 const formatTime = (time: string) => {
-  return dayjs(time).format('YYYY-MM-DD HH:mm:ss')
+  return formatDisplayTime(time, 'YYYY-MM-DD HH:mm:ss')
 }
 
 // Get progress bar color
@@ -1225,7 +1229,7 @@ const viewUtilizationChart = async (row: any) => {
     const values = response?.series?.[0]?.values || []
     
     // Process data for chart
-    const x = values.map((item: any) => dayjs.unix(item.timestamp).format('MM-DD HH:mm'))
+    const x = values.map((item: any) => formatDisplayTime(dayjs.unix(item.timestamp), 'MM-DD HH:mm'))
     const avg = values.map((item: any) => {
       const v = item.value
       if (v == null) return null

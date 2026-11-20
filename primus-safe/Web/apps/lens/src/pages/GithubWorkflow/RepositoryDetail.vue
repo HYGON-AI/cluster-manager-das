@@ -404,7 +404,7 @@
 
                 <!-- Time Range -->
                 <el-form-item label="Time Range">
-                  <el-date-picker
+                  <ShanghaiDatePicker
                     v-model="queryForm.timeRange"
                     type="daterange"
                     range-separator="to"
@@ -522,6 +522,10 @@
 </template>
 
 <script setup lang="ts">
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, onMounted, watch, reactive, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
@@ -769,7 +773,7 @@ const renderCharts = () => {
       },
       xAxis: {
         type: 'category',
-        data: sortedTimestamps.map(t => dayjs(t).format('YYYY-MM-DD')),
+        data: sortedTimestamps.map(t => formatDisplayTime(t, 'YYYY-MM-DD')),
         axisLabel: { rotate: 30, interval: 'auto', color: subtextColor },
         axisLine: { lineStyle: { color: subtextColor } }
       },

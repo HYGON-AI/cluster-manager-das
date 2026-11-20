@@ -77,6 +77,8 @@
 </template>
 
 <script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { getA2ATopology } from '@/services'
 import type { A2AService, A2ACallLog, A2ATopologyResponse, A2ATopologyNode, A2ATopologyEdge } from '@/services'
@@ -262,7 +264,7 @@ const renderVolumeChart = () => {
     for (let i = 23; i >= 0; i--) {
       const hourStart = now.subtract(i, 'hour').startOf('hour')
       const hourEnd = hourStart.add(1, 'hour')
-      hours.push(hourStart.format('HH:00'))
+      hours.push(formatDisplayTime(hourStart, 'HH:00'))
 
       const hourLogs = props.callLogs.filter((l) => {
         if (!l.createdAt) return false

@@ -74,11 +74,11 @@
           </el-descriptions-item>
           <el-descriptions-item :label="$t('dataset.pages_dataset_components_detaildialog.creation_time_80b37acb')">
             {{
-              detail.creationTime ? dayjs(detail.creationTime).format('YYYY-MM-DD HH:mm:ss') : '-'
+              detail.creationTime ? formatDisplayTime(detail.creationTime, 'YYYY-MM-DD HH:mm:ss') : '-'
             }}
           </el-descriptions-item>
           <el-descriptions-item :label="$t('dataset.pages_dataset_components_detaildialog.update_time_69bb8d72')">
-            {{ detail.updateTime ? dayjs(detail.updateTime).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+            {{ detail.updateTime ? formatDisplayTime(detail.updateTime, 'YYYY-MM-DD HH:mm:ss') : '-' }}
           </el-descriptions-item>
           <el-descriptions-item :label="$t('dataset.pages_dataset_components_detaildialog.description_55f8ebc8')" :span="2">
             {{ detail.description || '-' }}
@@ -153,7 +153,9 @@
   </el-dialog>
 </template>
 
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'

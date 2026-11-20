@@ -57,8 +57,8 @@
           <div class="fault-entry__evidence">
             <div v-if="entry.training" class="evidence-card evidence-card--training">
               <div class="evidence-card__label">{{ $t('native_zh.2d2879dc0b') }}</div>
-              <div class="evidence-card__message" :title="entry.training.message">
-                {{ entry.training.message }}
+              <div class="evidence-card__message" :title="formatDiagnosticText(entry.training.message)">
+                {{ formatDiagnosticText(entry.training.message) }}
               </div>
               <div class="evidence-card__meta"> {{ $t('native_zh.ed904c685a') }} {{ entry.training.rule }} · {{ entry.training.occurrences }} {{ $t('native_zh.0879ded7e9') }} {{ entry.training.role || '未知角色' }}
               </div>
@@ -66,8 +66,8 @@
 
             <div v-if="entry.nodeFault" class="evidence-card evidence-card--node">
               <div class="evidence-card__label">{{ $t('common.components_workload_trainingfaulttimeline.node_agent_f647a62f') }}</div>
-              <div class="evidence-card__message" :title="entry.nodeFault.message">
-                {{ entry.nodeFault.message }}
+              <div class="evidence-card__message" :title="formatDiagnosticText(entry.nodeFault.message)">
+                {{ formatDiagnosticText(entry.nodeFault.message) }}
               </div>
               <div class="evidence-card__meta"> {{ $t('common.components_workload_trainingfaulttimeline.monitor_9796809f') }} {{ entry.nodeFault.monitorId || '-' }} ·
                 {{ entry.nodeFault.open ? $uiText("仍未恢复") : $uiText("已恢复") }}
@@ -76,8 +76,8 @@
 
             <div v-if="entry.operator" class="evidence-card evidence-card--operator">
               <div class="evidence-card__label">{{ $t('common.components_workload_trainingfaulttimeline.training_operator_c67ee7ec') }}</div>
-              <div class="evidence-card__message" :title="entry.operator.message">
-                {{ entry.operator.message }}
+              <div class="evidence-card__message" :title="formatDiagnosticText(entry.operator.message)">
+                {{ formatDiagnosticText(entry.operator.message) }}
               </div>
               <div class="evidence-card__meta">
                 {{ entry.operator.type }} · {{ entry.operator.reason }}
@@ -112,6 +112,8 @@
 </template>
 
 <script lang="ts" setup>
+import { formatDiagnosticText } from '@/utils/displayTime'
+
 import { computed } from 'vue'
 import type { TrainingAnalysisEvent, TrainingDiagnosisResponse } from '@/services/workload/type'
 import { buildTrainingFaultTimeline } from './trainingFaultTimeline'

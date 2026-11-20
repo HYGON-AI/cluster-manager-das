@@ -63,7 +63,7 @@
     <el-col :span="18" :style="logColumnStyle">
       <el-row :gutter="20">
         <el-col :span="12">
-          <el-date-picker
+          <ShanghaiDatePicker
             v-model="searchParams.dateRange"
             size="default"
             type="datetimerange"
@@ -218,6 +218,7 @@
 </template>
 
 <script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
 import { computed, nextTick, reactive, ref, toRef, watch } from 'vue'
 import { InfoFilled, Search, Download, Top, Bottom } from '@element-plus/icons-vue'
 import { useLogTable, type RowData } from '@/composables/useLogTable'

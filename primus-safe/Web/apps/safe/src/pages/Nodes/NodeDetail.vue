@@ -70,7 +70,7 @@
           <el-descriptions-item :label="$t('nodes.pages_nodes_nodedetail.laststartuptime_9ac07a92')">
             {{
               detailData.lastStartupTime
-                ? dayjs(detailData.lastStartupTime).format('YYYY-MM-DD HH:mm:ss')
+                ? formatDisplayTime(detailData.lastStartupTime, 'YYYY-MM-DD HH:mm:ss')
                 : '-'
             }}
           </el-descriptions-item>
@@ -89,7 +89,7 @@
               <el-table-column prop="effect" :label="$t('nodes.pages_nodes_nodedetail.effect_68d1dae1')" width="180" />
               <el-table-column prop="timeAdded" :label="$t('nodes.pages_nodes_nodedetail.timeadded_492b482a')">
                 <template #default="{ row }">
-                  {{ row.timeAdded ? dayjs(row.timeAdded).format('YYYY-MM-DD HH:mm:ss') : '-' }}
+                  {{ row.timeAdded ? formatDisplayTime(row.timeAdded, 'YYYY-MM-DD HH:mm:ss') : '-' }}
                 </template>
               </el-table-column>
             </el-table>
@@ -132,7 +132,7 @@
       <div v-else>{{ $t('nodes.pages_nodes_nodedetail.no_data_4276e6ab') }}</div>
     </el-tab-pane>
     <el-tab-pane :label="$t('nodes.pages_nodes_nodedetail.reboot_log_b1cb7025')" name="rebootLog" lazy>
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="searchParams.dateRange"
         size="default"
         type="datetimerange"
@@ -174,7 +174,11 @@
     </el-tab-pane>
   </el-tabs>
 </template>
-<script lang="ts" setup>import { uiText as localizeUiText } from '@/i18n/locale'
+<script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+import { uiText as localizeUiText } from '@/i18n/locale'
 
 import { Refresh, CopyDocument, ArrowLeft } from '@element-plus/icons-vue'
 import {

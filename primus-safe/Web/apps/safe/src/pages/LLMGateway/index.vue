@@ -158,7 +158,7 @@
             <el-radio-button :value="14">{{ $t('llmgateway.pages_llmgateway_index.14_days_b7499ebd') }}</el-radio-button>
             <el-radio-button :value="30">{{ $t('llmgateway.pages_llmgateway_index.30_days_4f8cd7b1') }}</el-radio-button>
           </el-radio-group>
-          <el-date-picker
+          <ShanghaiDatePicker
             v-model="dateRange"
             type="daterange"
             range-separator="–"
@@ -431,6 +431,10 @@
 </template>
 
 <script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { platformText } from '@/utils/platformText'
 import { uiText as localizeUiText } from '@/i18n/locale'
 
@@ -680,8 +684,8 @@ const usageLoading = ref(false)
 const usage = ref<LLMGatewayUsage | null>(null)
 const quickRange = ref(7)
 const dateRange = ref<[string, string]>([
-  dayjs().subtract(6, 'day').format('YYYY-MM-DD'),
-  dayjs().format('YYYY-MM-DD'),
+  formatDisplayTime(dayjs().subtract(6, 'day'), 'YYYY-MM-DD'),
+  formatDisplayTime(dayjs(), 'YYYY-MM-DD'),
 ])
 
 const chartRef = ref<HTMLDivElement | null>(null)
@@ -786,8 +790,8 @@ const modelRows = computed<ModelRow[]>(() => {
 const onQuickRangeChange = (val: string | number | boolean | undefined) => {
   const days = Number(val) || 7
   dateRange.value = [
-    dayjs().subtract(days - 1, 'day').format('YYYY-MM-DD'),
-    dayjs().format('YYYY-MM-DD'),
+    formatDisplayTime(dayjs().subtract(days - 1, 'day'), 'YYYY-MM-DD'),
+    formatDisplayTime(dayjs(), 'YYYY-MM-DD'),
   ]
   fetchCurrentUsage()
 }
@@ -816,7 +820,7 @@ const fetchTagUsage = async () => {
     const params: LLMGatewayTagUsageParams = {
       start_date: dateRange.value[0],
       end_date: dateRange.value[1],
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      timezone: 'Asia/Shanghai',
       ...(selectedTags.value.length ? { tag: selectedTags.value.join(',') } : {}),
     }
     tagUsage.value = await getLLMGatewayTagUsage(params)

@@ -13,7 +13,7 @@
     </div>
 
     <div class="flex flex-wrap items-center">
-      <el-date-picker
+      <ShanghaiDatePicker
         v-model="searchParams.dateRange"
         size="default"
         type="datetimerange"
@@ -276,6 +276,8 @@
 </template>
 
 <script lang="ts" setup>
+import ShanghaiDatePicker from '@/components/ShanghaiDatePicker'
+
 import { ref, reactive, watch, computed, nextTick, onMounted, onBeforeUnmount, h } from 'vue'
 import { useWorkloadWriteGuard } from '@/composables/useWorkloadWriteGuard'
 import {

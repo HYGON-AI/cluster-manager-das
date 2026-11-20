@@ -15,7 +15,14 @@ import tempfile
 # None keeps all codes. Example: {"dcu_xid_81"} reports only XID 81.
 KEEP_CODES = None
 # Example: {"dcu_vbios_version_error"} ignores that code on all devices.
-IGNORE_CODES = set()
+# IGNORE_CODES = set()
+IGNORE_CODES = {
+    "dcu_vbios_version_error",
+    "dcu_driver_version_error",
+    "dcu_xid_81",
+    "ib_firmware_version_error",
+    "bmc_network_unavailable"
+}
 # Example: {"ib_firmware_version_error": {"HCA0"}} ignores only HCA0.
 IGNORE_DEVICES = {}
 

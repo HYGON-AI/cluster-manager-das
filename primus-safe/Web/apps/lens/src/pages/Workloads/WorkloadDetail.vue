@@ -117,11 +117,11 @@
                 </div>
                 <div class="detail-item">
                   <label>Start Time</label>
-                  <span>{{ detailData?.startTime ? dayjs(detailData.startTime * 1000).format('YYYY-MM-DD HH:mm:ss') : '-' }}</span>
+                  <span>{{ detailData?.startTime ? formatDisplayTime(detailData.startTime * 1000, 'YYYY-MM-DD HH:mm:ss') : '-' }}</span>
                 </div>
                 <div class="detail-item">
                   <label>End Time</label>
-                  <span>{{ detailData?.endTime ? dayjs(detailData.endTime * 1000).format('YYYY-MM-DD HH:mm:ss') : '-' }}</span>
+                  <span>{{ detailData?.endTime ? formatDisplayTime(detailData.endTime * 1000, 'YYYY-MM-DD HH:mm:ss') : '-' }}</span>
                 </div>
                 <div class="detail-item">
                   <label>Duration</label>
@@ -176,6 +176,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import {computed, onMounted, ref, onBeforeUnmount} from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'

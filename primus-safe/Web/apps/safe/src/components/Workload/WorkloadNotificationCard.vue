@@ -37,7 +37,7 @@
         <span class="ml-2 text-sm text-gray-500">{{ $t('native_zh.28bf227b9b') }}</span>
       </el-form-item>
       <el-form-item v-if="notificationStatus?.lastDeliveryAt" :label="$t('native_zh.2187d92802')">
-        {{ notificationStatus.lastDelivery || '-' }} · {{ notificationStatus.lastDeliveryAt }}
+        {{ notificationStatus.lastDelivery || '-' }} · {{ formatDisplayTime(notificationStatus.lastDeliveryAt) }}（UTC+8）
       </el-form-item>
       <el-form-item v-if="notificationStatus?.editable">
         <el-button type="primary" :loading="notificationSaving" @click="saveNotification">{{ $t('native_zh.fadf24dbc5') }}</el-button>
@@ -55,6 +55,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { uiText as localizeUiText } from '@/i18n/locale'
+import { formatDisplayTime } from '@/utils/displayTime'
 import {
   createTrainingNotificationTest,
   disableTrainingNotification,

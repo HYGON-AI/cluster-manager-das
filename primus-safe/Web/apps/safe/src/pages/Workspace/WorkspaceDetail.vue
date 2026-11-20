@@ -49,7 +49,7 @@
       <el-descriptions-item :label="$t('workspace.pages_workspace_workspacedetail.creation_5afe575e')">
         {{
           detailData.creationTime
-            ? dayjs(detailData.creationTime).format('YYYY-MM-DD HH:mm:ss')
+            ? formatDisplayTime(detailData.creationTime, 'YYYY-MM-DD HH:mm:ss')
             : '-'
         }}
       </el-descriptions-item>
@@ -361,6 +361,8 @@
   />
 </template>
 <script lang="ts" setup>
+import { formatDisplayTime } from '@/utils/displayTime'
+
 import { getWorkspaceDetail, getNodesList, type NodesParams, NODE_PHASE } from '@/services'
 import { onMounted, ref, computed, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
