@@ -1,0 +1,2412 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package dispatcher
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/klog/v2"
+	"k8s.io/utils/pointer"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/apikey"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
+	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
+	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
+	commonfaults "github.com/HYGON-AI-DAS/SAFE/common/pkg/faults"
+	commonutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/utils"
+	commonworkload "github.com/HYGON-AI-DAS/SAFE/common/pkg/workload"
+	"github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/syncer"
+	jobutils "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/utils"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/maps"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/sets"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/stringutil"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/timeutil"
+)
+
+const (
+	SharedMemoryVolume = "shared-memory"
+	Launcher           = "/bin/sh /shared-data/launcher.sh"
+	workloadUIDLabel   = "primus-safe.io/workload-uid"
+
+	sandboxAuthPublicKeyEnvName = "ENVD_AUTH_PUBLIC_KEY"
+	sandboxSecretPublicPemKey   = "public.pem"
+)
+
+// initializeObject modifies various aspects of a Kubernetes object during workload creation.
+// It applies labels, node selectors, container configurations, volumes, and other settings.
+// based on the admin workload specification and workspace configuration.
+func initializeObject(obj *unstructured.Unstructured,
+	workload *v1.Workload, workspace *v1.Workspace, resourceSpec *v1.ResourceSpec, resourceId int,
+	nhcConfig *primusBenchNHCConfig) error {
+	if len(resourceSpec.PrePaths) > 0 {
+		_, found, err := jobutils.NestedField(obj.Object, resourceSpec.PrePaths)
+		if err != nil || !found {
+			return nil
+		}
+	}
+
+	var err error
+	templatePath := resourceSpec.TemplatePath()
+	podSpec := getPodSpec(workload)
+
+	path := buildPodSpecPath(templatePath, podSpec,
+		"affinity", "nodeAffinity", "requiredDuringSchedulingIgnoredDuringExecution", "nodeSelectorTerms")
+	if err = modifyRequiredNodeAffinity(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify nodeSelectorTerms: %v", err.Error())
+	}
+	if v1.IsRetryingOnOriginal(workload) || v1.GetNodesAffinity(workload) == common.NodesAffinityPreferred {
+		path = buildPodSpecPath(templatePath, podSpec,
+			"affinity", "nodeAffinity", "preferredDuringSchedulingIgnoredDuringExecution")
+		if err = modifyPreferredNodeAffinity(obj, workload, path); err != nil {
+			return fmt.Errorf("failed to modify preferredNodeAffinity: %v", err.Error())
+		}
+	}
+	if v1.IsRequireNodeSpread(workload) {
+		path = buildPodSpecPath(templatePath, podSpec,
+			"affinity", "podAntiAffinity", "requiredDuringSchedulingIgnoredDuringExecution")
+		if err = modifyPodAntiAffinity(obj, workload, path); err != nil {
+			return fmt.Errorf("failed to modify podAntiAffinity: %v", err.Error())
+		}
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "containers")
+	if err = modifyContainers(obj, workload, workspace, path, resourceId); err != nil {
+		return fmt.Errorf("failed to modify main container: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "volumes")
+	if err = modifyVolumes(obj, workload, workspace, path); err != nil {
+		return fmt.Errorf("failed to modify volumes: %v", err.Error())
+	}
+	// Mirror the persistent shared-filesystem mounts onto the pod's init
+	// containers so a Docker daemon running as an init container (the CICD dind
+	// sidecar) can resolve `docker run -v <path>` bind mounts. The matching
+	// pod-level volumes were just added by modifyVolumes; only the volumeMounts
+	// need to be applied here. This is a no-op for kinds without init containers.
+	path = buildPodSpecPath(templatePath, podSpec, "initContainers")
+	if err = modifyInitContainerVolumeMounts(obj, workload, workspace, path); err != nil {
+		return fmt.Errorf("failed to modify init containers: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "imagePullSecrets")
+	if err = modifyImageSecrets(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify image secrets: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "priorityClassName")
+	if err = modifyPriorityClass(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify priority: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "serviceAccountName")
+	if err = modifyServiceAccountName(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify sa: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "automountServiceAccountToken")
+	if err = modifyAutomountServiceAccountToken(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify service-account token mounting: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "securityContext")
+	if err = modifyGuidedPrimusBenchPodSecurity(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify guided PrimusBench pod security: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "hostNetwork")
+	if err = modifyHostNetwork(obj, workload, path, resourceId); err != nil {
+		return fmt.Errorf("failed to modify host network: %v", err.Error())
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "tolerations")
+	if err = modifyTolerations(obj, workload, path); err != nil {
+		return fmt.Errorf("failed to modify tolerations: %v", err.Error())
+	}
+	if commonworkload.IsApplication(workload) {
+		path = []string{"spec", "strategy"}
+		if err = modifyStrategy(obj, workload, path); err != nil {
+			return fmt.Errorf("failed to modify strategy: %v", err.Error())
+		}
+		path = []string{"spec", "selector"}
+		if err = modifySelector(obj, workload, path); err != nil {
+			return fmt.Errorf("failed to modify selector: %v", err.Error())
+		}
+	}
+	if err = modifyHostPid(obj, workload, templatePath); err != nil {
+		return fmt.Errorf("failed to modify by opsjob: %v", err.Error())
+	}
+	if err = sanitizeGuidedPrimusBenchPod(obj, workload, templatePath); err != nil {
+		return fmt.Errorf("failed to sanitize guided PrimusBench pod: %v", err.Error())
+	}
+	if err = injectPrimusBenchNHC(obj, workload, resourceSpec, resourceId, nhcConfig); err != nil {
+		return fmt.Errorf("failed to inject guided PrimusBench NHC: %v", err.Error())
+	}
+	return nil
+}
+
+// modifyRequiredNodeAffinity updates node selector terms in the object's node affinity configuration.
+// It adds custom match expressions based on the workload specification.
+func modifyRequiredNodeAffinity(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	nodeSelectorTerms, _, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	expression := buildRequiredMatchExpression(workload)
+	if len(expression) == 0 {
+		return nil
+	}
+	if len(nodeSelectorTerms) == 0 {
+		expressions := make(map[string]interface{})
+		expressions["matchExpressions"] = expression
+		nodeSelectorTerms = append(nodeSelectorTerms, expressions)
+	} else {
+		matchExpressions := nodeSelectorTerms[0].(map[string]interface{})
+		objs, ok := matchExpressions["matchExpressions"]
+		if ok {
+			expressions := objs.([]interface{})
+			expressions = append(expressions, expression...)
+			matchExpressions["matchExpressions"] = expressions
+		} else {
+			matchExpressions["matchExpressions"] = []interface{}{expression}
+		}
+	}
+	if err = jobutils.SetNestedField(obj.Object, nodeSelectorTerms, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// dispatchNodeReadTimeout bounds the best-effort DB read for previous-dispatch
+// nodes so dispatching never blocks on the database.
+const dispatchNodeReadTimeout = 5 * time.Second
+
+// platformKeyReadTimeout bounds the best-effort DB read for user platform keys.
+const platformKeyReadTimeout = 5 * time.Second
+
+// platformKeyForUser returns the plaintext platform API key for the workload owner.
+// Best-effort: returns empty string when DB is disabled, the client is unavailable,
+// or lookup/creation fails.
+func platformKeyForUser(workload *v1.Workload) string {
+	if !commonconfig.IsDBEnable() {
+		return ""
+	}
+	userId := v1.GetUserId(workload)
+	if userId == "" {
+		return ""
+	}
+	db := dbclient.NewClient()
+	if db == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), platformKeyReadTimeout)
+	defer cancel()
+	key, err := apikey.GetOrCreatePlatformKey(ctx, db, userId, v1.GetUserName(workload))
+	if err != nil {
+		klog.ErrorS(err, "failed to get/create platform key for workload env",
+			"userId", userId, "workload", workload.Name)
+		return ""
+	}
+	return key
+}
+
+// platformKeyForUserFn is a seam so tests can stub the platform key lookup by
+// assignment. gomonkey cannot reliably re-patch the cross-package apikey/db
+// chain across many tests in a single package run, which made env-injection
+// tests flaky; a package var override is deterministic.
+var platformKeyForUserFn = platformKeyForUser
+
+// dispatchNodesAt returns the admin nodes assigned at the given dispatch index,
+// preferring the DB workload_dispatch_node table and falling back to the etcd
+// Status.Nodes. Best-effort: a missing db client (e.g. DB disabled) or any query
+// error falls back to Status.Nodes.
+func dispatchNodesAt(workload *v1.Workload, idx int) []string {
+	if idx < 0 {
+		return nil
+	}
+	if commonconfig.IsDBEnable() {
+		if db := dbclient.NewClient(); db != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), dispatchNodeReadTimeout)
+			defer cancel()
+			if rows, err := db.ListWorkloadDispatchNodes(ctx, workload.Name); err == nil && len(rows) > 0 {
+				all := dbclient.DispatchNodesToV1(rows)
+				if idx < len(all) {
+					return all[idx]
+				}
+				return nil
+			}
+		}
+	}
+	if idx < len(workload.Status.Nodes) {
+		return workload.Status.Nodes[idx]
+	}
+	return nil
+}
+
+// modifyPreferredNodeAffinity adds preferredDuringSchedulingIgnoredDuringExecution to prefer
+// nodes from the previous dispatch attempt. This helps workloads to be rescheduled on the same nodes.
+func modifyPreferredNodeAffinity(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	var nodes []string
+	if v1.GetNodesAffinity(workload) == common.NodesAffinityPreferred {
+		nodes = commonworkload.GetSpecifiedNodes(workload)
+	} else if v1.IsRetryingOnOriginal(workload) {
+		dispatchCnt := v1.GetWorkloadDispatchCnt(workload)
+		if dispatchCnt > 0 {
+			nodes = dispatchNodesAt(workload, dispatchCnt-1)
+		}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+
+	// Convert node names to interface slice
+	nodeValues := make([]interface{}, len(nodes))
+	for i, node := range nodes {
+		nodeValues[i] = node
+	}
+	preferredTerm := map[string]interface{}{
+		"weight": int64(100),
+		"preference": map[string]interface{}{
+			"matchExpressions": []interface{}{
+				map[string]interface{}{
+					"key":      v1.K8sHostName,
+					"operator": "In",
+					"values":   nodeValues,
+				},
+			},
+		},
+	}
+
+	preferredTerms, _, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	preferredTerms = append(preferredTerms, preferredTerm)
+	return jobutils.SetNestedField(obj.Object, preferredTerms, path)
+}
+
+// modifyPodAntiAffinity adds pod anti-affinity configuration to spread pods across nodes.
+// It configures requiredDuringSchedulingIgnoredDuringExecution with topology key kubernetes.io/hostname.
+func modifyPodAntiAffinity(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	podAntiAffinityTerms, _, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	antiAffinityTerm := map[string]interface{}{
+		"labelSelector": map[string]interface{}{
+			"matchLabels": map[string]interface{}{
+				v1.WorkloadIdLabel: workload.Name,
+			},
+		},
+		"topologyKey": "kubernetes.io/hostname",
+	}
+	podAntiAffinityTerms = append(podAntiAffinityTerms, antiAffinityTerm)
+	if err = jobutils.SetNestedField(obj.Object, podAntiAffinityTerms, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyContainers configures the containers of a workload with environment variables,
+// volume mounts, security context, ports, and health checks based on the workload specification.
+func modifyContainers(obj *unstructured.Unstructured,
+	workload *v1.Workload, workspace *v1.Workspace, path []string, resourceId int) error {
+	containers, found, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if !found || len(containers) == 0 {
+		return fmt.Errorf("failed to find container with path: %v", path)
+	}
+
+	env := buildEnvironment(workload, workspace, resourceId)
+	mainContainerName := commonworkload.GetMainContainer(workload, workload.Spec.Kind, resourceId)
+	for i := range containers {
+		container := containers[i].(map[string]interface{})
+		modifyEnv(container, env, commonworkload.IsEnabledHostNetwork(workload, resourceId))
+		if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
+			workload.Labels["primus-safe.io/primusbench-role"] == "model" &&
+			workload.Spec.Resources[resourceId].HasGpu() {
+			// The resource role carries the allocation per node, even for a multi-node group.
+			container["env"], err = upsertPrimusBenchEnv(container["env"].([]interface{}),
+				"NPROC_PER_NODE", workload.Spec.Resources[resourceId].GPU)
+			if err != nil {
+				return err
+			}
+		}
+		modifyVolumeMounts(container, workload, workspace, resourceId)
+		modifyPrivilegedSecurity(container, workload)
+		name := jobutils.NestedStringSilently(container, []string{"name"})
+		if name == mainContainerName {
+			if workload.Spec.JobPort > 0 {
+				newPorts := buildPorts(workload)
+				if existingPorts, ok := container["ports"].([]interface{}); ok {
+					container["ports"] = append(existingPorts, newPorts...)
+				} else {
+					container["ports"] = newPorts
+				}
+			}
+			if healthz := buildHealthCheck(workload.Spec.Liveness); healthz != nil {
+				container["livenessProbe"] = healthz
+			}
+			if healthz := buildHealthCheck(workload.Spec.Readiness); healthz != nil {
+				container["readinessProbe"] = healthz
+			}
+		}
+	}
+	if err = jobutils.SetNestedField(obj.Object, containers, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyEnv updates environment variables in the main container.
+// It handles special network interface names when host networking is not enabled.
+func modifyEnv(container map[string]interface{}, envs []interface{}, isHostNetwork bool) {
+	if len(envs) == 0 && isHostNetwork {
+		return
+	}
+	var currentEnv []interface{}
+	envObjs, ok := container["env"]
+	if ok {
+		currentEnv = envObjs.([]interface{})
+	}
+
+	currentNameSet := sets.NewSet()
+	for i := range currentEnv {
+		envObj := currentEnv[i].(map[string]interface{})
+		name, ok := envObj["name"]
+		if !ok {
+			continue
+		}
+		nameStr := name.(string)
+		currentNameSet.Insert(nameStr)
+		if !isHostNetwork {
+			if stringutil.StrCaseEqual(nameStr, "NCCL_SOCKET_IFNAME") ||
+				stringutil.StrCaseEqual(nameStr, "GLOO_SOCKET_IFNAME") {
+				envObj["value"] = "eth0"
+			}
+		}
+	}
+	for i := range envs {
+		envObj := envs[i].(map[string]interface{})
+		name, ok := envObj["name"]
+		if !ok {
+			continue
+		}
+		nameStr := name.(string)
+		if currentNameSet.Has(nameStr) {
+			continue
+		}
+		currentEnv = append(currentEnv, envs[i])
+	}
+	container["env"] = currentEnv
+}
+
+// modifyVolumeMounts configures volume mounts for the container based on workspace and workload specifications.
+// It includes shared memory volumes, workspace volumes, host path volumes and secret with default-type of workload.
+func modifyVolumeMounts(container map[string]interface{}, workload *v1.Workload, workspace *v1.Workspace, resourceId int) {
+	var volumeMounts []interface{}
+	volumeMountObjs, ok := container["volumeMounts"]
+	if ok {
+		volumeMounts = volumeMountObjs.([]interface{})
+	}
+
+	if workload.Spec.Resources[resourceId].SharedMemory != "" {
+		volumeMounts = append(volumeMounts, buildVolumeMount(SharedMemoryVolume, "/dev/shm", "",
+			"", false, false))
+	}
+
+	volumeMounts = append(volumeMounts, buildPersistentVolumeMounts(workload, workspace)...)
+
+	for _, secret := range workload.Spec.Secrets {
+		if secret.Type != v1.SecretGeneral {
+			continue
+		}
+		mountPath := fmt.Sprintf("%s/%s", common.SecretPath, secret.Id)
+		volumeMount := buildVolumeMount(secret.Id, mountPath, "", "", true, false)
+		volumeMounts = append(volumeMounts, volumeMount)
+	}
+	container["volumeMounts"] = volumeMounts
+}
+
+// buildPersistentVolumeMounts returns the volume mounts for the persistent
+// shared filesystems attached to a workload: workspace PVC/hostPath volumes
+// and Spec.Hostpath entries. It mirrors the persistent subset of
+// modifyVolumeMounts (the ephemeral /dev/shm mount and secrets are omitted) and
+// deliberately reuses the same volume-name id generation so the mounts it
+// produces match the pod-level volumes added by modifyVolumes exactly. It is
+// shared between the main containers (modifyVolumeMounts) and the init
+// containers (modifyInitContainerVolumeMounts) so both see the same persistent
+// bind-mount sources.
+func buildPersistentVolumeMounts(workload *v1.Workload, workspace *v1.Workspace) []interface{} {
+	var volumeMounts []interface{}
+	maxId := 0
+	if workspace != nil && v1.IsEnableWorkspaceStorage(workload) {
+		for _, vol := range workspace.Spec.Volumes {
+			readonly := false
+			if vol.AccessMode == corev1.ReadOnlyMany {
+				readonly = true
+			}
+			if vol.Id > maxId {
+				maxId = vol.Id
+			}
+			if vol.MountPath != "" {
+				volumeMount := buildVolumeMount(vol.GenFullVolumeId(), vol.MountPath, vol.SubPath,
+					v1.GetUserId(workload), readonly, vol.EnableUserDir)
+				volumeMounts = append(volumeMounts, volumeMount)
+			}
+		}
+	}
+	for _, hostpath := range workload.Spec.Hostpath {
+		maxId++
+		volumeName := v1.GenFullVolumeId(v1.HOSTPATH, maxId)
+		volumeMount := buildVolumeMount(volumeName, hostpath, "", "",
+			commonworkload.IsSandBox(workload), false)
+		volumeMounts = append(volumeMounts, volumeMount)
+	}
+	return volumeMounts
+}
+
+// modifyInitContainerVolumeMounts mirrors the persistent shared-filesystem
+// volume mounts onto every init container in the pod. On containerized (dind /
+// Docker-out-of-Docker) CICD runners the Docker daemon runs as an init
+// container (the dind sidecar) and resolves `docker run -v <host-path>:<ctr>`
+// bind mounts against its own filesystem. The dispatcher injects
+// workspace/hostPath volumes into spec.containers and pod-level spec.volumes
+// but not into spec.initContainers, so without this the daemon cannot see
+// /apps, /wekafs, JuiceFS, etc. and bind mounts silently resolve to empty
+// directories.
+//
+// The matching pod-level volumes are added by modifyVolumes; here we only add
+// the volumeMounts. Ephemeral mounts (/dev/shm) and secrets are intentionally
+// skipped — the daemon does not need them. Kinds without init containers are a
+// no-op. Duplicate mounts are not de-duplicated: the API server will reject the
+// pod so the misconfiguration surfaces loudly instead of being masked.
+func modifyInitContainerVolumeMounts(obj *unstructured.Unstructured,
+	workload *v1.Workload, workspace *v1.Workspace, path []string) error {
+	initContainers, found, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return nil
+	}
+	persistentMounts := buildPersistentVolumeMounts(workload, workspace)
+	if len(persistentMounts) == 0 {
+		return nil
+	}
+	for i := range initContainers {
+		c, ok := initContainers[i].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		var volumeMounts []interface{}
+		if existing, ok := c["volumeMounts"].([]interface{}); ok {
+			volumeMounts = existing
+		}
+		volumeMounts = append(volumeMounts, persistentMounts...)
+		c["volumeMounts"] = volumeMounts
+		initContainers[i] = c
+	}
+	return jobutils.SetNestedField(obj.Object, initContainers, path)
+}
+
+// modifyVolumes adds volume definitions to the Kubernetes object based on workspace and workload specifications.
+func modifyVolumes(obj *unstructured.Unstructured, workload *v1.Workload, workspace *v1.Workspace, path []string) error {
+	volumes, _, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+
+	maxId := 0
+	hasNewVolume := false
+	if workspace != nil && v1.IsEnableWorkspaceStorage(workload) {
+		for _, vol := range workspace.Spec.Volumes {
+			if vol.Id > maxId {
+				maxId = vol.Id
+			}
+			volumeName := vol.GenFullVolumeId()
+			var volume interface{}
+			if vol.Type == v1.HOSTPATH {
+				volume = buildHostPathVolume(volumeName, vol.HostPath, "Directory")
+			} else {
+				volume = buildPvcVolume(volumeName)
+			}
+			volumes = append(volumes, volume)
+			hasNewVolume = true
+		}
+	}
+	for _, hostpath := range workload.Spec.Hostpath {
+		maxId++
+		volumeName := v1.GenFullVolumeId(v1.HOSTPATH, maxId)
+		volumes = append(volumes, buildHostPathVolume(volumeName, hostpath, "Directory"))
+		hasNewVolume = true
+	}
+	for _, secret := range workload.Spec.Secrets {
+		if secret.Type == v1.SecretGeneral {
+			volumes = append(volumes, buildSecretVolume(secret.Id))
+			hasNewVolume = true
+		}
+	}
+	if !hasNewVolume {
+		return nil
+	}
+	if err = jobutils.SetNestedField(obj.Object, volumes, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyImageSecrets adds image pull secrets to the Kubernetes object based on workload configuration.
+func modifyImageSecrets(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	secrets, _, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if len(workload.Spec.Secrets) == 0 {
+		return nil
+	}
+	for _, s := range workload.Spec.Secrets {
+		if s.Type == v1.SecretImage {
+			secrets = append(secrets, buildImageSecret(s.Id))
+		}
+	}
+	if err = jobutils.SetNestedField(obj.Object, secrets, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyPrivilegedSecurity configures the security context for OpsJob operations and privileged workloads.
+// For OpsJob types, runs as root user. For privileged workloads, also sets privileged mode.
+func modifyPrivilegedSecurity(container map[string]interface{}, workload *v1.Workload) {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+		model := workload.Labels["primus-safe.io/primusbench-role"] == "model"
+		container["securityContext"] = map[string]interface{}{
+			"privileged":               !model,
+			"runAsNonRoot":             false,
+			"runAsUser":                int64(0),
+			"runAsGroup":               int64(0),
+			"allowPrivilegeEscalation": !model,
+			"capabilities": map[string]interface{}{
+				// These are the three additions used by the cluster's working
+				// HCU workloads; Docker's default capability set is retained.
+				"add": []interface{}{"IPC_LOCK", "SYS_PTRACE", "SYS_RESOURCE"},
+			},
+		}
+		return
+	}
+	if v1.GetOpsJobType(workload) == "" && !v1.IsPrivileged(workload) {
+		return
+	}
+	// run as root
+	securityContext := map[string]interface{}{
+		"runAsUser":  int64(0),
+		"runAsGroup": int64(0),
+	}
+	if v1.IsPrivileged(workload) {
+		securityContext["privileged"] = true
+	}
+	container["securityContext"] = securityContext
+}
+
+// modifyPriorityClass sets the priority class for the workload based on its specification.
+func modifyPriorityClass(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	priorityClass := commonworkload.GeneratePriorityClass(workload)
+	if err := jobutils.SetNestedField(obj.Object, priorityClass, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyServiceAccountName sets the service account name for the workload based on its specification.
+func modifyServiceAccountName(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	if v1.GetOpsJobType(workload) == string(v1.OpsJobCDType) {
+		if err := jobutils.SetNestedField(obj.Object, common.PrimusSafeName, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// modifyAutomountServiceAccountToken prevents guided benchmark Pods from
+// receiving Kubernetes API credentials. Benchmarks do not call the API.
+func modifyAutomountServiceAccountToken(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) != v1.TrueStr {
+		return nil
+	}
+	return jobutils.SetNestedField(obj.Object, false, path)
+}
+
+// modifyGuidedPrimusBenchPodSecurity grants only the pre-provisioned results
+// directory group and the target HCU cluster's video-device group (gid 44).
+// supplementalGroupsPolicy=Strict prevents image-defined groups from being
+// merged into the process credentials on Kubernetes 1.31+.
+func modifyGuidedPrimusBenchPodSecurity(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) != v1.TrueStr {
+		return nil
+	}
+	securityContext := map[string]interface{}{
+		"runAsNonRoot":             false,
+		"runAsUser":                int64(0),
+		"runAsGroup":               int64(0),
+		"fsGroup":                  int64(1056),
+		"supplementalGroups":       []interface{}{int64(44), int64(1056)},
+		"supplementalGroupsPolicy": "Strict",
+	}
+	return jobutils.SetNestedField(obj.Object, securityContext, path)
+}
+
+// sanitizeGuidedPrimusBenchPod removes generic-template helpers that expand
+// the benchmark's authority. Workspace volumes added by modifyVolumes are
+// retained; only the known preprocess and host /var/log volumes are removed.
+func sanitizeGuidedPrimusBenchPod(obj *unstructured.Unstructured, workload *v1.Workload, templatePath []string) error {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) != v1.TrueStr {
+		return nil
+	}
+	podSpec := getPodSpec(workload)
+	initPath := buildPodSpecPath(templatePath, podSpec, "initContainers")
+	unstructured.RemoveNestedField(obj.Object, initPath...)
+	model := workload.Labels["primus-safe.io/primusbench-role"] == "model"
+	blocked := map[string]struct{}{"shared-data": {}, "varlog": {}}
+	if model {
+		blocked["primusbench-host-ssh"] = struct{}{}
+		for _, field := range []string{"hostPID", "hostIPC", "automountServiceAccountToken"} {
+			if err := jobutils.SetNestedField(obj.Object, false, buildPodSpecPath(templatePath, podSpec, field)); err != nil {
+				return err
+			}
+		}
+	}
+	volumePath := buildPodSpecPath(templatePath, podSpec, "volumes")
+	volumes, found, err := jobutils.NestedSlice(obj.Object, volumePath)
+	if err != nil {
+		return err
+	}
+	if found {
+		filtered := make([]interface{}, 0, len(volumes))
+		for _, raw := range volumes {
+			volume, ok := raw.(map[string]interface{})
+			name, _ := volume["name"].(string)
+			if ok {
+				if _, remove := blocked[name]; remove {
+					continue
+				}
+			}
+			filtered = append(filtered, raw)
+		}
+		if err = jobutils.SetNestedField(obj.Object, filtered, volumePath); err != nil {
+			return err
+		}
+	}
+	if !model {
+		sshSecret := strings.TrimSpace(workload.Spec.Env["PRIMUSBENCH_HOST_SSH_SECRET"])
+		if sshSecret == "" {
+			sshSecret = "primus-safe-ssh-proxy"
+		}
+		volumes = append(volumes, map[string]interface{}{"name": "primusbench-host-ssh", "secret": map[string]interface{}{"secretName": sshSecret, "defaultMode": int64(0440)}})
+		if err = jobutils.SetNestedField(obj.Object, volumes, volumePath); err != nil {
+			return err
+		}
+	}
+	containerPath := buildPodSpecPath(templatePath, podSpec, "containers")
+	containers, _, err := jobutils.NestedSlice(obj.Object, containerPath)
+	if err != nil {
+		return err
+	}
+	for i, raw := range containers {
+		container, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		mounts, _ := container["volumeMounts"].([]interface{})
+		if !model {
+			mounts = append(mounts, map[string]interface{}{"name": "primusbench-host-ssh", "mountPath": "/run/primusbench-ssh", "readOnly": true})
+		}
+		filtered := make([]interface{}, 0, len(mounts))
+		for _, mountRaw := range mounts {
+			mount, ok := mountRaw.(map[string]interface{})
+			name, _ := mount["name"].(string)
+			if ok {
+				if _, remove := blocked[name]; remove {
+					continue
+				}
+			}
+			filtered = append(filtered, mountRaw)
+		}
+		container["volumeMounts"] = filtered
+		// Guided PrimusBench must override generic chart network defaults.
+		// The cluster exposes eth0 for TCP/Gloo and shca_0..shca_3 for NCCL RDMA.
+		var envs []interface{}
+		if rawEnv, ok := container["env"].([]interface{}); ok {
+			envs = rawEnv
+		}
+		for _, setting := range []struct{ name, value string }{
+			{name: "NCCL_SOCKET_IFNAME", value: primusBenchSocketIfname},
+			{name: "GLOO_SOCKET_IFNAME", value: primusBenchGLOOSocketIfname},
+			{name: "NCCL_IB_HCA", value: primusBenchIBHCA},
+			{name: "NCCL_IB_GID_INDEX", value: primusBenchIBGIDIndex},
+			{name: "IP_INTERFACE", value: primusBenchSocketIfname},
+		} {
+			var err error
+			envs, err = upsertPrimusBenchEnv(envs, setting.name, setting.value)
+			if err != nil {
+				return err
+			}
+		}
+		container["env"] = envs
+		containers[i] = container
+	}
+	if err := jobutils.SetNestedField(obj.Object, containers, containerPath); err != nil {
+		return err
+	}
+	return injectPrimusBenchModelRuntime(obj, workload, templatePath)
+}
+
+// modifyHostNetwork enables or disables host networking based on workload rdma-resource.
+func modifyHostNetwork(obj *unstructured.Unstructured, workload *v1.Workload, path []string, resourceId int) error {
+	isEnableHostNetwork := commonworkload.IsEnabledHostNetwork(workload, resourceId)
+	if err := jobutils.SetNestedField(obj.Object, isEnableHostNetwork, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyHostPid configures host PID and IPC settings for OpsJob preflight operations.
+func modifyHostPid(obj *unstructured.Unstructured, workload *v1.Workload, templatePath []string) error {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
+		workload.Labels["primus-safe.io/primusbench-role"] == "model" {
+		return nil
+	}
+	guidedChecks := v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr &&
+		workload.Labels["primus-safe.io/primusbench-role"] == "checks"
+	if !v1.IsPrivileged(workload) && !guidedChecks {
+		return nil
+	}
+	podSpec := getPodSpec(workload)
+	path := buildPodSpecPath(templatePath, podSpec, "hostPID")
+	if err := jobutils.SetNestedField(obj.Object, true, path); err != nil {
+		return err
+	}
+	path = buildPodSpecPath(templatePath, podSpec, "hostIPC")
+	if err := jobutils.SetNestedField(obj.Object, true, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyStrategy configures deployment update strategy for Deployment workloads.
+func modifyStrategy(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	if workload.SpecKind() != common.DeploymentKind {
+		return nil
+	}
+	rollingUpdate := buildStrategy(workload)
+	if len(rollingUpdate) == 0 {
+		return nil
+	}
+	if err := jobutils.SetNestedField(obj.Object, rollingUpdate, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifySelector sets the selector for service objects to match the workload.
+func modifySelector(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	selector := buildSelector(workload)
+	if len(selector) == 0 {
+		return nil
+	}
+	if err := jobutils.SetNestedField(obj.Object, selector, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// modifyTolerations adds tolerations to tolerate all taints when IsTolerateAll is enabled or tolerate sticky node taints
+func modifyTolerations(obj *unstructured.Unstructured, workload *v1.Workload, path []string) error {
+	if !workload.Spec.IsTolerateAll && !v1.IsRetryingOnOriginal(workload) {
+		return nil
+	}
+	var tolerations []interface{}
+	if workload.Spec.IsTolerateAll {
+		tolerations = []interface{}{
+			map[string]interface{}{
+				"operator": "Exists",
+			},
+		}
+	} else {
+		taintKey := commonfaults.GenerateTaintKey(v1.StickyNodesMonitorId)
+		tolerations = []interface{}{
+			map[string]interface{}{
+				"key":      taintKey,
+				"operator": "Equal",
+				"value":    workload.Name,
+			},
+		}
+	}
+	if err := jobutils.SetNestedField(obj.Object, tolerations, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// buildCommands constructs the command array for executing the workload entry point.
+func buildCommands(workload *v1.Workload, id int) []interface{} {
+	entryPoint := buildEntryPoint(workload, id)
+	if entryPoint == "" {
+		return nil
+	}
+	if commonworkload.IsRayJob(workload) {
+		return []interface{}{entryPoint}
+	}
+	// Only launcher workloads: exec so launcher.sh becomes PID 1 (see launcher.sh). CICD and
+	// other raw shell entrypoints must stay plain -c without exec to preserve multi-command scripts.
+	if workload.SpecKind() == common.CICDScaleRunnerSetKind {
+		return []interface{}{"/bin/sh", "-c", entryPoint}
+	}
+	return []interface{}{"/bin/sh", "-c", "exec " + entryPoint}
+}
+
+// buildEntryPoint constructs the command entry point for a workload.
+func buildEntryPoint(workload *v1.Workload, id int) string {
+	if len(workload.Spec.EntryPoints) <= id || workload.Spec.EntryPoints[id] == "" {
+		if id > 0 && commonworkload.IsRayJob(workload) {
+			return Launcher
+		}
+		return ""
+	}
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+		// Guided images contain their immutable entrypoint. Their Pod sanitizer
+		// deliberately removes the generic shared-data launcher and init helper.
+		// The generic launcher also decoded this API-level base64 field, so the
+		// direct path must preserve that one piece of launcher behavior.
+		return stringutil.Base64Decode(workload.Spec.EntryPoints[id])
+	}
+
+	result := ""
+	switch workload.SpecKind() {
+	case common.CICDScaleRunnerSetKind:
+		result = workload.Spec.EntryPoints[id]
+	default:
+		result = Launcher + " " + workload.Spec.EntryPoints[id]
+	}
+	return result
+}
+
+// launcherEntryPayload returns the argument after /shared-data/launcher.sh for launcher-style commands.
+// Accepts legacy "/bin/sh ..." and "exec /bin/bash ..." wrappers for rollout comparison.
+func launcherEntryPayload(ep string) (string, bool) {
+	const marker = "/shared-data/launcher.sh"
+	i := strings.Index(ep, marker)
+	if i < 0 {
+		return "", false
+	}
+	payload := strings.TrimSpace(ep[i+len(marker):])
+	payload = strings.Trim(payload, `'"`)
+	return payload, true
+}
+
+// entrypointsEqual compares two entrypoint strings, treating launcher-style
+// commands with quoted vs unquoted base64 payload as equivalent, and
+// treating legacy /bin/sh launcher prefix the same as /bin/bash.
+func entrypointsEqual(newEp, oldEp string) bool {
+	if newEp == oldEp {
+		return true
+	}
+	pNew, okNew := launcherEntryPayload(newEp)
+	pOld, okOld := launcherEntryPayload(oldEp)
+	if okNew && okOld {
+		return pNew == pOld
+	}
+	prefix := Launcher + " "
+	if strings.HasPrefix(newEp, prefix) && strings.HasPrefix(oldEp, prefix) {
+		newPayload := strings.Trim(strings.TrimPrefix(newEp, prefix), "'")
+		oldPayload := strings.Trim(strings.TrimPrefix(oldEp, prefix), "'")
+		return newPayload == oldPayload
+	}
+	return false
+}
+
+// buildObjectLabels creates a map of labels for object tracking.
+func buildObjectLabels(workload *v1.Workload) map[string]interface{} {
+	result := map[string]interface{}{
+		v1.WorkloadIdLabel:          getRootWorkloadId(workload),
+		v1.WorkloadDispatchCntLabel: buildDispatchCount(workload),
+	}
+	// Keep the Kubernetes UID on all job types so controllers can distinguish
+	// recreated workloads with the same user-visible name.
+	if workload.GetUID() != "" {
+		result["primus-safe.workload.uid"] = string(workload.GetUID())
+	}
+	for key, value := range workload.Labels {
+		if !strings.HasPrefix(key, v1.PrimusSafePrefix) {
+			result[key] = value
+		}
+	}
+	if v1.GetGroupId(workload) != "" {
+		result[v1.GroupIdLabel] = v1.GetGroupId(workload)
+	}
+	return result
+}
+
+// buildObjectAnnotations creates a map of annotations for object tracking.
+func buildObjectAnnotations(workload *v1.Workload) map[string]interface{} {
+	result := make(map[string]interface{})
+	for key, value := range workload.Annotations {
+		if !strings.HasPrefix(key, v1.PrimusSafePrefix) {
+			result[key] = value
+		}
+	}
+	if v1.GetUserName(workload) != "" {
+		result[v1.UserNameAnnotation] = v1.GetUserName(workload)
+	}
+	return result
+}
+
+// buildPodLabels creates a map of labels for pod of k8s object.
+func buildPodLabels(workload *v1.Workload) map[string]interface{} {
+	result := buildObjectLabels(workload)
+	result[v1.K8sObjectIdLabel] = workload.Name
+	return result
+}
+
+// buildPodAnnotations creates a map of annotations for pod of k8s object.
+func buildPodAnnotations(workload *v1.Workload, resourceId int) map[string]interface{} {
+	result := buildObjectAnnotations(workload)
+	result[v1.ResourceIdAnnotation] = strconv.Itoa(resourceId)
+	mainContainerName := commonworkload.GetMainContainer(workload, workload.SpecKind(), resourceId)
+	if mainContainerName != "" {
+		result[v1.MainContainerAnnotation] = mainContainerName
+	}
+	return result
+}
+
+// buildEnvironment creates environment variables for the workload container.
+func buildEnvironment(workload *v1.Workload, workspace *v1.Workspace, resourceId int) []interface{} {
+	var result []interface{}
+	if resourceId >= 0 && resourceId < len(workload.Spec.Resources) && workload.Spec.Resources[resourceId].HasGpu() {
+		if workload.GetEnv("AINIC_DRIVER_VERSION") != "" {
+			result = addEnvVar(result, workload, "NCCL_IB_GID_INDEX", "1")
+			result = addEnvVar(result, workload, "NCCL_DMABUF_ENABLE", "0")
+			result = addEnvVar(result, workload, "NCCL_MAX_P2P_CHANNELS", "56")
+			result = addEnvVar(result, workload, "NET_OPTIONAL_RECV_COMPLETION", "1")
+			result = addEnvVar(result, workload, "NCCL_IB_USE_INLINE", "1")
+			result = addEnvVar(result, workload, "RCCL_GDR_FLUSH_GPU_MEM_NO_RELAXED_ORDERING", "0")
+			result = addEnvVar(result, workload, "NCCL_GDR_FLUSH_DISABLE", "1")
+			result = addEnvVar(result, workload, "NCCL_IGNORE_CPU_AFFINITY", "1")
+			result = addEnvVar(result, workload, "LD_LIBRARY_PATH", "/opt/anp/build:/opt/rccl/build/release:/opt/rocm/lib")
+		} else {
+			gidIndex := "3"
+			if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+				gidIndex = primusBenchIBGIDIndex
+			}
+			result = addEnvVar(result, workload, "NCCL_IB_GID_INDEX", gidIndex)
+		}
+		result = addEnvVar(result, workload, "GPUS_PER_NODE", workload.Spec.Resources[resourceId].GPU)
+
+	}
+
+	if workload.Spec.IsSupervised {
+		result = addEnvVar(result, workload, "ENABLE_SUPERVISE", v1.TrueStr)
+		if commonconfig.GetWorkloadHangCheckInterval() > 0 {
+			result = addEnvVar(result, workload, "HANG_CHECK_INTERVAL",
+				strconv.Itoa(commonconfig.GetWorkloadHangCheckInterval()))
+		}
+	}
+	result = addEnvVar(result, workload, "WORKLOAD_ID", getRootWorkloadId(workload))
+	result = addEnvVar(result, workload, "MAIN_CONTAINER_NAME",
+		commonworkload.GetMainContainer(workload, workload.SpecKind(), resourceId))
+	result = addEnvVar(result, workload, "WORKLOAD_KIND", workload.SpecKind())
+	result = addEnvVar(result, workload, "WORKSPACE", workload.Spec.Workspace)
+	result = addEnvVar(result, workload, "SAFE_WORKSPACE", workload.Spec.Workspace)
+	result = addEnvVar(result, workload, "DISPLAY_NAME", v1.GetDisplayName(workload))
+	result = addEnvVar(result, workload, "DISPATCH_COUNT", strconv.Itoa(v1.GetWorkloadDispatchCnt(workload)+1))
+	// Inject the workload owner's identity + platform API key so non-CICD
+	// workloads (e.g. multi-node jobs) can authenticate downstream, mirroring
+	// updateCICDScaleSetEnvs. USER_ID is skipped if already set via Spec.Env;
+	// USER_APIKEY is best-effort (empty when DB/lookup is unavailable).
+	result = addEnvVar(result, workload, jobutils.UserIdEnv, v1.GetUserId(workload))
+	if commonworkload.IsCICD(workload) || workload.SpecKind() == common.UnifiedJobKind {
+		if platformKey := platformKeyForUserFn(workload); platformKey != "" {
+			result = addEnvVar(result, workload, jobutils.UserApiKeyEnv, platformKey)
+		}
+	}
+	if commonworkload.IsAuthoring(workload) {
+		result = addEnvVar(result, workload, jobutils.AdminControlPlaneEnv, v1.GetAdminControlPlane(workload))
+	}
+	if workspace != nil && v1.IsEnableWorkspaceStorage(workload) {
+		for _, vol := range workspace.Spec.Volumes {
+			if vol.EnableUserDir {
+				userDir := vol.MountPath + "/" + generateUserDir(v1.GetUserId(workload))
+				result = addEnvVar(result, workload, jobutils.UserDataEnv, userDir)
+				break
+			}
+		}
+	}
+	return result
+}
+
+func addEnvVar(result []interface{}, workload *v1.Workload, name, value string) []interface{} {
+	if len(workload.Spec.Env) > 0 {
+		if _, ok := workload.Spec.Env[name]; ok {
+			return result
+		}
+	}
+	return append(result, map[string]interface{}{
+		"name":  name,
+		"value": value,
+	})
+}
+
+// buildPorts constructs port definitions for the pytorch-job container.
+func buildPorts(workload *v1.Workload) []interface{} {
+	jobPort := map[string]interface{}{
+		"containerPort": int64(workload.Spec.JobPort),
+		"protocol":      "TCP",
+		"name":          common.PytorchJobPortName,
+	}
+	return []interface{}{jobPort}
+}
+
+// buildHealthCheck creates a health check probe configuration.
+func buildHealthCheck(healthz *v1.HealthCheck) map[string]interface{} {
+	if healthz == nil {
+		return nil
+	}
+	return map[string]interface{}{
+		"failureThreshold":    int64(healthz.FailureThreshold),
+		"initialDelaySeconds": int64(healthz.InitialDelaySeconds),
+		"periodSeconds":       int64(healthz.PeriodSeconds),
+		"httpGet": map[string]interface{}{
+			"path": healthz.Path,
+			"port": int64(healthz.Port),
+		},
+	}
+}
+
+// buildVolumeMount creates a volume mount definition.
+func buildVolumeMount(name, mountPath, subPath, userId string, readOnly, enableUserDir bool) interface{} {
+	userDir := generateUserDir(userId)
+	if enableUserDir {
+		if subPath == "" {
+			subPath = userDir
+		} else {
+			subPath += "/" + userDir
+		}
+		mountPath += "/" + userDir
+	}
+	volMount := map[string]interface{}{
+		"mountPath": mountPath,
+		"name":      name,
+		"readOnly":  readOnly,
+	}
+	if subPath != "" {
+		volMount["subPath"] = subPath
+	}
+	return volMount
+}
+
+// buildHostPathVolume creates a host path volume definition.
+func buildHostPathVolume(volumeName, hostPath, hostPathType string) interface{} {
+	return map[string]interface{}{
+		"hostPath": map[string]interface{}{
+			"path": hostPath,
+			"type": hostPathType,
+		},
+		"name": volumeName,
+	}
+}
+
+// buildPvcVolume creates a persistent volume claim volume definition.
+func buildPvcVolume(volumeName string) interface{} {
+	return map[string]interface{}{
+		"persistentVolumeClaim": map[string]interface{}{
+			"claimName": volumeName,
+		},
+		"name": volumeName,
+	}
+}
+
+// buildSecretVolume creates a volume definition for a Kubernetes secret.
+// This allows containers to mount the secret data as a volume.
+func buildSecretVolume(secretName string) interface{} {
+	return map[string]interface{}{
+		"secret": map[string]interface{}{
+			"secretName": secretName,
+		},
+		"name": secretName,
+	}
+}
+
+// buildRequiredMatchExpression creates node selector match expressions based on workload specifications.
+func buildRequiredMatchExpression(workload *v1.Workload) []interface{} {
+	var result []interface{}
+	if workload.Spec.Workspace != corev1.NamespaceDefault {
+		result = append(result, map[string]interface{}{
+			"key":      v1.WorkspaceIdLabel,
+			"operator": "In",
+			"values":   []interface{}{workload.Spec.Workspace},
+		})
+	}
+	for key, val := range workload.Spec.CustomerLabels {
+		var values []interface{}
+		parts := strings.Fields(val)
+		for i := range parts {
+			values = append(values, parts[i])
+		}
+		operator := "In"
+		if key == common.ExcludedNodes {
+			key = v1.K8sHostName
+			operator = "NotIn"
+		} else if key == v1.K8sHostName || key == common.SpecifiedNodes {
+			affinity, ok := workload.Annotations[v1.NodesAffinityAnnotation]
+			if ok && affinity != common.NodesAffinityRequired {
+				continue
+			}
+			key = v1.K8sHostName
+		}
+		result = append(result, map[string]interface{}{
+			"key":      key,
+			"operator": operator,
+			"values":   values,
+		})
+	}
+	return result
+}
+
+// buildSharedMemoryVolume creates an emptyDir volume with memory medium for shared memory.
+func buildSharedMemoryVolume(sizeLimit string) interface{} {
+	return map[string]interface{}{
+		"emptyDir": map[string]interface{}{
+			"medium":    string(corev1.StorageMediumMemory),
+			"sizeLimit": sizeLimit,
+		},
+		"name": SharedMemoryVolume,
+	}
+}
+
+// buildStrategy creates deployment strategy configuration.
+func buildStrategy(workload *v1.Workload) map[string]interface{} {
+	// Guard against nil Service: Workload.Spec.Service is *Service and
+	// many workload kinds (e.g. RayJob without an externally-exposed
+	// service) omit it entirely. Dereferencing a nil Service panics
+	// the workload controller's reconcile loop.
+	if workload == nil || workload.Spec.Service == nil {
+		return nil
+	}
+	keys := []string{"maxSurge", "maxUnavailable"}
+	rollingUpdate := make(map[string]interface{})
+	for _, key := range keys {
+		if v, ok := workload.Spec.Service.Extends[key]; ok && v != "" {
+			rollingUpdate[key] = v
+		}
+	}
+	if len(rollingUpdate) == 0 {
+		return nil
+	}
+	return map[string]interface{}{
+		"type":          "RollingUpdate",
+		"rollingUpdate": rollingUpdate,
+	}
+}
+
+// buildSelector creates label selector for matching pods.
+func buildSelector(workload *v1.Workload) map[string]interface{} {
+	return map[string]interface{}{
+		"matchLabels": map[string]interface{}{
+			v1.K8sObjectIdLabel: workload.Name,
+		},
+	}
+}
+
+// buildImageSecret creates an image pull secret reference.
+func buildImageSecret(secretId string) interface{} {
+	return map[string]interface{}{
+		"name": secretId,
+	}
+}
+
+// convertEnvsToStringMap extracts name-value pairs from environment variable definitions.
+func convertEnvsToStringMap(envs []interface{}) map[string]string {
+	result := make(map[string]string)
+	for _, e := range envs {
+		env, ok := e.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, ok := env["name"]
+		if !ok {
+			continue
+		}
+		value, ok := env["value"]
+		if !ok {
+			continue
+		}
+		result[name.(string)] = value.(string)
+	}
+	return result
+}
+
+// updateReplica updates the replica count in the unstructured object.
+func updateReplica(adminWorkload *v1.Workload,
+	obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, id int) error {
+	if len(resourceSpec.ReplicasPaths) == 0 {
+		return nil
+	}
+	replica := int64(adminWorkload.Spec.Resources[id].Replica)
+	path := resourceSpec.PrePaths
+	path = append(path, resourceSpec.ReplicasPaths...)
+	if err := jobutils.SetNestedField(obj.Object, replica, path); err != nil {
+		return err
+	}
+	if err := updateMinReplicas(obj, resourceSpec, replica); err != nil {
+		return err
+	}
+	if err := updateMaxReplicas(obj, resourceSpec, replica); err != nil {
+		return err
+	}
+	return nil
+}
+
+// updateMaxReplicas updates the max-replicas in the unstructured object. only for ray-job
+// The current job's max-replicas is equal to its replicas, meaning elastic Ray clusters are not supported.
+func updateMaxReplicas(obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, replica int64) error {
+	if len(resourceSpec.MaxReplicasPaths) == 0 {
+		return nil
+	}
+	path := resourceSpec.PrePaths
+	path = append(path, resourceSpec.MaxReplicasPaths...)
+	return jobutils.SetNestedField(obj.Object, replica, path)
+}
+
+// updateMinReplicas updates the min-replicas(for job, it's completions count) in the unstructured object. only for job or ray-job
+// The current job's min-replicas is equal to its replicas, meaning all tasks run concurrently and all must succeed.
+func updateMinReplicas(obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, replica int64) error {
+	if len(resourceSpec.MinReplicasPaths) == 0 {
+		return nil
+	}
+	path := resourceSpec.PrePaths
+	path = append(path, resourceSpec.MinReplicasPaths...)
+	return jobutils.SetNestedField(obj.Object, replica, path)
+}
+
+// updateCICDScaleSet updates the CICD scale set configuration in the unstructured object.
+// It first updates the GitHub configuration, then conditionally updates the environments for build
+// or removes unnecessary containers based on whether CICD unified build is enabled.
+// Returns an error if no resource templates are found or if any update operation fails.
+func updateCICDScaleSet(obj *unstructured.Unstructured,
+	adminWorkload *v1.Workload, workspace *v1.Workspace, rt *v1.ResourceTemplate) error {
+	if len(rt.Spec.ResourceSpecs) == 0 {
+		return fmt.Errorf("no resource template found")
+	}
+	if err := updateCICDGithub(adminWorkload, obj); err != nil {
+		return err
+	}
+	if err := updateCICDScaleSetEnvs(obj, adminWorkload, workspace, rt.Spec.ResourceSpecs[0]); err != nil {
+		return err
+	}
+	return nil
+}
+
+// updateCICDEphemeralRunner updates the CICD ephemeral runner configuration
+func updateCICDEphemeralRunner(ctx context.Context, clientSets *syncer.ClusterClientSets,
+	obj *unstructured.Unstructured, adminWorkload *v1.Workload, rt *v1.ResourceTemplate) error {
+	if len(rt.Spec.ResourceSpecs) == 0 {
+		return fmt.Errorf("no resource template found")
+	}
+	if err := updateCICDGithub(adminWorkload, obj); err != nil {
+		return err
+	}
+	// Set owner reference to the parent scale runner if CICDScaleRunnerIdLabel is present
+	if scaleRunnerId := v1.GetLabel(adminWorkload, v1.CICDScaleRunnerIdLabel); scaleRunnerId != "" {
+		if clientSets != nil && !commonutils.HasOwnerReferences(obj, scaleRunnerId) {
+			ownerObj, err := jobutils.GetObject(ctx,
+				clientSets.ClientFactory(), scaleRunnerId, adminWorkload.Spec.Workspace, rt.ToSchemaGVK())
+			if err != nil {
+				return fmt.Errorf("failed to get owner scale runner: %v", err.Error())
+			}
+			ownerRef := metav1.OwnerReference{
+				APIVersion:         ownerObj.GetAPIVersion(),
+				Kind:               ownerObj.GetKind(),
+				Name:               ownerObj.GetName(),
+				UID:                ownerObj.GetUID(),
+				BlockOwnerDeletion: pointer.Bool(true),
+				Controller:         pointer.Bool(true),
+			}
+			obj.SetOwnerReferences([]metav1.OwnerReference{ownerRef})
+		}
+	}
+	return nil
+}
+
+// updateCICDGithub updates the CICD scale set configuration in the unstructured object.
+// It updates the GitHub configuration and then configures environment variables based on unified build settings.
+// Returns an error if no resource templates are found or if any update operation fails.
+func updateCICDGithub(adminWorkload *v1.Workload, obj *unstructured.Unstructured) error {
+	specObject, ok, err := jobutils.NestedMap(obj.Object, []string{"spec"})
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("failed to find object with path: [spec]")
+	}
+	if v1.GetGithubSecretId(adminWorkload) == "" || len(adminWorkload.Spec.Env) == 0 ||
+		adminWorkload.Spec.Env[common.GithubConfigUrl] == "" {
+		return fmt.Errorf("github config is not set")
+	}
+
+	specObject["githubConfigSecret"] = v1.GetGithubSecretId(adminWorkload)
+	specObject["githubConfigUrl"] = adminWorkload.Spec.Env[common.GithubConfigUrl]
+	if commonworkload.IsCICDEphemeralRunner(adminWorkload) {
+		if runnerSetId := v1.GetCICDRunnerScaleSetId(adminWorkload); runnerSetId != "" {
+			specObject["runnerScaleSetId"], err = strconv.ParseInt(runnerSetId, 10, 64)
+			if err != nil {
+				return fmt.Errorf("invalid runner scale set id %s", runnerSetId)
+			}
+		} else {
+			return fmt.Errorf("runner scale set id is not set")
+		}
+	}
+	if err = jobutils.SetNestedField(obj.Object, specObject, []string{"spec"}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// updateCICDScaleSetEnvs configures environment variables for CICD workloads based on unified build settings.
+// When unified build is enabled, it updates all containers with NFS paths and environment variables,
+// When unified build is disabled, it keeps only the main container with environment variables.
+func updateCICDScaleSetEnvs(obj *unstructured.Unstructured,
+	adminWorkload *v1.Workload, workspace *v1.Workspace, resourceSpec v1.ResourceSpec) error {
+	containers, path, err := getContainers(adminWorkload, obj, resourceSpec)
+	if err != nil {
+		return err
+	}
+	envs := maps.Copy(adminWorkload.Spec.Env)
+	envs[jobutils.UserIdEnv] = v1.GetUserId(adminWorkload)
+	// CICD scale sets have their own env path (not buildEnvironment), so inject
+	// the platform API key here too; best-effort (empty when DB/lookup fails).
+	if platformKey := platformKeyForUserFn(adminWorkload); platformKey != "" {
+		envs[jobutils.UserApiKeyEnv] = platformKey
+	}
+	envs[jobutils.PriorityEnv] = strconv.Itoa(adminWorkload.Spec.Priority)
+	envs[jobutils.WorkspaceIdEnv] = adminWorkload.Spec.Workspace
+	envs[jobutils.AdminControlPlaneEnv] = v1.GetAdminControlPlane(adminWorkload)
+	envs[jobutils.GithubSecretEnv] = v1.GetGithubSecretId(adminWorkload)
+	envs[common.ScaleRunnerSetID] = adminWorkload.Name
+	if v1.IsForceHostNetwork(adminWorkload) {
+		envs[jobutils.ForcedHostNetworkEnv] = v1.TrueStr
+	}
+
+	val := ""
+	if len(adminWorkload.Spec.Env) > 0 {
+		val, _ = adminWorkload.Spec.Env[common.UnifiedJobEnable]
+	}
+	if val == v1.TrueStr {
+		pfsPath := getNfsPathFromWorkspace(adminWorkload, workspace)
+		if pfsPath == "" {
+			return fmt.Errorf("failed to get NFS path from workspace")
+		}
+		envs[jobutils.NfsPathEnv] = pfsPath + "/cicd"
+		envs[jobutils.NfsInputEnv] = UnifiedJobInput
+		envs[jobutils.NfsOutputEnv] = UnifiedJobOutput
+		// When unified build is enabled, update all containers with envs
+		for i := range containers {
+			container := containers[i].(map[string]interface{})
+			updateContainerEnv(envs, container, nil)
+		}
+		if err = jobutils.SetNestedField(obj.Object, containers, path); err != nil {
+			return err
+		}
+	} else {
+		mainContainerName := commonworkload.GetMainContainer(adminWorkload, adminWorkload.SpecKind(), 0)
+		// When unified build is disabled, keep only main container with resource variables
+		for i := range containers {
+			container := containers[i].(map[string]interface{})
+			name := jobutils.NestedStringSilently(container, []string{"name"})
+			if name == mainContainerName {
+				updateContainerEnv(envs, container, nil)
+				// Keep only the main container and remove other container
+				newContainers := []interface{}{container}
+				return jobutils.SetNestedField(obj.Object, newContainers, path)
+			}
+		}
+		return fmt.Errorf("no main container found")
+	}
+	return nil
+}
+
+// updateRayJob updates the rayjob configuration
+func updateRayJob(obj *unstructured.Unstructured, adminWorkload *v1.Workload) error {
+	jobEntryPoint := adminWorkload.GetEnv(common.RayJobEntrypoint)
+	if jobEntryPoint == "" {
+		return fmt.Errorf("rayjob submitter entrypoint is not set")
+	}
+
+	path := []string{"spec"}
+	specObject, ok, err := jobutils.NestedMap(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("failed to find object with path: %v", path)
+	}
+	// Prefix exec so decoded ENTRYPOINT replaces the job driver shell as PID 1 (see launcher.sh).
+	specObject["entrypoint"] = "exec " + Launcher + " '" + jobEntryPoint + "'"
+	limit, err := jobutils.RayNativeRetryLimit(adminWorkload)
+	if err != nil {
+		return err
+	}
+	// Newly dispatched jobs use the analyzer's per-attempt success review.
+	// Existing RayJobs retain their original completion policy during upgrades.
+	annotations := obj.GetAnnotations()
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations[jobutils.RaySuccessReviewAnnotation] = "v1"
+	obj.SetAnnotations(annotations)
+	// The UI's maxRetry is the total application restart budget, not another
+	// outer loop around the template's native backoffLimit.
+	specObject["backoffLimit"] = int64(limit)
+	finalizers := obj.GetFinalizers()
+	found := false
+	for _, f := range finalizers {
+		if f == jobutils.RayRetryFinalizer {
+			found = true
+		}
+	}
+	if !found {
+		obj.SetFinalizers(append(finalizers, jobutils.RayRetryFinalizer))
+	}
+	if err = jobutils.SetNestedField(obj.Object, specObject, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// updateMonarchMesh updates the monarch-job configuration
+func updateMonarchMesh(obj *unstructured.Unstructured, adminWorkload *v1.Workload) error {
+	path := []string{"spec"}
+	specObject, ok, err := jobutils.NestedMap(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("failed to find object with path: %v", path)
+	}
+	specObject["port"] = int64(common.MonarchMeshPortNum)
+	if err = jobutils.SetNestedField(obj.Object, specObject, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+// normalizeDynamoDGD finalizes a freshly-rendered DGD object so the upstream
+// Dynamo operator accepts it. The dispatcher's generic flow populates the five
+// role-agnostic slots (services.role0..role4) with image / env / resources /
+// replicas; this function reshapes those slots into the role-aware structure
+// the operator expects.
+//
+// Concretely it:
+//   - sets services.role<i>.serviceName to the role-based key (Frontend /
+//     Worker / PrefillWorker / DecodeWorker / Planner / Epp) so kubectl
+//     and downstream observability can identify the role without renaming
+//     the map key
+//   - injects componentType / subComponentType / role-specific env per role
+//   - moves containers[name=main] into extraPodSpec.mainContainer because the
+//     DGD operator treats containers[] as sidecars and only mainContainer
+//     overrides image/command/args/env on the framework-generated container
+//     (see dynamo/deploy/operator/internal/dynamo/graph.go line ~1014)
+//   - injects multinode.numberOfNodes when annotation
+//     primus-safe.dynamo.multinode.<role> is set
+//   - propagates backendFramework from annotation to spec.backendFramework
+//
+// NB: we intentionally do NOT rename services.role<i> map keys to the
+// role-based key. The dispatcher's syncWorkloadToObject path (reconcile after
+// a status conflict) re-fetches the K8s DGD and walks ResourceTemplate
+// prePaths (which are hard-coded to role0..role4). Renaming the slot makes
+// dispatcher unable to find the slot on subsequent reconciles, producing
+// "failed to find container with path: [spec services role0 extraPodSpec
+// containers]" errors. The DGD operator treats spec.services as a free-form
+// map and uses componentType / serviceName, not the key, to route logic.
+//
+// Errors here imply a programming bug or a corrupt rendered object; the webhook
+// (validateDynamoDeployment) rejects malformed inputs before they reach the
+// dispatcher.
+func normalizeDynamoDGD(obj *unstructured.Unstructured, adminWorkload *v1.Workload) error {
+	roles := commonworkload.GetDynamoServiceRoles(adminWorkload)
+	if len(roles) == 0 {
+		return fmt.Errorf("dynamo deployment %s has no service roles", adminWorkload.Name)
+	}
+	kvBackend := commonworkload.GetDynamoKVTransferBackend(adminWorkload)
+	backendFramework := commonworkload.GetDynamoBackendFramework(adminWorkload)
+
+	if err := jobutils.SetNestedField(obj.Object, backendFramework,
+		[]string{"spec", "backendFramework"}); err != nil {
+		return fmt.Errorf("set spec.backendFramework: %w", err)
+	}
+
+	services, found, err := jobutils.NestedMap(obj.Object, []string{"spec", "services"})
+	if err != nil {
+		return fmt.Errorf("get spec.services: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("spec.services not found in rendered DGD %s", adminWorkload.Name)
+	}
+
+	for i, role := range roles {
+		slotKey := "role" + strconv.Itoa(i)
+		slot, ok := services[slotKey].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("dynamo slot %s missing or wrong type", slotKey)
+		}
+
+		// Tag the slot with its role-based name via the DGD ServiceName field
+		// (DynamoComponentDeploymentSharedSpec.ServiceName). This preserves
+		// human-readable role naming in kubectl/dashboards without renaming
+		// the map key (which would break dispatcher reconcile, see above).
+		slot["serviceName"] = dynamoServiceKey(role)
+
+		// Stamp SaFE pod-tracking labels (incl. WorkloadIdLabel) onto the
+		// per-service Labels (DynamoComponentDeploymentSharedSpec.Labels). The
+		// Dynamo operator copies component.Labels onto the generated
+		// deployment and its pods (see operator graph.go), so the job-manager
+		// pod syncer can associate DGD child pods (role0/role1/...) to this
+		// workload via WorkloadIdLabel and populate Status.Pods ->
+		// GetWorkload.pods. Without this the pods carry only nvidia.com/*
+		// labels and never appear in GetWorkload.pods, so the multi_node
+		// Dynamo backend cannot discover worker pod IPs. (updateMetadata
+		// writes the same labels under <templatePath>/metadata/labels, but the
+		// operator does not turn that into pod labels for DGD.)
+		slotLabels, _ := slot["labels"].(map[string]interface{})
+		if slotLabels == nil {
+			slotLabels = map[string]interface{}{}
+		}
+		for k, v := range buildPodLabels(adminWorkload) {
+			slotLabels[k] = v
+		}
+		slot["labels"] = slotLabels
+
+		applyDynamoRoleFields(slot, role, kvBackend)
+
+		// Multi-node: for a role listed in multinode-roles, the node count is
+		// Resources[i].Replica. Inject sglang multi-node flags into the launcher
+		// payload BEFORE containers are folded into mainContainer (same ordering
+		// as appendSglangDisaggArgs).
+		multinodeNodes := 0
+		if commonworkload.IsDynamoMultinodeRole(adminWorkload, role) &&
+			i < len(adminWorkload.Spec.Resources) {
+			if n := adminWorkload.Spec.Resources[i].Replica; n > 1 {
+				multinodeNodes = n
+				appendSglangMultinodeArgs(slot, n)
+			}
+		}
+
+		if err := convertContainersToMainContainer(slot); err != nil {
+			return fmt.Errorf("convert containers->mainContainer for role %s: %w", role, err)
+		}
+
+		// A multi-node role becomes one LeaderWorkerSet group of numberOfNodes
+		// pods, so force replicas=1: the generic flow set replicas to the
+		// per-role Replica, which for a multinode role means node count (carried
+		// by numberOfNodes), not Deployment group count.
+		if multinodeNodes > 1 {
+			slot["multinode"] = map[string]interface{}{
+				"numberOfNodes": int64(multinodeNodes),
+			}
+			slot["replicas"] = int64(1)
+		}
+
+		services[slotKey] = slot
+	}
+	if err := jobutils.SetNestedField(obj.Object, services,
+		[]string{"spec", "services"}); err != nil {
+		return fmt.Errorf("set spec.services: %w", err)
+	}
+	return nil
+}
+
+// normalizeInferaIDEP is the Infera analogue of normalizeDynamoDGD.
+// It finalizes a freshly-rendered InferaDeployment from the operator API
+// so the standalone Infera operator can reconcile it. Like the dynamo path
+// it operates on the role-agnostic slots services.role0..role4 produced by the
+// generic dispatcher flow, rewriting each slot in place.
+//
+// Differences from normalizeDynamoDGD (driven by the IDEP CRD shape, see
+// deploy/operator/api/v1alpha1/inferadeployment_types.go):
+//   - componentType is the IDEP enum server|worker (not Frontend/Main); the
+//     disaggregation role is the flat field `role` (mixed|prefill|decode),
+//     there is no subComponentType.
+//   - multi-node uses the flat field `numberOfNodes` (not multinode.numberOfNodes).
+//   - the per-service pod is carried verbatim in extraPodSpec.containers
+//     (ServiceSpec.ExtraPodSpec is a core/v1 PodSpec consumed as-is by the
+//     operator), so we do NOT fold containers -> mainContainer.
+//
+// The map key role<i> is intentionally preserved (renaming it would break the
+// dispatcher's path-based child tracking, identical rationale to the dynamo
+// path); the operator names child workloads <idep>-role<i>.
+func normalizeInferaIDEP(obj *unstructured.Unstructured, adminWorkload *v1.Workload) error {
+	roles := commonworkload.GetInferaServiceRoles(adminWorkload)
+	if len(roles) == 0 {
+		return fmt.Errorf("infera deployment %s has no service roles", adminWorkload.Name)
+	}
+	kvBackend := commonworkload.GetInferaKVTransferBackend(adminWorkload)
+	backendFramework := commonworkload.GetInferaBackendFramework(adminWorkload)
+
+	if err := jobutils.SetNestedField(obj.Object, backendFramework,
+		[]string{"spec", "backendFramework"}); err != nil {
+		return fmt.Errorf("set spec.backendFramework: %w", err)
+	}
+
+	services, found, err := jobutils.NestedMap(obj.Object, []string{"spec", "services"})
+	if err != nil {
+		return fmt.Errorf("get spec.services: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("spec.services not found in rendered IDEP %s", adminWorkload.Name)
+	}
+
+	for i, role := range roles {
+		slotKey := "role" + strconv.Itoa(i)
+		slot, ok := services[slotKey].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("infera slot %s missing or wrong type", slotKey)
+		}
+
+		// Stamp SaFE pod-tracking labels so the job-manager pod syncer can
+		// associate IDEP child pods to this workload. The IDEP ExtraPodSpec is a
+		// bare corev1.PodSpec (no metadata), so labels set under
+		// extraPodSpec.metadata are pruned by the CRD schema and never reach the
+		// pod. Carry them on the IDEP ServiceSpec.podLabels field instead; the
+		// operator merges podLabels onto the rendered pod template.
+		labels := map[string]interface{}{}
+		if existing, ok := slot["podLabels"].(map[string]interface{}); ok {
+			for k, v := range existing {
+				labels[k] = v
+			}
+		}
+		for k, v := range buildPodLabels(adminWorkload) {
+			labels[k] = v
+		}
+		slot["podLabels"] = labels
+
+		applyInferaRoleFields(slot, role, kvBackend)
+
+		// Multi-node: node count is Resources[i].Replica, carried by the flat
+		// numberOfNodes field; force replicas=1 (one LeaderWorkerSet group).
+		if commonworkload.IsInferaMultinodeRole(adminWorkload, role) &&
+			i < len(adminWorkload.Spec.Resources) {
+			if n := adminWorkload.Spec.Resources[i].Replica; n > 1 {
+				appendSglangMultinodeArgs(slot, n)
+				slot["numberOfNodes"] = int64(n)
+				slot["replicas"] = int64(1)
+			}
+		}
+
+		services[slotKey] = slot
+	}
+	if err := jobutils.SetNestedField(obj.Object, services,
+		[]string{"spec", "services"}); err != nil {
+		return fmt.Errorf("set spec.services: %w", err)
+	}
+	return nil
+}
+
+// applyInferaRoleFields sets the IDEP componentType (server|worker) and the
+// worker disaggregation role (mixed|prefill|decode) on a slot, and appends the
+// sglang disaggregation flags for prefill/decode (reusing the dynamo helper,
+// which operates on extraPodSpec.containers[main] — the same pre-fold shape the
+// IDEP operator consumes).
+func applyInferaRoleFields(slot map[string]interface{}, role, kvBackend string) {
+	switch role {
+	case common.DynamoRoleFrontend:
+		slot["componentType"] = "server"
+		delete(slot, "role")
+	case common.DynamoRoleWorker:
+		slot["componentType"] = "worker"
+		slot["role"] = "mixed"
+		setInferaWorkerReadinessSkip(slot)
+	case common.DynamoRolePrefill:
+		slot["componentType"] = "worker"
+		slot["role"] = "prefill"
+		appendSglangDisaggArgs(slot, "prefill", kvBackend)
+		setInferaWorkerReadinessSkip(slot)
+	case common.DynamoRoleDecode:
+		slot["componentType"] = "worker"
+		slot["role"] = "decode"
+		appendSglangDisaggArgs(slot, "decode", kvBackend)
+		setInferaWorkerReadinessSkip(slot)
+	}
+}
+
+// setInferaWorkerReadinessSkip tells the Infera operator NOT to inject its
+// default /health readiness probe on a worker ServiceSpec. Infera workers deploy
+// IDLE (mn-idle.sh) and only start the engine when restart-server SSH-launches
+// it out-of-band, so a /health:port probe never passes at deploy time — leaving
+// readyReplicas=0 and the InferaDeployment stuck in "pending" (which blocks
+// create-infera's wait-for-Running). Worker serving-readiness is tracked by
+// Infera's own NATS/Pod-annotation registration, not k8s Service readiness, so
+// skipping the probe is safe.
+func setInferaWorkerReadinessSkip(slot map[string]interface{}) {
+	slot["skipReadinessProbe"] = true
+}
+
+// dynamoServiceKey maps the SaFE role string to the conventional DGD service
+// key. The casing mirrors the upstream sglang examples (dynamo/examples/sglang)
+// and is what the operator's frontend sidecar logic / rolling-update
+// controller expect when discovering services by name.
+func dynamoServiceKey(role string) string {
+	switch role {
+	case common.DynamoRoleFrontend:
+		return "Frontend"
+	case common.DynamoRoleWorker:
+		return "Worker"
+	case common.DynamoRolePrefill:
+		return "PrefillWorker"
+	case common.DynamoRoleDecode:
+		return "DecodeWorker"
+	case common.DynamoRolePlanner:
+		return "Planner"
+	case common.DynamoRoleEpp:
+		return "Epp"
+	default:
+		return role
+	}
+}
+
+// applyDynamoRoleFields sets componentType / subComponentType / role-specific
+// env on a DGD service slot. componentType drives the operator's per-service
+// logic (Frontend gets a Service + HTTP probe, Main gets a worker Deployment,
+// Planner gets the autoscaling planner, etc.). subComponentType distinguishes
+// prefill vs decode within the Main type and triggers the operator's
+// disaggregation wiring.
+func applyDynamoRoleFields(slot map[string]interface{}, role, kvBackend string) {
+	switch role {
+	case common.DynamoRoleFrontend:
+		slot["componentType"] = "Frontend"
+		delete(slot, "subComponentType")
+	case common.DynamoRoleWorker:
+		slot["componentType"] = "Main"
+		delete(slot, "subComponentType")
+	case common.DynamoRolePrefill:
+		slot["componentType"] = "Main"
+		slot["subComponentType"] = "prefill"
+		appendSglangDisaggArgs(slot, "prefill", kvBackend)
+	case common.DynamoRoleDecode:
+		slot["componentType"] = "Main"
+		slot["subComponentType"] = "decode"
+		appendSglangDisaggArgs(slot, "decode", kvBackend)
+	case common.DynamoRolePlanner:
+		slot["componentType"] = "Planner"
+		delete(slot, "subComponentType")
+	case common.DynamoRoleEpp:
+		slot["componentType"] = "EPP"
+		delete(slot, "subComponentType")
+	}
+}
+
+// appendSglangDisaggArgs appends the sglang disaggregation flags
+// (--disaggregation-mode/--disaggregation-transfer-backend/
+// --disaggregation-bootstrap-port) to the main container's launcher-encoded
+// command. dynamo.sglang parses these via argparse; it does NOT read
+// SGLANG_DISAGGREGATION_* env vars (only SGLANG_DISAGGREGATION_IB_DEVICE is
+// env-driven). Env-only injection therefore leaves disaggregation_mode='null'
+// and silently degrades to aggregated.
+//
+// The container command is already in launcher form at this point
+// (`/bin/sh -c "exec /bin/sh /shared-data/launcher.sh <base64>"`) because
+// normalizeDynamoDGD runs after initializeObject/buildCommands. We rewrite
+// only the trailing base64 payload, leaving the launcher prefix untouched.
+//
+// Idempotency is enforced per-flag inside appendLauncherArgs via
+// stripUserDeclaredFlags: any of --disaggregation-mode /
+// --disaggregation-transfer-backend / --disaggregation-bootstrap-port already
+// supplied by the user is preserved verbatim, and only the remaining flags
+// are appended. dynamo.sglang's argparse rejects duplicates and would crash
+// the worker on startup otherwise.
+func appendSglangDisaggArgs(slot map[string]interface{}, mode, kvBackend string) {
+	extra, _ := slot["extraPodSpec"].(map[string]interface{})
+	if extra == nil {
+		return
+	}
+	containers, _ := extra["containers"].([]interface{})
+	for i, c := range containers {
+		m, ok := c.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, _ := m["name"].(string); name != "main" {
+			continue
+		}
+		cmd, _ := m["command"].([]interface{})
+		newCmd, ok := appendLauncherArgs(cmd, sglangDisaggFlags(mode, kvBackend))
+		if !ok {
+			continue
+		}
+		m["command"] = newCmd
+		containers[i] = m
+	}
+	extra["containers"] = containers
+	slot["extraPodSpec"] = extra
+}
+
+// sglangDisaggFlags formats the sglang disaggregation flags as a single
+// argument string ready to be appended after a user-supplied entry. Bootstrap
+// port is the SaFE-wide convention (common.DynamoBootstrapPort).
+func sglangDisaggFlags(mode, kvBackend string) string {
+	return fmt.Sprintf(
+		"--disaggregation-mode %s --disaggregation-transfer-backend %s --disaggregation-bootstrap-port %d",
+		mode, kvBackend, common.DynamoBootstrapPort,
+	)
+}
+
+// appendSglangMultinodeArgs appends the sglang multi-node flags
+// (--nnodes/--node-rank/--dist-init-addr) to the main container's
+// launcher-encoded command, mirroring appendSglangDisaggArgs. The LWS
+// environment variables $LWS_WORKER_INDEX / $LWS_LEADER_ADDRESS are left as
+// literal shell references: launcher.sh decodes the payload into .run.sh and
+// runs it with bash, so the shell expands them at container start (the kubelet
+// $(VAR) form would not work because the names are hidden inside the base64
+// payload). Per-flag dedup in appendLauncherArgs preserves any of these flags
+// the user already supplied.
+func appendSglangMultinodeArgs(slot map[string]interface{}, numNodes int) {
+	extra, _ := slot["extraPodSpec"].(map[string]interface{})
+	if extra == nil {
+		return
+	}
+	containers, _ := extra["containers"].([]interface{})
+	for i, c := range containers {
+		m, ok := c.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, _ := m["name"].(string); name != "main" {
+			continue
+		}
+		cmd, _ := m["command"].([]interface{})
+		newCmd, ok := appendLauncherArgs(cmd, sglangMultinodeFlags(numNodes))
+		if !ok {
+			continue
+		}
+		m["command"] = newCmd
+		containers[i] = m
+	}
+	extra["containers"] = containers
+	slot["extraPodSpec"] = extra
+}
+
+// sglangMultinodeFlags formats the sglang multi-node flags. node-rank and the
+// leader address are LWS-injected env vars expanded by the launcher's bash;
+// the rendezvous port is the SaFE-wide convention
+// (common.DynamoMultinodeDistInitPort).
+func sglangMultinodeFlags(numNodes int) string {
+	return fmt.Sprintf(
+		"--nnodes %d --node-rank $LWS_WORKER_INDEX --dist-init-addr $LWS_LEADER_ADDRESS:%d",
+		numNodes, common.DynamoMultinodeDistInitPort,
+	)
+}
+
+// appendLauncherArgs appends extraFlags to the base64 payload of a
+// launcher-style command slice (produced by buildCommands). Returns the
+// updated command and true on success. Returns (nil, false) when the command
+// is not in launcher form (e.g. CICD raw shell), letting the caller skip the
+// slot without error. Per-flag dedup via stripUserDeclaredFlags drops any
+// "--name value" pair from extraFlags whose --name already appears in the
+// user payload, so the caller can pass the full flag set unconditionally.
+func appendLauncherArgs(cmd []interface{}, extraFlags string) ([]interface{}, bool) {
+	if len(cmd) < 3 {
+		return nil, false
+	}
+	full, ok := cmd[2].(string)
+	if !ok {
+		return nil, false
+	}
+	payload, ok := launcherEntryPayload(full)
+	if !ok || payload == "" {
+		return nil, false
+	}
+	decoded := stringutil.Base64Decode(payload)
+	if decoded == "" {
+		return nil, false
+	}
+	filtered := stripUserDeclaredFlags(extraFlags, decoded)
+	if filtered == "" {
+		return cmd, true
+	}
+	decoded = strings.TrimRight(decoded, "\n")
+	newPayload := stringutil.Base64Encode(decoded + " " + filtered)
+	prefix := full[:strings.LastIndex(full, payload)]
+	out := make([]interface{}, len(cmd))
+	copy(out, cmd)
+	out[2] = prefix + newPayload
+	return out, true
+}
+
+// stripUserDeclaredFlags returns extraFlags with any "--name value" pair
+// removed when --name is already present in payload. Both inputs are
+// space-separated argparse-style strings; long-form flags are assumed to
+// take exactly one value, which is sufficient for the disaggregation flags
+// SaFE injects today (--disaggregation-mode / --disaggregation-transfer-backend
+// / --disaggregation-bootstrap-port). dynamo.sglang's argparse rejects
+// duplicate flags and would crash on startup, so this dedup is required to
+// safely handle users who supply only some of the disagg flags.
+func stripUserDeclaredFlags(extraFlags, payload string) string {
+	fields := strings.Fields(extraFlags)
+	kept := make([]string, 0, len(fields))
+	for i := 0; i < len(fields); i++ {
+		name := fields[i]
+		if strings.HasPrefix(name, "--") && i+1 < len(fields) {
+			if strings.Contains(payload, name+" ") ||
+				strings.HasSuffix(strings.TrimSpace(payload), name) {
+				i++
+				continue
+			}
+			kept = append(kept, name, fields[i+1])
+			i++
+			continue
+		}
+		kept = append(kept, name)
+	}
+	return strings.Join(kept, " ")
+}
+
+// convertContainersToMainContainer moves the main container (the one named
+// "main" produced by the SaFE template) into extraPodSpec.mainContainer.
+// The DGD operator treats extraPodSpec.containers[] as additional sidecars and
+// only inspects mainContainer to override image / command / args / env on the
+// framework-generated primary container. See dynamo/deploy/operator/internal/
+// dynamo/graph.go around line 1014.
+func convertContainersToMainContainer(slot map[string]interface{}) error {
+	extra, _ := slot["extraPodSpec"].(map[string]interface{})
+	if extra == nil {
+		return nil
+	}
+	containers, _ := extra["containers"].([]interface{})
+	var main map[string]interface{}
+	remaining := make([]interface{}, 0, len(containers))
+	for _, c := range containers {
+		m, ok := c.(map[string]interface{})
+		if !ok {
+			remaining = append(remaining, c)
+			continue
+		}
+		if name, _ := m["name"].(string); name == "main" && main == nil {
+			main = m
+			continue
+		}
+		remaining = append(remaining, c)
+	}
+	if main != nil {
+		extra["mainContainer"] = main
+	}
+	if len(remaining) == 0 {
+		delete(extra, "containers")
+	} else {
+		extra["containers"] = remaining
+	}
+	slot["extraPodSpec"] = extra
+	return nil
+}
+
+// injectSandboxEnvdAuthPublicKey loads public PEM from a data-plane Secret (config: sandbox namespace/secret) into workload env.
+func injectSandboxEnvdAuthPublicKey(ctx context.Context, clientSets *syncer.ClusterClientSets, adminWorkload *v1.Workload) error {
+	if adminWorkload.GetEnv(sandboxAuthPublicKeyEnvName) != "" {
+		return nil
+	}
+	ns := commonconfig.GetSandboxNamespace()
+	secName := commonconfig.GetSandboxSecret()
+	if ns == "" || secName == "" {
+		return fmt.Errorf("the sandbox is not enabled")
+	}
+	factory := clientSets.ClientFactory()
+	if factory == nil || !factory.IsValid() {
+		return fmt.Errorf("data plane client factory is not available")
+	}
+	secret, err := factory.ClientSet().CoreV1().Secrets(ns).Get(ctx, secName, metav1.GetOptions{})
+	if err != nil {
+		return fmt.Errorf("get sandbox auth secret %s/%s: %w", ns, secName, err)
+	}
+	raw, ok := secret.Data[sandboxSecretPublicPemKey]
+	if !ok || len(raw) == 0 {
+		return fmt.Errorf("secret %s/%s has no data key %q", ns, secName, sandboxSecretPublicPemKey)
+	}
+	pemStr := string(raw)
+	if !strings.HasPrefix(strings.TrimSpace(pemStr), "-----BEGIN") {
+		decoded, decErr := base64.StdEncoding.DecodeString(strings.TrimSpace(pemStr))
+		if decErr != nil {
+			return fmt.Errorf("decode %q in secret %s/%s: %w", sandboxSecretPublicPemKey, ns, secName, decErr)
+		}
+		pemStr = string(decoded)
+	}
+	if adminWorkload.Spec.Env == nil {
+		adminWorkload.Spec.Env = make(map[string]string)
+	}
+	adminWorkload.Spec.Env[sandboxAuthPublicKeyEnvName] = pemStr
+	return nil
+}
+
+// updateSandbox updates the sandbox-job configuration by sandbox template (legacy compatibility)
+func (r *DispatcherReconciler) updateSandbox(ctx context.Context, clientSets *syncer.ClusterClientSets,
+	obj *unstructured.Unstructured, adminWorkload *v1.Workload, workspace *v1.Workspace, rt *v1.ResourceTemplate) error {
+
+	if err := injectSandboxEnvdAuthPublicKey(ctx, clientSets, adminWorkload); err != nil {
+		return err
+	}
+
+	v1.SetLabel(adminWorkload, "runtime.agent-sandbox.io/user.id", v1.GetUserId(adminWorkload))
+	v1.SetLabel(adminWorkload, "runtime.agent-sandbox.io/sandbox-name", adminWorkload.Name)
+	v1.SetAnnotation(adminWorkload, "runtime.agent-sandbox.io/user.name", v1.GetUserName(adminWorkload))
+	v1.SetAnnotation(adminWorkload, "runtime.agent-sandbox.io/session-id", adminWorkload.Name)
+	scope := commonworkload.GetScope(adminWorkload)
+	if str := workspace.GetIdleTime(scope); str != "" {
+		v1.SetAnnotation(adminWorkload, "runtime.agent-sandbox.io/idle-timeout", str)
+	}
+
+	if len(rt.Spec.ResourceSpecs) == 0 {
+		return fmt.Errorf("no resource specs found")
+	}
+	if adminWorkload.GetTimeout() > 0 {
+		path := append(rt.Spec.ResourceSpecs[0].PrePaths, "shutdownTime")
+		timeoutSeconds := adminWorkload.GetTimeout() + 120
+		shutdownTime := time.Now().Add(time.Duration(timeoutSeconds) * time.Second)
+		shutdownTimeStr := shutdownTime.UTC().Format(timeutil.TimeRFC3339Milli)
+		if err := jobutils.SetNestedField(obj.Object, shutdownTimeStr, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// updateMetadata updates the template metadata annotations in the unstructured object.
+func updateMetadata(adminWorkload *v1.Workload,
+	obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, id int) error {
+	if commonworkload.IsMonarchMesh(adminWorkload) {
+		return nil
+	}
+	if len(resourceSpec.TemplatePath()) > 0 {
+		_, found, err := jobutils.NestedMap(obj.Object, resourceSpec.TemplatePath())
+		if err != nil || !found {
+			return err
+		}
+	}
+
+	labelsPath := append(resourceSpec.TemplatePath(), "metadata", "labels")
+	existing, _, _ := jobutils.NestedMap(obj.Object, labelsPath)
+	if existing == nil {
+		existing = make(map[string]interface{})
+	}
+	for k, v := range buildPodLabels(adminWorkload) {
+		existing[k] = v
+	}
+	if err := jobutils.SetNestedField(obj.Object, existing, labelsPath); err != nil {
+		return err
+	}
+
+	if id2, ok := v1.GetResourceId(adminWorkload); ok {
+		id = id2
+	}
+	annoPath := append(resourceSpec.TemplatePath(), "metadata", "annotations")
+	existingAnno, _, _ := jobutils.NestedMap(obj.Object, annoPath)
+	if existingAnno == nil {
+		existingAnno = make(map[string]interface{})
+	}
+	for k, v := range buildPodAnnotations(adminWorkload, id) {
+		existingAnno[k] = v
+	}
+	if err := jobutils.SetNestedField(obj.Object, existingAnno, annoPath); err != nil {
+		return err
+	}
+	return nil
+}
+
+// updateContainers updates all container configurations in the unstructured object.
+// For each container, it updates environment variables. For the main container,
+// it also updates resources, image, and command based on the workload spec.
+func updateContainers(adminWorkload *v1.Workload,
+	obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, id int) error {
+	containers, path, err := getContainers(adminWorkload, obj, resourceSpec)
+	if err != nil {
+		return err
+	}
+
+	mainContainerName := commonworkload.GetMainContainer(adminWorkload, adminWorkload.SpecKind(), id)
+	resourceList, err := commonworkload.GetPodResourceListForWorkload(adminWorkload, id)
+	if err != nil {
+		return err
+	}
+
+	resources := make(map[string]interface{})
+	for key, val := range resourceList {
+		resources[string(key)] = val.String()
+	}
+
+	foundMain := false
+	for i := range containers {
+		container := containers[i].(map[string]interface{})
+		updateContainerEnv(adminWorkload.Spec.Env, container, v1.GetEnvToBeRemoved(adminWorkload))
+		name := jobutils.NestedStringSilently(container, []string{"name"})
+		if name == mainContainerName {
+			foundMain = true
+			limits := make(map[string]interface{}, len(resources))
+			requests := make(map[string]interface{}, len(resources))
+			for key, value := range resources {
+				limits[key] = value
+				requests[key] = value
+			}
+			container["resources"] = map[string]interface{}{"limits": limits, "requests": requests}
+			if len(adminWorkload.Spec.Images) > id && adminWorkload.Spec.Images[id] != "" {
+				container["image"] = adminWorkload.Spec.Images[id]
+			}
+			if cmds := buildCommands(adminWorkload, id); len(cmds) > 0 {
+				container["command"] = cmds
+			}
+		} else {
+			removeRdmaFromContainer(container)
+		}
+	}
+	if !foundMain {
+		return fmt.Errorf("main container %q was not found for workload resource %d", mainContainerName, id)
+	}
+	if err = jobutils.SetNestedField(obj.Object, containers, path); err != nil {
+		return err
+	}
+	return nil
+}
+
+func removeRdmaFromContainer(container map[string]interface{}) {
+	resources, ok := container["resources"].(map[string]interface{})
+	if !ok {
+		return
+	}
+	for _, field := range []string{"limits", "requests"} {
+		values, ok := resources[field].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		for name := range values {
+			if commonconfig.IsRdmaResourceName(name) {
+				delete(values, name)
+			}
+		}
+	}
+}
+
+// updateContainerEnv updates environment variables in the container.
+func updateContainerEnv(envs map[string]string, container map[string]interface{}, toBeRemovedKeys []string) {
+	if len(envs) == 0 && len(toBeRemovedKeys) == 0 {
+		return
+	}
+	var existingEnvs []interface{}
+	if obj, ok := container["env"]; ok {
+		existingEnvs = obj.([]interface{})
+	}
+
+	toBeRemovedKeySet := sets.NewSetByKeys(toBeRemovedKeys...)
+	isChanged := false
+	updatedEnvs := make([]interface{}, 0, len(existingEnvs))
+	existingEnvNames := sets.NewSet()
+	for _, envItem := range existingEnvs {
+		env, ok := envItem.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, ok := env["name"]
+		if !ok {
+			continue
+		}
+		nameStr := name.(string)
+		if toBeRemovedKeySet.Has(nameStr) {
+			isChanged = true
+			continue
+		}
+		existingEnvNames.Insert(nameStr)
+
+		if newValue, exists := envs[nameStr]; exists {
+			currentValue, valueOk := env["value"]
+			if valueOk && newValue != currentValue.(string) {
+				isChanged = true
+				updatedEnvs = append(updatedEnvs, map[string]interface{}{
+					"name":  nameStr,
+					"value": newValue,
+				})
+			} else {
+				updatedEnvs = append(updatedEnvs, envItem)
+			}
+		} else {
+			updatedEnvs = append(updatedEnvs, envItem)
+		}
+	}
+
+	for key, val := range envs {
+		if !existingEnvNames.Has(key) {
+			isChanged = true
+			updatedEnvs = append(updatedEnvs, map[string]interface{}{
+				"name":  key,
+				"value": val,
+			})
+		}
+	}
+	if isChanged {
+		container["env"] = updatedEnvs
+	}
+}
+
+// updateSharedMemory updates the shared memory volume configuration.
+func updateSharedMemory(adminWorkload *v1.Workload, obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, id int) error {
+	if adminWorkload.Spec.Resources[id].SharedMemory == "" {
+		return nil
+	}
+	// Build [<prePaths>, <templatePaths>, <podSpec?>, volumes] via buildPodSpecPath
+	// so the empty podSpec segment is omitted for kinds whose extraPodSpec embeds
+	// PodSpec inline (DGD / InferaDeployment, getPodSpec == ""). Appending
+	// podSpec raw inserted a "" path segment, writing the shared-memory volume to
+	// extraPodSpec."".volumes instead of extraPodSpec.volumes — leaving the
+	// container's /dev/shm mount dangling ("shared-memory" volume Not found).
+	templatePath := append(append([]string{}, resourceSpec.PrePaths...), resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(adminWorkload)
+	path := buildPodSpecPath(templatePath, podSpec, "volumes")
+	volumes, found, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return err
+	}
+	if !found {
+		sharedMemoryVolume := buildSharedMemoryVolume(adminWorkload.Spec.Resources[id].SharedMemory)
+		volumes = []interface{}{sharedMemoryVolume}
+		if err = jobutils.SetNestedField(obj.Object, volumes, path); err != nil {
+			return err
+		}
+		return nil
+	}
+
+	sharedMemory := jobutils.GetMemoryStorageVolume(volumes)
+	if sharedMemory != nil {
+		sharedMemory["sizeLimit"] = adminWorkload.Spec.Resources[id].SharedMemory
+		if err = jobutils.SetNestedField(obj.Object, volumes, path); err != nil {
+			return err
+		}
+	} else {
+		volumes = append(volumes, buildSharedMemoryVolume(adminWorkload.Spec.Resources[id].SharedMemory))
+		if err = jobutils.SetNestedField(obj.Object, volumes, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// updateHostNetwork updates the host network configuration.
+func updateHostNetwork(adminWorkload *v1.Workload,
+	obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec, resourceId int) error {
+	templatePath := resourceSpec.TemplatePath()
+	podSpec := getPodSpec(adminWorkload)
+	path := buildPodSpecPath(templatePath, podSpec, "hostNetwork")
+	return modifyHostNetwork(obj, adminWorkload, path, resourceId)
+}
+
+// updatePriorityClass updates the priority class configuration.
+func updatePriorityClass(adminWorkload *v1.Workload,
+	obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec) error {
+	templatePath := resourceSpec.TemplatePath()
+	podSpec := getPodSpec(adminWorkload)
+	path := buildPodSpecPath(templatePath, podSpec, "priorityClassName")
+	return modifyPriorityClass(obj, adminWorkload, path)
+}
+
+// getContainers retrieves the containers slice and its path from the unstructured object based on the resource specification.
+// Returns the containers slice, the path to the containers field, and an error if the operation fails or no containers are found.
+func getContainers(adminWorkload *v1.Workload, obj *unstructured.Unstructured, resourceSpec v1.ResourceSpec) ([]interface{}, []string, error) {
+	templatePath := resourceSpec.TemplatePath()
+	podSpec := getPodSpec(adminWorkload)
+	// DGD ExtraPodSpec embeds PodSpec inline, so containers live directly under
+	// extraPodSpec (no nested "spec" wrapper). PyTorchJob / Deployment / RayJob
+	// all wrap pods in template.spec.containers and keep the "spec" segment.
+	// buildPodSpecPath omits the empty podSpec segment automatically.
+	path := buildPodSpecPath(templatePath, podSpec, "containers")
+	containers, found, err := jobutils.NestedSlice(obj.Object, path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !found || len(containers) == 0 {
+		return nil, nil, fmt.Errorf("failed to find container with path: %v", path)
+	}
+	return containers, path, nil
+}
+
+// getNfsPathFromWorkspace retrieves the NFS path from the workspace's volumes.
+// It prioritizes PFS type volumes, otherwise falls back to the first available volume's mount path.
+func getNfsPathFromWorkspace(workload *v1.Workload, workspace *v1.Workspace) string {
+	if !v1.IsEnableWorkspaceStorage(workload) {
+		return ""
+	}
+	result := ""
+	for _, vol := range workspace.Spec.Volumes {
+		if vol.Type == v1.PFS {
+			result = vol.MountPath
+			break
+		}
+	}
+	if result == "" && len(workspace.Spec.Volumes) > 0 {
+		result = workspace.Spec.Volumes[0].MountPath
+	}
+	return result
+}
+
+func getRootWorkloadId(workload *v1.Workload) string {
+	rootWorkloadId := v1.GetRootWorkloadId(workload)
+	if rootWorkloadId == "" {
+		rootWorkloadId = workload.Name
+	}
+	return rootWorkloadId
+}
+
+// buildDispatchCount generates the dispatch count as a string.
+func buildDispatchCount(w *v1.Workload) string {
+	// The count for the first dispatch is 1, so it needs to be incremented by 1 here.
+	return strconv.Itoa(v1.GetWorkloadDispatchCnt(w) + 1)
+}
+
+func getPodSpec(w *v1.Workload) string {
+	if commonworkload.IsMonarchMesh(w) {
+		return "podTemplate"
+	}
+	// DGD `extraPodSpec` embeds PodSpec inline (see dynamo
+	// operator/api/v1alpha1/common.go::ExtraPodSpec), so the rendered yaml has
+	// containers directly under extraPodSpec rather than under the standard
+	// pyt./dep./ray "template.spec.containers" path. InferaDeployment
+	// (InferaDeployment) uses the same inline-PodSpec shape (ServiceSpec.
+	// ExtraPodSpec is a core/v1 PodSpec), so it resolves identically. This
+	// single branch makes the entire generic flow (container/env/resource
+	// injection, volume mounts, hostNetwork, sharedMemory, ...) target
+	// extraPodSpec.* for both kinds.
+	if commonworkload.IsDynamoDeployment(w) || commonworkload.IsInferaDeployment(w) {
+		return ""
+	}
+	return "spec"
+}
+
+// buildPodSpecPath constructs a path of the form
+// [templatePath..., podSpec, fields...] but omits podSpec when it is empty.
+//
+// CRDs like DGD have ExtraPodSpec embedding PodSpec inline; their
+// ResourceTemplate.templatePaths already points at the pod spec so there is
+// no extra "spec" / "podTemplate" wrapper to traverse. getPodSpec returns ""
+// for these kinds. Using this helper everywhere keeps callers from
+// accidentally emitting "" as a path segment (which would write to or look
+// up a non-existent map key named "" — causing CRD schema warnings and
+// dispatcher path-not-found failures).
+func buildPodSpecPath(templatePath []string, podSpec string, fields ...string) []string {
+	out := make([]string, 0, len(templatePath)+1+len(fields))
+	out = append(out, templatePath...)
+	if podSpec != "" {
+		out = append(out, podSpec)
+	}
+	out = append(out, fields...)
+	return out
+}
+
+func generateUserDir(userId string) string {
+	return "users/" + userId
+}

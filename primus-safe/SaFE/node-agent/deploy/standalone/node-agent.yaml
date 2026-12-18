@@ -1,0 +1,241 @@
+# Rendered and applied by install.sh. This template intentionally does not
+# create a Namespace. The marker on the next line is replaced by one
+# declaratively generated ConfigMap containing both canonical configuration files.
+__CONFIGMAP_DOCUMENT__
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: primus-safe-node-agent
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: primus-node-agent-standalone
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: primus-safe-node-agent
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: primus-node-agent-standalone
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["nodes/status"]
+    verbs: ["get", "watch", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: primus-safe-node-agent
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: primus-node-agent-standalone
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: primus-safe-node-agent
+subjects:
+  - kind: ServiceAccount
+    name: primus-safe-node-agent
+    namespace: __NAMESPACE__
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: primus-safe-node-agent
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/instance: standalone
+    app.kubernetes.io/managed-by: primus-node-agent-standalone
+  annotations:
+    primus-safe.node-agent/config-revision: "__CONFIG_REVISION__"
+spec:
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: primus-safe-node-agent
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: primus-safe-node-agent
+        app.kubernetes.io/instance: standalone
+      annotations:
+        primus-safe.node-agent/config-revision: "__CONFIG_REVISION__"
+    spec:
+      serviceAccountName: primus-safe-node-agent
+      # Standalone alerts use the same DNS resolver configuration as the host.
+      # This changes only Node Agent Pods and does not modify cluster DNS.
+      dnsPolicy: Default
+      hostPID: true
+      priorityClassName: system-cluster-critical
+      nodeSelector:
+        __NODE_SELECTOR_KEY__: "__NODE_SELECTOR_VALUE__"
+      tolerations:
+        - operator: Exists
+          effect: NoSchedule
+      terminationGracePeriodSeconds: 30
+      # __IMAGE_PULL_SECRET_BLOCK__
+      containers:
+        - name: node-agent
+          image: __IMAGE__
+          imagePullPolicy: __IMAGE_PULL_POLICY__
+          env:
+            - name: TZ
+              value: Asia/Shanghai
+            - name: DEPLOYMENT_MODE
+              value: standalone
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: spec.nodeName
+            - name: EXPECTED_CLUSTER_UID
+              value: "__CLUSTER_UID__"
+            - name: EXPECTED_LOCK_TOKEN
+              value: "__LOCK_TOKEN__"
+            - name: EXPECTED_ANCHOR_NODE_NAME
+              value: "__ANCHOR_NODE_NAME__"
+            - name: EXPECTED_ANCHOR_NODE_UID
+              value: "__ANCHOR_NODE_UID__"
+            - name: EXPECTED_SCRIPT_POLICY_DIGEST
+              value: "__SCRIPT_POLICY_DIGEST__"
+            - name: WEBHOOK_CONFIG_FILE
+              value: /etc/primus-node-agent/webhook/webhook.env
+          ports:
+            - name: health
+              containerPort: 18080
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            limits:
+              cpu: "1500m"
+              memory: 300Mi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: "1500m"
+              memory: 300Mi
+              ephemeral-storage: 5Gi
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          volumeMounts:
+            - name: node-agent-config
+              mountPath: /opt/primus-safe/node-agent/config
+              readOnly: true
+            - name: node-agent-state
+              mountPath: /var/lib/primus-node-agent
+            - name: webhook-config
+              mountPath: /etc/primus-node-agent/webhook
+              readOnly: true
+            - name: host-log
+              mountPath: /var/log
+              readOnly: true
+            - name: kmsg
+              mountPath: /dev/kmsg
+              readOnly: true
+            - name: localtime
+              mountPath: /etc/localtime
+              readOnly: true
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: systemd-run
+              mountPath: /run/systemd
+              readOnly: true
+            - name: systemd-units
+              mountPath: /etc/systemd/system
+              readOnly: true
+            - name: cgroup
+              mountPath: /sys/fs/cgroup
+              readOnly: true
+            - name: host-run
+              mountPath: /var/hostrun
+              readOnly: true
+            - name: device-plugins
+              mountPath: /var/lib/kubelet/device-plugins
+              readOnly: true
+            - name: kfd
+              mountPath: /dev/kfd
+              readOnly: true
+      volumes:
+        - name: node-agent-config
+          configMap:
+            name: primus-safe-node-agent
+            defaultMode: 0440
+        - name: node-agent-state
+          hostPath:
+            path: __HOST_STATE_ROOT__
+            type: Directory
+        - name: webhook-config
+          secret:
+            secretName: primus-safe-node-agent-webhook
+            optional: true
+            defaultMode: 0400
+        - name: host-log
+          hostPath:
+            path: /var/log
+            type: Directory
+        - name: kmsg
+          hostPath:
+            path: /dev/kmsg
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+        - name: proc
+          hostPath:
+            path: /proc
+            type: Directory
+        - name: systemd-run
+          hostPath:
+            path: /run/systemd
+            type: Directory
+        - name: systemd-units
+          hostPath:
+            path: /etc/systemd/system
+            type: Directory
+        - name: cgroup
+          hostPath:
+            path: /sys/fs/cgroup
+            type: Directory
+        - name: host-run
+          hostPath:
+            path: /var/run
+            type: Directory
+        - name: device-plugins
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: kfd
+          hostPath:
+            path: /dev/kfd

@@ -1,0 +1,140 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-job-manager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe-app-name: job-manager
+    app: {{ .Release.Name }}-job-manager
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.job_manager.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-job-manager
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-job-manager
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "{{ default 8000 (default .Values.job_manager).metrics_port }}"
+        prometheus.io/path: "/metrics"
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: {{ .Release.Name }}-job-manager
+                topologyKey: kubernetes.io/hostname
+        {{ if .Values.scheduling.accelerator_node_label }}
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: {{ .Values.scheduling.accelerator_node_label | quote }}
+                    operator: NotIn
+                    values:
+                      - "true"
+        {{ end }}
+      serviceAccountName: {{ .Release.Name }}
+      containers:
+        - name: {{ .Release.Name }}-job-manager
+          # Registry mode: {{ .Values.global.image_registry }}/primus-safe-job-manager:v1.0.0
+          image: {{ .Values.job_manager.image | quote }}
+          imagePullPolicy: {{ default .Values.global.image_pull_policy .Values.job_manager.image_pull_policy }}
+          command: ["/bin/sh", "/opt/primus-safe/job-manager/run.sh"]
+          env:
+            - name: PRIMUSBENCH_RESULT_ROOT
+              value: {{ .Values.primusbench.results.hostPath | quote }}
+            - name: PRIMUSBENCH_IMAGE
+              value: {{ .Values.primusbench.image | quote }}
+            - name: PRIMUSBENCH_NHC_INIT_IMAGE
+              value: {{ (default dict .Values.primusbench.nhc).initImage | quote }}
+            - name: PRIMUSBENCH_NHC_HOST_SHA256
+              value: {{ (default dict .Values.primusbench.nhc).hostRunNHCChecksum | quote }}
+            - name: PRIMUSBENCH_NHC_CAPABILITY
+              value: {{ (default dict .Values.primusbench.nhc).capabilityLabelValue | quote }}
+          terminationMessagePath: /dev/termination-log
+          terminationMessagePolicy: File
+          volumeMounts:
+            - name: crypto-secret
+              mountPath: {{ default "/etc/secrets/crypto" (default .Values.crypto).secret_path }}
+              readOnly: true
+            - name: server-config
+              mountPath: /opt/primus-safe/job-manager/config
+              readOnly: true
+            {{- if .Values.ssh.enable }}
+            - name: ssh-proxy
+              mountPath: {{ default "/etc/secrets/ssh" (default .Values.ssh).secret_path }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.db.enable }}
+            - name: db-secret
+              mountPath: {{ default "/etc/secrets/db" (default .Values.db).secret_path }}
+              readOnly: true
+            {{- end }}
+          ports:
+            - name: metrics
+              containerPort: {{ default 8000 (default .Values.job_manager).metrics_port }}
+              protocol: TCP
+          {{- if default true (default .Values.k8s).enable_health_check }}
+            - containerPort: {{ default 8083 (default .Values.job_manager).health_port }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: {{ default 8083 (default .Values.job_manager).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: {{ default 8083 (default .Values.job_manager).health_port }}
+            initialDelaySeconds: 20
+            periodSeconds: 2
+            timeoutSeconds: 3
+          {{- end }}
+          resources:
+            limits:
+              cpu: {{ .Values.job_manager.cpu }}
+              memory: {{ .Values.job_manager.memory }}
+            requests:
+              cpu: {{ .Values.job_manager.cpu }}
+              memory: {{ .Values.job_manager.memory }}
+      volumes:
+        - name: crypto-secret
+          secret:
+            secretName: {{ .Release.Name }}-crypto
+        - name: server-config
+          configMap:
+            name: {{ .Release.Name }}-job-manager
+        {{- if .Values.ssh.enable }}
+        - name: ssh-proxy
+          secret:
+            secretName: {{ .Release.Name }}-ssh-proxy
+        {{- end }}
+        {{- if .Values.db.enable }}
+        - name: db-secret
+          secret:
+            secretName: {{ .Release.Name }}-pguser-{{ .Release.Name }}
+        {{- end }}
+      {{- if .Values.global.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.global.image_pull_secret }}
+      {{- end }}
+      terminationGracePeriodSeconds: 10
+      priorityClassName: system-cluster-critical
+      restartPolicy: Always

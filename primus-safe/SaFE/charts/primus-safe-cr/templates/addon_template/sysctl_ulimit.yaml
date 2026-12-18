@@ -1,0 +1,20 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: AddonTemplate
+metadata:
+  name: sysctl-ulimit
+  labels:
+    primus-safe.display.name: "sysctl-ulimit-65535"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  category: System
+  required: true
+  description: Set max open files per user process to 65535
+  action: Z3JlcCAtcUYgJyogaGFyZCBub2ZpbGUgNjU1MzUnIC9ldGMvc2VjdXJpdHkvbGltaXRzLmNvbmYKaWYgWyAkPyAtZXEgMCBdOyB0aGVuCiAgZXhpdCAwCmZpCmVjaG8gIiogc29mdCBub2ZpbGUgNjU1MzUiID4+IC9ldGMvc2VjdXJpdHkvbGltaXRzLmNvbmYKZWNobyAiKiBoYXJkIG5vZmlsZSA2NTUzNSIgPj4gL2V0Yy9zZWN1cml0eS9saW1pdHMuY29uZgo=

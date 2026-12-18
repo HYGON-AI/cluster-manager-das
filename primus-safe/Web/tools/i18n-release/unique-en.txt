@@ -1,0 +1,1504 @@
+, click
+, find the
+.md/.markdown for single skill or rule; .zip for all types (skill, mcp, hooks, rule)
+· Showing:
+· TP
+(1–2 required, GPU + CPU recommended)
+(abnormal / used / avail)
+(at least one required)
+(Avg)
+(Optional)
+(Untagged)
+/ ranks
+/ Worker
+/5 variants
++ Add
++ Add Dataset
++ HostPath
++ New Tag
++ PFS
+| Failed:
+━━━ host:
+│ dispatch:
+│ pod:
+💡 Quick Start:
+14 Days
+2 hours
+20 iterations / 5 warmup / 15 measured
+24h Utilization
+30 Days
+404 Error
+7 Days
+不参与 model：
+次 · Master
+当前任务未启用 Webhook 通知
+当前账号下未找到通用 Secret，可改用上传 kubeconfig。
+导入后即可创建 Workspace 和运行任务；不会运行 Kubespray、重置集群或自动安装插件。
+导入现有 Kubernetes 集群
+分钟；故障、Checkpoint 和终态仍会立即发送
+个 Pod
+关闭时 full 会将 model 记录为 SKIPPED
+候选节点没有共同可用的 IB/SHCA 资源。请选择“仅使用 TCP”，或检查节点标签与 RDMA Device Plugin。
+集群 ID
+仅不参与 model 的节点：
+仅使用 TCP
+仅用于关联真实 Kubernetes Node 与 SaFE Node；不会修改调度、驱动或系统配置。
+旧 RDMA（已忽略）
+例如 test-all 或 test.all
+例如：validation
+模型 Case
+默认共训练 20 个迭代，前 5 个不计入性能中位数。精确匹配 BW1000 条件时按 95%/60% 阈值评级；无匹配阈值只展示性能。
+默认选择所有候选节点共有的 IB 资源
+目录来自镜像内 examples；选择后平台直接执行对应 train_*.sh，不预跑校验。
+内部 IP
+请输入工作区中所有相关节点都可访问的绝对路径，SaFE 不会从训练脚本推断该路径。
+请选择包含 config 键的通用 Secret
+任务已结束，但本次执行没有生成可验证的 report.json。
+日志实际保存到“日志路径/任务名/dispatch-N/Pod名.log”，每次 dispatch 独立保留。
+上传 kubeconfig
+尚无 NodeFlavor，请先在“系统 → 节点规格”中创建。
+使用 existing-cluster-noop，导入期间不会安装节点插件。
+使用 IB/SHCA
+使用训练镜像启动独立 TensorBoard，不会修改训练环境。
+是否 Load
+是否 Save
+数据集、Tokenizer、输出目录等训练参数请在脚本中配置。
+修改目录后点击“刷新”即可重建当前任务唯一的 TensorBoard。
+选择已有 Secret
+选择与现有节点匹配的 NodeFlavor
+已选择超过 8 个节点。下方按 HCU 展示的曲线会明显增加，Grafana 和 Prometheus 查询压力也会升高。
+允许 SaFE 创建 Workspace、任务及其命名空间等业务资源；不修改 Kubernetes 控制面、驱动、CNI 或系统配置。
+只需填写训练脚本绝对路径；脚本名称不限制为 train_*.sh。
+中文 / English
+自定义模式会直接执行你填写的启动命令；训练参数、NCCL 环境文件和运行时逻辑请由命令或脚本自行处理。
+最大 1 MiB。确认导入后，凭据将保存为 primus-safe 命名空间中的 Secret。
+A one-stop model management and training platform that helps developers quickly deploy diversified machine learning models, accelerating intelligent application innovation.
+A SaFE API Key has been automatically created for you. This is the only time you will see the full key. Please save it securely.
+A2A Path Prefix
+A2A Protocol
+Abnormal
+Access Key
+Access Key ID
+Access Mode
+Access your account to continue
+accessMode:
+Account
+Action
+actionRunner
+Actions
+Active
+Add
+Add a new question variant (max 5)
+Add at least one
+Add Component
+Add custom reason...
+Add question
+Add Resource
+add tag + Enter
+Add to workspace
+Add User
+Add Variable
+Add Worker
+Addon Template
+Addons
+Addons Installed
+Adjust Budget:
+Advanced
+Advanced command override
+Advanced Options
+Advanced Settings
+Advanced Training Settings
+After binding, you can use any SaFE API Key to access our LiteLLM service, and view your usage, set budgets, and more on the SaFE platform.
+After the sync completes, you will be able to log in via SSO
+Agent
+Agent Infra
+Agent Topology
+Aggregation
+AI Agent
+Algorithm
+All
+All Sub Workloads
+All Tags
+Allocate compute resources and set timeout
+Allocate CPU, GPU and memory
+Allowed Groups
+Already have an account?
+HCU LLM API Key is bound
+HCU LLM API Key is not bound
+Analysis Findings
+Analysis findings not available yet
+Analysis report not available yet
+Analysis Status
+Analysis Steps
+Analyze logs and suggest debugging steps
+Annotations
+Answer
+Answer Feedback
+API 地址
+API Documentation
+API Endpoint
+API Key
+API Key Created Successfully
+API Keys
+App ID
+Approval Result
+Approve
+Approve Deployment Request
+Approve/Reject
+Approved
+Approved At
+Approver
+Arch
+Are you sure you want to stop the inference service for this model?
+Artifacts
+asc
+Ask
+Ask me anything...
+Ask me anything... (type / for commands)
+association
+At least one tag is required.
+Audit Log Details
+Audit Logs
+Auth Mode
+Author
+Authoring
+Authoring Image
+Auto-assign if empty
+autoRecovery
+Available
+Available:
+Average Score
+Avg Allocation
+Avg HCU Utilization(3h)
+Avg Utilization
+Back
+Back to Home
+Backend
+balance
+Base
+Base Model
+Base:
+Baseline (us)
+Basic
+Basic Info
+Basic Information
+Batch Size
+Bench
+Benchmark
+Benchmarks
+Bind
+Bind HCU LLM API Key
+Bind Image Secret
+Branch
+Browse and manage AI plugins & resources
+Browse and manage available AI models for inference
+Budget
+Budget exceeded
+By
+Caller
+Caller User
+Cancel
+Cannot Overwrite
+Capacity
+capacity:
+card
+Catalog
+Catalog (
+Categories
+Category:
+CD Approval
+Central place for SSH keys and image registry credentials.
+Certificates Setup
+Change Password
+Chat
+Check
+Check User
+Checkpoint 路径
+Checkpoint options
+Checkpoint path
+Choose replicas / nodes and allocate CPU, GPU and memory
+Claw
+Claw Session
+Clear
+Clear Chat
+Clear Filters
+Click the Search button to view results
+click to upload
+Client
+Client entrypoint
+Client IP
+Clone
+Close
+cluster
+Cluster ID
+Cluster IP
+ClusterIP
+Clusters
+Collapse
+Compare Mode
+Compare Model Name
+Compare Service
+Completed At
+Component
+Component:
+components
+Concurrency
+Config
+Config (JSON)
+Configuration
+Configure external judge model for evaluation
+Configure header and worker resources
+Configure liveness and readiness probes
+Configure task name and inference service
+Configure Worker Group and Lighthouse resources
+Confirm
+Confirm Import
+Confirm Password
+Confirmed
+Confluence
+Contact your system administrator to verify your account permissions
+container image
+Container listening port
+Container Port
+Context
+Continue with Hygon SSO
+Control Plane
+Control Plane Config
+Control Plane Diff
+Controls diversity via nucleus sampling
+Controls randomness: 0 means focused, 1 means creative
+Conversation History
+Copy
+Copy API Key
+Copy image version
+Copy JSON
+Copy Report
+Copy SSH
+Copy URL
+core
+Count
+Count:
+CP Size
+cpu
+CPU ( available / total )
+CPU Product
+CPU Quantity
+CPU quantity and product
+Create
+Create Addon
+Create API Key
+Create Authoring
+Create Bench
+Create CICD
+Create Cluster
+Create Dataset
+Create Datasync
+Create HCU PrimusBench
+Create Deployment
+Create Evaluation Task
+Create Infer
+Create Job
+Create Model
+Create Monarch
+Create New
+Create Node
+Create NodeFlavor
+Create one
+Create Optimization Task
+Create Plugin
+Create PyTorch Job
+Create RayJob
+Create Registry
+Create Resource
+Create S3 secret
+Create Secret
+Create SFT Job
+Create SSH Key
+Create Task
+Create Time
+Create Tool
+Create TorchFT
+Create Training
+Create User
+Create Workspace
+Create your account to get started
+Created
+Created At
+Created at:
+Created by
+Created Time
+Created:
+Creating secret:
+Creation
+Creation Time
+creationTime
+Creator
+Credentials
+Current Node:
+Current Phase
+Current Step
+Current Versions
+currentNode
+Custom
+Daily Spend
+Data Disk
+Data disk quantity, type and count
+Data Plane Config
+Data Plane Diff
+Data will be downloaded directly from your S3 to workspace shared storage.
+DataDisk Capacity / Count
+DataDisk Type
+Dataset
+Dataset 路径
+Dataset Detail
+Dataset Format
+Dataset ID
+Dataset Name
+Dataset path
+Dataset Results
+Dataset Source
+Datasync
+Debug Mode
+Default
+Default Accessible
+Define the assistant's behavior and personality
+Delete
+Delete Model
+Delete Record
+Deletion Time
+dependencies
+Deploy
+Deploy Name
+Deployment Details
+Deployment ID
+Deployment Management
+Deployment Request #
+desc
+Description
+Description:
+Destination Path
+Detail
+Diff
+Digest
+Disabled
+Dispatch
+dispatch count
+dispatchCount
+Display Name
+Don’t have an account?
+Download
+Download all logs for this workload (not just the search results).
+Download Type
+Downvote
+Downvotes
+Drag to reorder. The first question will be saved as the primary question. Click Save to apply changes.
+Drop file here or
+Drop files here or
+Duration
+Duration in seconds. 0 means no timeout.
+e.g. /health
+e.g. /shared_aig/models/my-custom-llm
+e.g. 1024
+e.g. 128
+e.g. 2048
+e.g. 300
+e.g. 500
+e.g. API_KEY
+e.g. data-team
+e.g. DeepSeek
+e.g. DeepSeek Chat
+e.g. dl.primus-safe-users
+e.g. external/2026 (optional)
+e.g. gpu-driver
+e.g. http://my-agent:8080
+e.g. https://api.deepseek.com/v1
+e.g. https://example.com/icon.png
+e.g. https://huggingface.co/org/model (for reference)
+e.g. https://huggingface.co/Qwen/Qwen2.5-7B-Instruct
+e.g. https://s3.us-west-2.amazonaws.com
+e.g. HuggingFaceH4/MATH-500 or https://huggingface.co/datasets/gsm8k
+e.g. imported-model (lowercase, no spaces)
+e.g. My Agent
+e.g. my-agent
+e.g. my-custom-llm (lowercase, no spaces)
+e.g. my-team
+e.g. my-team/my-custom-llm
+e.g. org/model-name
+e.g. registry.example.com
+e.g. rl-qwen3-8b-grpo
+e.g. sft-qwen3-8b-alpaca
+e.g. team-name
+e.g. us-west-2
+e.g., gpu-a100
+e.g., howtocook-mcp
+e.g., main
+e.g., my_path
+e.g., my-plugin
+e.g., v1.2.3 or latest
+Edit
+Edit Description
+Edit Model
+Edit SandBox Workload
+Edit the full command directly, or reset it from the options above.
+Edit Title
+effect
+Email
+Email Notifications
+Email or employee ID
+Enable Health Check
+Enable judge model
+Enable to compare responses from two different models
+enablePreempt
+End Time
+endpoint
+endTime
+Engineering-AI-Suite
+Ensure your account has been registered and granted access
+Enter a single hostpath (Enter to add)
+Enter a single keyword (Enter to add)
+Enter access key
+Enter API Key
+Enter API Key name
+Enter collection name
+Enter dataset description
+Enter dataset name
+Enter deployment description...
+Enter description (optional)
+Enter full image address, e.g. docker.io/library/nginx:latest
+Enter GitHub App ID
+Enter GitHub App installation ID
+Enter GitHub Config URL
+Enter IP addresses or CIDR, one per line\n\nExample:\n192.168.1.100\n10.0.0.0/24\n2001:db8::1
+Enter legacy GitHub PAT
+Enter model name
+Enter name
+Enter question
+Enter secret key
+Enter system prompt...
+Enter task name
+Enter to send
+Enter value
+Enter workload
+Enter your HCU LLM API Key
+Entry Points
+entryPoint
+Entrypoint Parameters
+Entrypoint Preview
+env
+env vars
+Environment
+Environment & Metadata
+Environment Config
+Environment data not available
+Environment Variables
+environmentVariables
+EP Size
+Ephemeral
+Ephemeral Storage
+Ephemeral storage and RDMA
+ephemeral-storage
+ephemeral-storage ( available / total )
+ephemeralStorage
+epSize
+Error
+Error Analysis
+Error Code:
+Error ID
+Eval Interval
+Evaluation
+Evaluation Type
+Event Collection (Top 5)
+excludedNodes
+Expiration
+Expiration Time
+Expires At
+Explain queries and identify performance issues
+Export
+Export model after training
+Extended Resources
+External Domain
+External service port
+Failed
+Faults
+Fetch Groups
+fifo
+File Name
+Files
+files)
+Filter by Caller
+Filter by Tags:
+Filter by Target
+Filter members
+Final path: <volume>/[subpath/]models/<name>. Only A-Za-z0-9._-/ allowed, no '..' segments.
+Finish reason:
+Finished
+Five steps from container image to a running training job — prepare, debug, secure, store, launch.
+For private datasets only
+Force Host Network
+Force Unbind:
+forceHostNetwork
+Format
+Format JSON (Cmd/Ctrl + /)
+Found
+Framework
+Frequency Penalty
+FSDP2 Settings
+Full Parameters (JSON)
+Full Report
+GEAK Step Limit
+General params (key-value pairs)
+Generate
+Generate API Key
+Get NTID
+ghp_xxxx (optional, for private repos)
+Gi
+GitHub App (recommended)
+github_app
+GitHubAuth
+GitHubConfigURL
+GitHubPAT
+Global Batch Size
+GNorm
+Go to Hyperloom
+gpu
+GPU / Node
+GPU Product
+GPU Quantity
+GPU quantity, product and resource name
+GPU Resource Name
+GPU Type
+GPU/Node
+GPUs
+GPUs / Node
+Grad Clip
+Grad Norm
+Grad Offload
+Gradient Checkpointing
+Grafana
+Group CN
+Group Members
+h
+hangCheck
+has been added to the Primus user group.
+Having trouble?
+HCU ( available / total )
+HCU Utilization
+HCU Utilization & Allocation
+HCU（空闲 / 使用 / 总量）
+Header
+Health Check
+Health Check Path
+Health check port
+Helm
+Helm values (YAML). Values replace template defaults instead of merging. Select a template to load its complete defaults; leave empty to use template defaults.
+Help me understand how to use this agent
+HF token (for private models)
+High
+History
+Homepage
+Host Path
+host:
+Hostname
+hostpath
+hostPath:
+hours
+How can I help you today?
+Hugging Face URL
+HuggingFace
+HuggingFace URL or Repo ID
+HYGON-AI-DAS Primus SaFE
+IB / SHCA
+Icon
+Icon URL
+id
+Idle Time
+If creating PAT, the key should be github_token
+If enabled, skip nodes with workloads
+If multi-line, it is best to save them in a file on NFS, and then execute it. e.g. bash run.sh
+If the problem persists, please contact your system administrator.
+If you continue experiencing issues, please provide this error code to support
+If you still can't log in after 2 hours, please contact your system administrator.
+Ignore
+Ignored
+Image
+Image Name
+Image params (multiple)
+Image Secret
+Image Secret:
+image tag:
+Image Versions
+Image:
+Images
+Images Registries
+imageSecret
+Import Image
+Import Method
+Import Progress
+Important: Save your API Key
+Important: Save your SaFE API Key
+Imported Policy
+in
+In the left navigation bar of
+Inactive
+Include model
+Include Type
+Infer
+Inference Configuration
+Inference Phase
+Inference Service
+Initiated by
+Input a namespace
+inputs
+Installation ID
+Internal Domain
+Internal IP
+internalIP
+Interrupt
+into the binding field below to complete the binding.
+Invalid or missing authentication token
+IP Whitelist
+Is Protected
+is ready to assist
+isControlPlane
+isProtected
+item
+Item #
+item, and click
+items
+items)
+Job ID
+Job Name
+Judge Model
+Judge Service
+Kernel
+Kernel Backends
+Kernel Optimization
+Kernels
+Key
+Key Evidence
+Key evidence not available yet
+Key Params
+Key-value pairs injected into the container
+Kind
+Kind, name, description, entry point and image
+KL Loss Coef
+Knowledge Base Sources
+Knowledge Base Sources (
+Kube Apiserver Args
+Kube Network Plugin
+Kube Pods Subnet
+Kube Service Address
+Kube Spray Image
+Kubeconfig
+Kubeconfig Secret
+kubeNetworkPlugin
+kubePodsSubnet
+Kubernetes 版本
+Kubernetes clusters with networking/version settings and node membership.
+Kubernetes Version
+kubernetesVersion
+kubeServiceAddress
+kubeSprayImage
+KV Backend
+KV backend and environment variables
+kv-aware
+kvTransferBackend
+Label
+Label Key
+Label Value
+labels
+Last Activity
+Last seen:
+lastStartupTime
+Latency
+Latest Loss
+Learning Rate
+Leave empty for default
+Leave empty for public access
+Leave empty to use all samples
+Leave empty to use platform S3 credentials for internal buckets.
+Legacy PAT authentication is still supported for existing workflows.
+Let the system assign the NodePort automatically. If you must set it manually (it might fail), use a port above 30000.
+Light / Dark
+Lighthouse
+Lighthouse Resource
+Limit
+Linux (SaFE Authoring / Remote SSH) — requires root user
+LLM API Key
+LLM Gateway
+Load Current
+Load existing checkpoint
+Loading configuration...
+Loading more messages...
+Loading more...
+Loading sources...
+Loading versions...
+Loading workload information...
+Loading...
+Local
+Local Path
+Log
+Log Context
+Log Download
+Logical resource & team boundary with policy, replicas, and volumes.
+Login
+Logout
+Logs
+LoRA Alpha
+LoRA Dim
+Loss
+Loss Curve
+Low
+Low Utilization
+LR Warmup Iters
+Machines registered with flavor/secret/labels for scheduling.
+Macro Score
+Macro:
+Manage
+Manage API keys for programmatic access.
+Manage platform users and roles.
+Manage question variants
+Manage SSH keys for secure access.
+Manage your HCU LLM API Key binding to enable LLM services.
+Manage/UnManage Log
+Managed Cluster
+Managers
+Manual groups
+Master 与所有 Worker 使用同一组设备，每个资源名的申请量固定为 1。
+Max (optional)
+Max Duration
+Max Prompt Length
+Max Replica Count
+Max Response Length
+Max Runtime
+Max Tokens
+maxReplicaCount
+maxRetry
+MCP / Skills
+MCP Servers
+Medium
+Megatron Settings
+Mem:
+members
+memory
+Memory ( available / total )
+Mesh Group
+Mesh Group entrypoint (optional)
+Message
+Method
+Metric
+Metric Name
+Metrics
+Micro Batch Size
+Micro Batch Size / GPU
+min
+Min (default: 1, optional)
+Min LR
+Min Replica Count
+Mini Patch Size
+Minimum Similarity
+minReplicaCount
+minutes
+minutes（持续计算/显存与通信负载，不修改存储配置）
+Mode
+Model
+Model 节点组结果
+Model 用户提交配置
+Model benchmark
+Model Breakdown
+Model Comparison
+Model description
+Model Information
+Model Lab
+Model Name
+Model Optimization
+Model Path
+Model Square
+modelPath
+Monarch
+monitor
+more · View all
+more login options
+more tools
+Mount Path
+mountPath:
+ms
+multinodeRoles
+multiNodes
+Multiple keywords must all match
+My Workloads
+Name
+Name and description
+Name and memory capacity
+Name, description and image
+Name, description, and cluster assignment
+Name, description, entry point and image
+Name, image and priority
+Name, type, image and version
+Name/ID
+Name/Release Name
+Namespace
+Network connectivity issues
+Network Settings
+New
+New Chat
+New Collection
+New conversation
+New Item
+New Password
+New Task
+Next
+NNODES、NODE_RANK、MASTER_ADDR、MASTER_PORT、GPUS_PER_NODE 由 SaFE 自动注入； NCCL 环境文件请在脚本中自行加载。
+No agents registered
+No analysis data available
+No artifacts yet
+No benchmark data yet
+No budget data
+No call data
+No categories data
+No collections yet
+No content available
+No conversation history
+No conversations yet
+No Data
+No feedback found
+No invocations
+No items yet
+No kernel events yet
+No logs available
+No logs yet
+No matches
+No models found
+No more collections
+No more conversations
+No more messages
+No parameter data available
+No Permission
+No plugins found
+No questions
+No report available
+No resources found
+No restriction
+No results found
+No running or pending workloads
+No sessions yet
+No steps data available
+No structured metrics available
+No templates found
+No tools available
+No tools found
+No topology data
+No volumes
+No volumes added
+Node
+Node ( ready / current / target )
+Node Flavor
+Node group
+Node Id
+Node Port
+node-agent 节点证据
+nodeFlavor
+NodeFlavors
+NodeName
+nodePerGroup
+NodePort
+Nodes
+nodes (avail / used / total)
+nodes | Ready:
+Nodes x GPUs
+nodesAffinity
+nodeTemplate
+Note
+Note: After creation, the deployment request requires admin approval before execution.
+Notifications
+NTID, email or employee ID
+Okta needs up to
+on your computer and install it.
+Only available when Running
+Only Open
+Open Webshell
+Operation Time
+Ops Job ID
+Optimized (us)
+Optimizer Offload
+Optional
+Optional description
+Optional display name
+Optional Metadata
+Optional: Leave empty for no restriction. Supports IPv4, IPv6, CIDR format (one per line)
+Optional. Max = workspace node count (
+order
+Origin
+Output
+Output / Export
+Output / Registration
+Output Path
+Output tok/s
+outputs
+Overall Score
+Overview
+Overwrite
+Owner
+Packed Sequence
+parallel requests
+Param Offload
+Parameter Snapshot
+Parameters
+Password
+Paste or type image address
+Paste the generated
+Paste the GitHub App private key PEM
+pat
+Path
+Path:
+Paused
+Pending
+Pending Cause
+Pending Cause Analysis
+Pending cause analysis not available yet
+Pending Cause Analysis Overview
+Persistent storage configuration
+persistentStoragePath:
+Personal Access Token (legacy)
+phase
+Phase Timeline
+Pick scheduler time
+Please enter datasync task name
+Please provide a reason for rejection
+please select cluster
+please select flavor name
+please select image secret
+please select image secret(s)
+Please select inference service
+please select managers
+please select priority
+please select queue policy
+Please select secret
+Please select secrets
+please select ssh secret
+please select template
+Please share more details about your feedback:
+Plugin description
+Plugins
+PNG / JPG / SVG / WebP, ≤2MB
+Pod
+Pod IP
+pod-log
+pod:
+PodId
+Pods
+Pods /
+Pool:
+Port
+position in queue:
+Possible reasons:
+Post Train
+PP Size
+Precision
+Preemption
+Preferred
+preheat
+Preheat Image
+Press Enter to send, Shift+Enter for new line
+Preview
+Primary
+Primary:
+Primus SaFE
+Primus-SaFE
+Primus-SaFE Agent
+Primus-SaFE Agents
+PrimusBench result
+PrimusClaw
+priority
+Priority:
+Private
+Private IP
+Private Key
+privileged
+Problem Description
+Problem description not available yet
+Product
+Profile
+Progress
+Protected
+Protocol
+Protocol, ports and service type
+Provider
+Public
+Public (all workspaces)
+Public Key
+PV Selector
+PyTorch
+QA Base
+QA Base Details
+QA Collections
+QA Items
+Quantity
+Query
+Query Members
+Question
+Questions
+Queue Policy
+queuePolicy
+Quick Actions
+Quick Reference
+Quick Start
+quota
+rank
+Raw Content (first 200 chars):
+Ray Cluster
+Ray CPU
+Ray GPU
+Ray Job
+Ray Memory (Gi)
+Ray Replica
+RayJob
+RayJob entrypoint
+Re-enter your password
+ReadOnlyMany
+ReadOnlyMany volumes are hidden. Data will be written to the selected volume.
+ReadWriteMany
+ReadWriteOnce
+ReadWriteOncePod
+Realtime connection lost
+Reason
+Reboot
+Reboot Log
+Receive email alerts when your workloads change status (Running, Succeeded, Failed, Stopped).
+Recent Invocations
+Recommended Action
+Recommended action not available yet
+Reconnect
+Redirecting to single sign-on, please wait…
+Redirecting to SSO…
+Reduces repetition of tokens
+Ref Param Offload
+Ref Reshard After Forward
+Reference
+Refresh
+Refresh in
+Region
+Register
+Register Agent
+Registry Host
+Reject
+Reject Reason
+Rejected
+Rejection Reason
+Related Task
+Release Name
+Remaining
+Remember me
+Remote API Configuration
+Remove
+Remove from workspace
+Remove icon
+Remove User
+replica
+Replica Count
+replicaCount
+Replicas
+Replicas:
+Repo
+Report
+report.json 路径
+Req Size
+Request Body
+Request Path
+Required
+Required only for private datasets
+Reset
+Reset filters
+Reset from options
+Reset MCP Session
+Resolve
+Resolved
+Resource
+Resource Configuration
+Resource Limits
+Resource Name
+Resource Snapshot
+Resource Type
+Resources
+Resources (
+resources (avail / total)
+Resources per node
+Resp Size
+Response
+Response Content (first 100 chars):
+responses generated - Select the best one:
+Restricted Type
+results
+Results Path
+Retry
+Retry SSO Login
+Retry, timeout, scheduler and metadata
+Reward Type
+Role
+Roles
+Rollback
+Rollback From
+Rollback From ID
+Rollout GPU Memory
+Rollout N
+Rollout TP Size
+Root Cause
+Root Cause Analysis
+Root cause analysis not available yet
+Root Cause Analysis Overview
+Root Disk
+Root disk quantity, type and count
+RootDisk Capacity / Count
+RootDisk Type
+round-robin
+Router Policy
+Run
+Run Detail
+Run ID
+Run Name
+Run Name / ID
+running (
+s
+S3 Credentials (optional)
+S3 URI
+S3 URL format: endpoint/bucket[/path] (e.g., http://s3.example.com/bucket-name/file-name or http://s3.example.com/bucket-name/sub-dir/)
+s3://my-bucket/models/llm-prefix
+SaFE API Key
+SaFE API Key Created Successfully
+Samples
+Samples:
+Sampling
+Sandbox
+Sandbox Name
+Save
+Save as Image
+Save failed – no image generated
+Save Freq
+Save Interval
+Save to separate result quota
+schedulerTime
+Scheduling & Policy
+scopes
+Scopes, resource limits, and access policy
+Score
+Score:
+Script
+Scroll to bottom
+Scroll to top
+Search and select image
+Search by description
+Search by image name
+Search by name
+Search by name or IP address
+Search by name or model
+Search by Name/ID
+Search by service ID
+Search by session ID or sandbox name
+Search by Username or Request Path
+Search for
+Search menu
+Search models...
+Search node
+Search plugins...
+Search tools by name or tag...
+Search tools...
+Secondary:
+seconds
+secondsUntilTimeout
+secret
+Secret Access Key
+Secret Key
+Secret Name
+Secret...
+Secrets
+Security
+securityOperation
+Select
+Select a base model
+Select a collection to view items
+Select a model
+Select a resource
+Select a second inference service for comparison
+Select compare service
+Select Component
+Select dataset
+Select dataset type
+Select evaluation datasets and sample limits
+Select Existing
+Select Inference Service
+Select judge service
+Select model name
+Select one node (required)
+Select one or more dependencies
+Select one or more nodes (required)
+Select or enter disk type
+Select or enter model name
+Select or enter model name for the compare service
+Select or paste nodes (comma-separated)
+Select or paste nodes to exclude (comma-separated)
+Select priority
+Select protocol
+Select RLHF dataset
+Select secret
+Select service
+Select service type
+Select SFT dataset
+Select shell
+Select target volume
+Select the inference service or model
+Select workload type
+Select workspace
+Select workspace (optional)
+Select workspaces
+Selected
+Selected:
+selector is a label query over volumes to consider for binding.
+Seq Length
+Sequence Parallel
+Service
+Service Configuration
+Service ID
+Service Name
+Service Port
+Service Type
+serviceRoles
+Session #
+Session ID
+Session Timeout
+Settings
+sglang
+Share
+Share Approval Link
+Shared Mem
+Shared Memory
+sharedMemory
+short edge: 768
+Show me an example task
+Show More (
+Show raw content and parsing results
+Sign In
+Sign Out
+Sign out of your current session.
+Sign Up
+Sing in
+Size
+Skills
+Snapshot ID
+Software Center
+Source
+Source Configuration
+Source URL
+specifiedNode
+Spend
+Spend (USD)
+SQL Query Analysis
+SSH Command
+SSH Configuration
+SSH Keys
+SSH Public Keys
+SSH Secret
+SSH supports only one entry
+sshSecretId
+SSO Authentication Failed
+SSO service temporarily unavailable
+Standardize CPU/GPU/memory/disks and extended resources into shareable templates.
+Star us on GitHub
+Start a conversation with the primary model
+Start Over
+Start Time
+Started At
+StartTime
+Status
+Step Time
+Stop
+Stop Inference Service
+Stop Service
+storage
+Storage Class
+storageClass:
+Strategy
+Streaming...
+Stress test
+Sub Path
+Submit
+Subpath
+subPath:
+Subsets:
+Successful
+Summarize API specs into key points
+Summary
+Summary Usage
+Supported formats: JSON, JSONL, CSV, TXT, Parquet. Max 10GB total.
+Supported model
+Supports endpoint/bucket/dir/ or endpoint/bucket/file (must be S3 address)
+Supports repo ID (gsm8k) or full URL
+Switch Account
+System
+System Overview
+System Prompt
+system-admin
+system-admin-readonly
+Tag Breakdown
+Tag Usage
+Tags
+tailLines:
+taints
+Target
+Target Cluster:
+Target Port
+Target Volume
+Target Workspace:
+Task ID
+Task Name
+Temperature
+Template
+TensorBoard
+TensorBoard 日志目录
+Terminal Shell
+Test Freq
+Test suites
+These commands will be base64 encoded before submit
+Think
+Thinking
+Thinking Content:
+This is the only time you will see this API Key. Please save it securely.
+This will terminate the running inference pod and free up the allocated resources.
+Time
+timeAdded
+Timeline
+timeout
+Timeout (seconds)
+timeout duration in seconds
+Timeout Second
+Timeout, concurrency and other configurations
+Timeout, environment variables and secrets
+Timeout:
+to sync your group membership
+Token
+Token (Optional)
+Tokenizer 路径
+Tokenizer path
+Tokens
+Toleration
+Toleration, retry, GitHub config and secrets
+Toleration, timeout, environment variables and secrets
+Tool description
+Tool Execution (
+tool(s)
+Tools
+Tools (
+Tools with same name + version will fail. Change version if re-importing.
+Top-p
+Torch Compile
+TorchFT
+Total
+Total Analysis Time
+Total Datasets
+Total Epochs
+Total Workloads
+Total:
+TP Size
+TPOT (ms)
+tpSize
+Trace ID
+Track node or cluster exceptions.
+Train
+Train Iters
+Train Type
+Training
+Training Configuration
+Training image
+Training Job
+Training Operator 状态
+Training Type
+Trust
+Try SSO Login
+TTFT (ms)
+TTL (Days)
+Type
+Type:
+Unable to load binding status
+UnBind
+UnManage
+Update
+Update HCU LLM API Key
+Update Time
+Update your account password.
+Updated
+Updated At
+Updated:
+Upload
+Upload Files
+Upload Folder
+Upvote
+Upvotes
+Url
+Usage breakdown
+Usage Statistics
+Usage View
+Use admin login
+Use KL Loss
+Used
+Used as K8s resource name prefix. Only lowercase letters, numbers, '-', '_', '.' allowed.
+User
+User Dir
+User Group
+User ID
+User Identifier
+User Manage
+User Name
+User Type
+User Usage
+user:
+Username
+Users
+v
+Valid JSON
+Valid period in days (1-366)
+value
+values
+Variant
+Vector search...
+Verify that your SSO account is properly linked to the system
+Version
+Version:
+Video Generation
+View all
+View Details
+View More
+View Workload
+Visibility
+vllm
+Volumes
+Waiting for secondary model response...
+Warm Pool Size
+Warning: Approving will trigger the deployment process automatically.
+We were unable to authenticate you through Single Sign-On. This might be due to an expired session, network issues, or configuration problems.
+Webhook 地址
+Webhook 通知
+WebShell —
+What happens next?
+What should I do?
+What skills are available?
+When enabled, training output will be exported in HuggingFace format and registered in Model Square
+When enabled, training output will be exported to PFS and registered in Model Square
+Whitelist
+Windows (PowerShell as Administrator)
+Worker
+Worker Group
+Worker Group Resource
+Workload Id
+Workload Management
+Workload Name/ID
+workload:
+Workloads
+Workspace
+Workspaces
+World size
+x
+You
+You can try logging in again after some time using the button below
+You will be redirected to your organization’s single sign-on.
+You've Been Added!
+Your password
+Your SSO session has expired

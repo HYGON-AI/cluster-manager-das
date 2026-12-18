@@ -1,0 +1,16 @@
+apiVersion: hygon.com/v1
+kind: AddonTemplate
+metadata:
+  name: training-analysis.0.1.0
+  labels:
+    primus-safe.display.name: training-analysis.0.1.0
+spec:
+  type: helm
+  category: plugin
+  description: 'training-analysis: install once or link an existing release without
+    changing its configuration. Deleting the link retains the component.'
+  url: builtin://training-analysis
+  version: 0.1.0
+  helmDefaultNamespace: primus-safe
+  helmDefaultValues: |
+{{ toYaml .Values.trainingAnalysis | indent 4 }}

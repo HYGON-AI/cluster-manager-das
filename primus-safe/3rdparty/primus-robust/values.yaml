@@ -1,0 +1,212 @@
+# Hygon defaults using the existing images. PGO is installed from the SaFE source.
+# New credentials are created during installation, never read from local operation files.
+global:
+  namespace: primus-robust
+  storageClass: managed-nfs-storage
+  clusterName: k8s
+  imageRegistry: ''
+  imagePullSecrets: []
+  imageTag: latest
+operators:
+  pgo:
+    enabled: false
+  vmOperator:
+    enabled: true
+  opensearchOperator:
+    enabled: true
+  fluentOperator:
+    enabled: true
+  kubeStateMetrics:
+    enabled: true
+grafana:
+  enabled: false
+  adminPassword: admin
+database:
+  host: robust-db-primary.primus-robust.svc
+  existingSecret: robust-db-pguser-robust
+  dbname: robust
+  user: robust
+  sslmode: require
+  port: 5432
+fault-manager:
+  image:
+    repository: docker.io/primussafe/fault-manager
+    pullPolicy: IfNotPresent
+  action:
+    mode: observe
+    autoResolve: 'true'
+  circuitBreaker:
+    maxQuarantinedNodes: '5'
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+workload-manager:
+  image:
+    repository: docker.io/primussafe/workload-manager
+    pullPolicy: IfNotPresent
+  server:
+    faultManagerUrl: http://primus-robust-fault-manager.primus-robust.svc:8082
+  workload:
+    k8s:
+      enabled: true
+      gpuResourceName: hygon.com/hcu
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+telemetry-gateway:
+  image:
+    repository: docker.io/primussafe/telemetry-gateway
+    pullPolicy: IfNotPresent
+  metrics:
+    forwardUrl: http://vminsert-robust-vmcluster.primus-robust.svc:8480/insert/0/prometheus/api/v1/write
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+  alerts:
+    clusterName: k8s
+robust-analyzer:
+  image:
+    repository: docker.io/primussafe/robust-analyzer
+    pullPolicy: IfNotPresent
+  modules:
+    robustApi:
+      vmBaseUrl: http://vmselect-robust-vmcluster.primus-robust.svc:8481/select/0/prometheus
+      faultManagerUrl: http://primus-robust-fault-manager.primus-robust.svc:8082
+      opensearchHost: https://primus-robust-logs.primus-robust.svc:9200
+      opensearchUser: admin
+      opensearchPassword: ${OPENSEARCH_PASSWORD}
+    aggregator:
+      vmBaseUrl: http://vmselect-robust-vmcluster.primus-robust.svc:8481/select/0/prometheus
+    trainingAnalyzer:
+      advisor:
+        faultManagerUrl: http://primus-robust-fault-manager.primus-robust.svc:8082
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+container-event-exporter:
+  image:
+    repository: docker.io/primussafe/container-event-exporter
+    pullPolicy: IfNotPresent
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+  config:
+    clusterName: k8s
+log-alert-evaluator:
+  image:
+    repository: docker.io/primussafe/log-alert-evaluator
+    pullPolicy: IfNotPresent
+  database:
+    host: robust-db-primary.primus-robust.svc
+    port: 5432
+    user: robust
+    dbname: robust
+    sslmode: require
+    existingSecret: robust-db-pguser-robust
+  config:
+    clusterName: k8s
+fault-agent:
+  image:
+    repository: docker.io/primussafe/fault-agent
+    tag: latest
+    pullPolicy: IfNotPresent
+  config:
+    report:
+      enabled: true
+      endpoint: fault-manager.primus-robust.svc:8081
+      infraType: kubernetes
+    detection:
+      interval: 60s
+      params:
+        driver_version: 6.12.12
+        rocm_version: '6.4'
+        ib_devices: rdma0,rdma1,rdma2,rdma3,rdma4,rdma5,rdma6,rdma7
+        ethernet_search_id: eno0
+  enabled: false
+gpu-exporter:
+  enabled: false
+rdma-exporter: {}
+network-exporter: {}
+audit-agent: {}
+metrics:
+  global:
+    namespace: primus-robust
+    storageClass: default
+  victoriametrics:
+    retentionPeriod: 30d
+    vmstorage:
+      replicas: 1
+      size: 100Gi
+    vmselect:
+      replicas: 1
+    vminsert:
+      replicas: 1
+    name: robust-vmcluster
+vmagent:
+  global:
+    namespace: primus-robust
+    clusterName: k8s
+  vmagent:
+    remoteWrite:
+      url: http://vminsert-robust-vmcluster.primus-robust.svc:8480/insert/0/prometheus/api/v1/write
+    extraScrapeConfigs: []
+logs:
+  global:
+    namespace: primus-robust
+    storageClass: default
+  opensearch:
+    nodePools:
+    - name: nodes
+      replicas: 3
+      roles:
+      - cluster_manager
+      - data
+      - ingest
+      diskSize: 100Gi
+      jvm: -Xms2g -Xmx2g
+      resources:
+        requests:
+          cpu: 500m
+          memory: 4Gi
+        limits:
+          cpu: 2000m
+          memory: 8Gi
+    adminSecretName: primus-robust-logs-admin-password
+    securityConfigSecret: primus-robust-logs-security-config
+fluentbit:
+  global:
+    namespace: primus-robust
+  inputs:
+    containerLogs:
+      path: /var/log/containers/*.log
+    dmesg:
+      journalPath: /var/log/journal
+    systemd:
+      journalPath: /var/log/journal
+  telemetryProcessor:
+    enabled: false
+opensearch-operator:
+  opensearch-operator:
+    manager:
+      image:
+        pullPolicy: IfNotPresent

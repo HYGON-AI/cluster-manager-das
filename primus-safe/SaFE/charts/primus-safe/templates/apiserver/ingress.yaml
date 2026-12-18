@@ -1,0 +1,42 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+{{- if eq .Values.net.ingress "higress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-apiserver
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    higress.io/resource-definer: higress
+    higress.io/domain_apiserver.{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}: "true"
+  annotations:
+    higress.io/ignore-path-case: "false"
+    higress.io/proxy-body-size: "0"
+    higress.io/proxy-read-timeout: "3600"
+    higress.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  ingressClassName: higress
+  rules:
+    - host: apiserver.{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}
+      http:
+        paths:
+          - backend:
+              service:
+                name: {{ .Release.Name }}-apiserver
+                port:
+                  number: {{ default 8088 (default .Values.apiserver).port }}
+            path: /
+            pathType: Prefix
+  tls:
+    - hosts:
+        - apiserver.{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}
+      secretName: {{ .Values.global.tls_secret }}
+{{- end }}

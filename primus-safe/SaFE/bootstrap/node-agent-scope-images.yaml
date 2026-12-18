@@ -1,0 +1,6 @@
+# Apply with the updated Chart when upgrading an existing Helm release.
+# No node names: membership remains the SaFE installation selector.
+resource_manager:
+  image: primus-safe-resource-manager:v1.0.0
+  addon_runner_image: primus-safe-addon-runner:v1.0.0
+  addon_canary_nodes: []

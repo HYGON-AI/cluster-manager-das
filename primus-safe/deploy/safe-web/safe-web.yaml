@@ -1,0 +1,76 @@
+# Copyright (C) 2026 Hygon Information Technology Co., Ltd.
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: safe-web
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: safe-web
+  namespace: safe-web
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: safe-web
+  template:
+    metadata:
+      labels:
+        app: safe-web
+    spec:
+      # Test-environment pinning for an image loaded into the node96 runtime.
+      nodeSelector:
+        kubernetes.io/hostname: node96
+      tolerations:
+        - key: ft.hygon.io/node-unhealthy
+          operator: Equal
+          value: TrainingRootCause
+          effect: NoSchedule
+      containers:
+        - name: safe-web
+          image: primus-safe-web:v1.0.1
+          imagePullPolicy: Never
+          env:
+            - name: SAFE_API_UPSTREAM
+              value: http://primus-safe-apiserver.primus-safe.svc.cluster.local:8088
+            - name: SAFE_GRAFANA_UPSTREAM
+              value: http://grafana.safe-observability.svc.cluster.local:3000
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: safe-web
+  namespace: safe-web
+spec:
+  selector:
+    app: safe-web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      nodePort: 30080
+  type: NodePort

@@ -1,0 +1,977 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: create-db-table
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-2"
+    helm.sh/hook-delete-policy: before-hook-creation
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+data:
+  create_table.sql: |-
+    create table if not exists workload
+    (
+        id SERIAL PRIMARY KEY,
+        workload_id VARCHAR(64) not null,
+        display_name VARCHAR(64) not null,
+        workspace VARCHAR(64) not null,
+        cluster VARCHAR(64) not null,
+        resource VARCHAR(1024) not null,
+        image VARCHAR(128) not null,
+        entrypoint TEXT not null,
+        gvk VARCHAR(128) not null,
+        phase VARCHAR(128),
+        username VARCHAR(128),
+        creation_time TIMESTAMP,
+        start_time TIMESTAMP,
+        end_time TIMESTAMP,
+        deletion_time TIMESTAMP,
+        is_supervised boolean,
+        is_deleted boolean,
+        is_tolerate_all boolean,
+        priority INT,
+        max_retry INT,
+        queue_position INT,
+        dispatch_count int,
+        ttl_second int,
+        timeout int,
+        env TEXT,
+        description TEXT,
+        pods TEXT,
+        nodes TEXT,
+        conditions TEXT,
+        customer_labels TEXT,
+        service TEXT,
+        liveness VARCHAR(128),
+        readiness VARCHAR(128),
+        dependencies TEXT
+    );
+
+    create index if not exists T_WORKLOAD_ID_INDEX on workload (workload_id);
+    create index if not exists T_WORKLOAD_DISPATCH_CNT_INDEX on workload (dispatch_count);
+    create index if not exists T_WORKLOAD_WORKSPACE_INDEX on workload (workspace);
+    create index if not exists T_WORKLOAD_CREATION_TIME_INDEX on workload (creation_time);
+    create index if not exists T_WORKLOAD_ENDTIME_INDEX on workload (end_time);
+    create index if not exists T_WORKLOAD_DESCRIPTION_INDEX on workload (description);
+
+    alter table workload add column if not exists user_id VARCHAR(64);
+    alter table workload add column if not exists workload_uid VARCHAR(36);
+    alter table workload add column if not exists ranks TEXT;
+    alter table workload add column if not exists cron_jobs TEXT;
+    alter table workload add column if not exists secrets TEXT;
+    alter table workload add column if not exists scale_runner_set VARCHAR(64);
+    alter table workload add column if not exists scale_runner_id VARCHAR(128);
+    alter table workload add column if not exists resources TEXT;
+    alter table workload add column if not exists images TEXT;
+    alter table workload add column if not exists entrypoints TEXT;
+    alter table workload add column if not exists is_privileged boolean default false;
+    alter table workload add column if not exists use_workspace_storage boolean default true;
+    alter table workload add column if not exists force_host_network boolean default false;
+    alter table workload add column if not exists nodes_affinity VARCHAR(16);
+    alter table workload add column if not exists rdma TEXT NOT NULL DEFAULT '';
+    alter table workload add column if not exists tensorboard TEXT NOT NULL DEFAULT '';
+
+    create table if not exists fault
+    (
+        id SERIAL PRIMARY KEY,
+        uid VARCHAR(36) not null,
+        monitor_id VARCHAR(128) not null,
+        message VARCHAR(1024),
+        node VARCHAR(64),
+        action VARCHAR(16),
+        phase VARCHAR(16),
+        cluster VARCHAR(64),
+        creation_time TIMESTAMP,
+        update_time TIMESTAMP,
+        deletion_time TIMESTAMP,
+        is_auto_repaired boolean
+    );
+
+    create index if not exists T_FAULT_UUID_INDEX on fault (uid);
+    create index if not exists T_FAULT_CREATION_TIME_INDEX on fault (creation_time);
+
+    create table if not exists ops_job
+    (
+        id SERIAL PRIMARY KEY,
+        job_id VARCHAR(64) not null,
+        cluster VARCHAR(128) not null,
+        inputs TEXT[],
+        type VARCHAR(32) not null,
+        timeout int,
+        user_name VARCHAR(128),
+        workspace VARCHAR(64),
+        creation_time TIMESTAMP,
+        start_time TIMESTAMP,
+        end_time TIMESTAMP,
+        deletion_time TIMESTAMP,
+        phase VARCHAR(64),
+        conditions TEXT,
+        outputs TEXT,
+        is_deleted boolean
+    );
+
+    create index if not exists T_JOB_ID_INDEX on ops_job (job_id);
+    create index if not exists T_JOB_PHASE_INDEX on ops_job (phase);
+    create index if not exists T_JOB_PARAMS_INDEX on ops_job (inputs);
+    create index if not exists T_JOB_CREATION_TIME_INDEX on ops_job (creation_time);
+
+    alter table ops_job add column if not exists env TEXT;
+    alter table ops_job add column if not exists user_id VARCHAR(64);
+    alter table ops_job add column if not exists resource VARCHAR(1024);
+    alter table ops_job add column if not exists image TEXT;
+    alter table ops_job alter column image type TEXT;
+    alter table ops_job add column if not exists entrypoint TEXT;
+    alter table ops_job add column if not exists is_tolerate_all boolean default false;
+    alter table ops_job add column if not exists hostpath TEXT;
+    alter table ops_job add column if not exists excluded_nodes TEXT;
+    alter table ops_job add column if not exists security_operation boolean default false;
+
+    create table if not exists registry_info
+    (
+        id         serial
+            constraint registry_info_pk
+                primary key,
+        name       varchar(64),
+        url        varchar(256),
+        username   varchar(256),
+        password   varchar(256),
+        "default"  bool,
+        token      varchar(512),
+        created_at timestamptz,
+        updated_at timestamptz,
+        deleted_at timestamptz
+    );
+
+    alter table registry_info
+        owner to "primus-safe";
+
+    create table if not exists image_import_job
+    (
+        id         serial
+            constraint image_import_job_pk
+                primary key,
+        src_tag    varchar(256),
+        dst_name   varchar(256),
+        os         varchar(64),
+        arch       varchar(64),
+        job_name   varchar(128),
+        log        text,
+        layer      jsonb,
+        image_id   integer,
+        created_at timestamptz
+    );
+
+    alter table image_import_job
+        owner to "primus-safe";
+
+    create table if not exists image_digest
+    (
+        id           serial
+            constraint image_digest_pk
+                primary key,
+        size         bigint,
+        os           varchar(64),
+        architecture varchar(64),
+        digest       varchar(256),
+        type         varchar(64),
+        created_at   timestamp with time zone,
+        updated_at   timestamp with time zone,
+        deleted_at   timestamp with time zone
+    );
+
+    alter table image_digest
+        owner to "primus-safe";
+
+    create table if not exists image
+    (
+        id              serial
+            constraint image_pk
+                primary key,
+        tag             VARCHAR(128),
+        description     VARCHAR(1024),
+        source          varchar(128),
+        status          varchar(64),
+        relation_digest jsonb,
+        secret_id       varchar(64),
+        created_at      timestamp with time zone,
+        created_by      varchar(128),
+        updated_at      timestamp with time zone,
+        deleted_at      timestamp with time zone,
+        deleted_by      varchar(128)
+    );
+
+    alter table image
+        owner to "primus-safe";
+
+    alter table image add column if not exists secret_id varchar(64);
+
+    ALTER TABLE image ALTER COLUMN tag TYPE varchar(512);
+    ALTER TABLE image ALTER COLUMN source TYPE varchar(512);
+
+    CREATE TABLE IF NOT EXISTS public_key (
+       id BIGSERIAL PRIMARY KEY,
+       user_id VARCHAR(64) NOT NULL,
+       description VARCHAR(100) NOT NULL,
+       public_key TEXT NOT NULL,
+       status BOOLEAN NOT NULL DEFAULT TRUE,
+       create_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+       update_time TIMESTAMPTZ,
+       delete_time TIMESTAMP
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_publickey_userid ON public_key(user_id);
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_publickey_userid_pubkey ON public_key(user_id, public_key, delete_time);
+    alter table public_key owner to "primus-safe";
+
+    CREATE TABLE IF NOT EXISTS ssh_session_records (
+       id BIGSERIAL PRIMARY KEY,
+       user_id VARCHAR(64) NOT NULL,
+       ssh_type VARCHAR(64) NOT NULL,
+       namespace VARCHAR(64) NOT NULL,
+       pod_id VARCHAR(255) NOT NULL,
+       container_name VARCHAR(255) NOT NULL,
+       disconnect_reason TEXT,
+       disconnect_time TIMESTAMPTZ,
+       create_time TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+
+    alter table ssh_session_records owner to "primus-safe";
+    create table if not exists notification
+    (
+        id         serial,
+        kind       varchar(64),
+        name       varchar(64),
+        uid        varchar(64),
+        channel    varchar(32),
+        data       jsonb,
+        status     varchar(32),
+        method     varchar(32),
+        error      text,
+        created_at timestamptz,
+        sent_at    timestamptz
+    );
+
+
+    alter table notification add column if not exists topic varchar(64);
+
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.table_constraints
+        WHERE constraint_type = 'PRIMARY KEY' AND table_name = 'notification'
+      ) THEN
+        ALTER TABLE notification ADD PRIMARY KEY (id);
+      END IF;
+    END $$;
+
+    alter table notification
+        owner to "primus-safe";
+
+    create table if not exists email_outbox
+    (
+        id            serial primary key,
+        source        varchar(32) not null default 'safe',
+        recipients    text[] not null,
+        subject       varchar(500) not null,
+        html_content  text not null,
+        status        varchar(20) not null default 'pending',
+        created_at    timestamptz not null default now(),
+        sent_at       timestamptz,
+        error_message text
+    );
+
+    create index if not exists idx_email_outbox_status on email_outbox(status);
+    create index if not exists idx_email_outbox_created_at on email_outbox(created_at);
+
+    alter table email_outbox owner to "primus-safe";
+
+    create table if not exists user_token
+    (
+        user_id    varchar(64) NOT NULL PRIMARY KEY,
+        session_id VARCHAR(64) NOT NULL,
+        token      TEXT NOT NULL,
+        creation_time bigint,
+        expire_time bigint
+        );
+    create index if not exists T_SESSION_ID_INDEX on user_token (session_id);
+    alter table user_token owner to "primus-safe";
+
+
+    create table if not exists workload_statistic
+    (
+        id SERIAL PRIMARY KEY,
+        workload_id VARCHAR(64) not null,
+        workload_uid VARCHAR(36),
+        cluster VARCHAR(64),
+        workspace VARCHAR(64),
+        statistic_type VARCHAR(32) not null,
+        avg_gpu_usage_3h DECIMAL(5, 2),
+        max_gpu_usage_3h DECIMAL(5, 2),
+        data_points_count INT,
+        created_at TIMESTAMPTZ not null default now(),
+        updated_at TIMESTAMPTZ
+        );
+
+    create index if not exists T_WORKLOAD_STAT_WORKLOAD_ID_INDEX on workload_statistic (workload_id);
+    create index if not exists T_WORKLOAD_STAT_WORKLOAD_UID_INDEX on workload_statistic (workload_uid);
+    create index if not exists T_WORKLOAD_STAT_WORKSPACE_INDEX on workload_statistic (workspace);
+    create index if not exists T_WORKLOAD_STAT_CREATED_AT_INDEX on workload_statistic (created_at);
+    create index if not exists T_WORKLOAD_STAT_TYPE_INDEX on workload_statistic (statistic_type);
+
+    alter table workload_statistic owner to "primus-safe";
+
+
+    create table if not exists node_statistic
+    (
+        id SERIAL PRIMARY KEY,
+        cluster VARCHAR(64) not null,
+        node_name VARCHAR(128) not null,
+        gpu_utilization DECIMAL(5, 2),
+        created_at TIMESTAMPTZ not null default now(),
+        updated_at TIMESTAMPTZ,
+        deleted_at TIMESTAMPTZ
+        );
+
+    create index if not exists T_NODE_STAT_CLUSTER_INDEX on node_statistic (cluster);
+    create index if not exists T_NODE_STAT_NODE_NAME_INDEX on node_statistic (node_name);
+    create index if not exists T_NODE_STAT_CREATED_AT_INDEX on node_statistic (created_at);
+
+    alter table node_statistic owner to "primus-safe";
+
+
+    -- Drop inference table (no longer used after unified workload architecture)
+    DROP TABLE IF EXISTS inference;
+
+
+    create table if not exists playground_session
+    (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        model_name VARCHAR(128) NOT NULL,
+        display_name VARCHAR(128) NOT NULL,
+        system_prompt TEXT,
+        messages JSONB,
+        creation_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        update_time TIMESTAMPTZ,
+        is_deleted BOOLEAN DEFAULT FALSE
+    );
+
+    create index if not exists T_PLAYGROUND_SESSION_QUERY_INDEX on playground_session (user_id, model_name, is_deleted, update_time DESC);
+
+    alter table playground_session owner to "primus-safe";
+
+    create table if not exists model
+    (
+        id VARCHAR(64) PRIMARY KEY,
+        display_name VARCHAR(128),
+        description TEXT,
+        icon TEXT,
+        label VARCHAR(64),
+        tags TEXT,
+        max_tokens INTEGER DEFAULT 0,
+        version VARCHAR(64),
+        source_url TEXT,
+        access_mode VARCHAR(32),
+        source_token VARCHAR(128),
+        phase VARCHAR(32),
+        message TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ,
+        deletion_time TIMESTAMPTZ,
+        is_deleted BOOLEAN DEFAULT FALSE
+    );
+
+    -- Add new columns for unified workload architecture
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS model_name VARCHAR(128);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS workspace VARCHAR(64);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS s3_path TEXT;
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS local_paths JSONB;
+
+    -- Drop deprecated inference columns (safe to run even if columns don't exist)
+    ALTER TABLE model DROP COLUMN IF EXISTS inference_id;
+    ALTER TABLE model DROP COLUMN IF EXISTS inference_phase;
+
+    -- Drop deprecated indexes
+    DROP INDEX IF EXISTS T_MODEL_INFERENCE_PHASE_INDEX;
+
+    create index if not exists T_MODEL_ACCESS_MODE_INDEX on model (access_mode, is_deleted);
+    create index if not exists T_MODEL_CREATED_AT_INDEX on model (created_at, is_deleted);
+    create index if not exists T_MODEL_WORKSPACE_INDEX on model (workspace, is_deleted);
+
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS max_tokens INTEGER DEFAULT 0;
+
+    -- SFT training: distinguish external models from fine-tuned models
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS origin VARCHAR(32) DEFAULT 'external';
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS sft_job_id VARCHAR(64);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS base_model VARCHAR(256);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS user_id VARCHAR(64);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS user_name VARCHAR(128);
+    -- Multi-volume workspace download placement
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS target_volume VARCHAR(256);
+    ALTER TABLE model ADD COLUMN IF NOT EXISTS target_subpath VARCHAR(256);
+    create index if not exists T_MODEL_ORIGIN_INDEX on model (origin, is_deleted);
+    create index if not exists T_MODEL_USER_ID_INDEX on model (user_id);
+
+    alter table model owner to "primus-safe";
+
+    create table if not exists posttrain_run
+    (
+        id SERIAL PRIMARY KEY,
+        run_id VARCHAR(64) NOT NULL UNIQUE,
+        workload_id VARCHAR(64) NOT NULL UNIQUE,
+        display_name VARCHAR(128) NOT NULL,
+        train_type VARCHAR(16) NOT NULL,
+        strategy VARCHAR(16) NOT NULL,
+        algorithm VARCHAR(32),
+        workspace VARCHAR(64) NOT NULL,
+        cluster VARCHAR(64) NOT NULL,
+        user_id VARCHAR(64),
+        user_name VARCHAR(128),
+        base_model_id VARCHAR(64) NOT NULL,
+        base_model_name VARCHAR(256) NOT NULL,
+        dataset_id VARCHAR(64) NOT NULL,
+        dataset_name VARCHAR(256),
+        image TEXT,
+        node_count INTEGER,
+        gpu_per_node INTEGER,
+        cpu VARCHAR(32),
+        memory VARCHAR(32),
+        shared_memory VARCHAR(32),
+        ephemeral_storage VARCHAR(32),
+        priority INTEGER,
+        timeout INTEGER,
+        export_model BOOLEAN DEFAULT TRUE,
+        output_path TEXT,
+        status VARCHAR(32) DEFAULT 'Pending',
+        parameter_snapshot TEXT,
+        resource_snapshot TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ,
+        deletion_time TIMESTAMPTZ,
+        is_deleted BOOLEAN DEFAULT FALSE
+    );
+
+    create index if not exists T_POSTTRAIN_RUN_CREATED_AT_INDEX on posttrain_run (created_at DESC);
+    create index if not exists T_POSTTRAIN_RUN_WORKSPACE_INDEX on posttrain_run (workspace, is_deleted);
+    create index if not exists T_POSTTRAIN_RUN_USER_ID_INDEX on posttrain_run (user_id, is_deleted);
+    create index if not exists T_POSTTRAIN_RUN_TRAIN_TYPE_INDEX on posttrain_run (train_type, strategy, is_deleted);
+    create index if not exists T_POSTTRAIN_RUN_WORKLOAD_ID_INDEX on posttrain_run (workload_id);
+
+    alter table posttrain_run owner to "primus-safe";
+
+    create table if not exists deployment_requests
+    (
+        id SERIAL PRIMARY KEY,
+        deploy_name VARCHAR(64) NOT NULL,
+        status VARCHAR(64) NOT NULL,
+        approver_name VARCHAR(64),
+        approval_result VARCHAR(64),
+        env_config TEXT NOT NULL,
+        description TEXT,
+        rejection_reason TEXT,
+        failure_reason TEXT,
+        rollback_from_id BIGINT,
+        created_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ,
+        approved_at TIMESTAMPTZ
+    );
+    alter table deployment_requests owner to "primus-safe";
+
+    create table if not exists environment_snapshots
+    (
+        id SERIAL PRIMARY KEY,
+        deployment_request_id BIGINT NOT NULL,
+        env_config TEXT NOT NULL,
+        created_at TIMESTAMPTZ,
+        updated_at TIMESTAMPTZ
+    );
+    alter table environment_snapshots owner to "primus-safe";
+
+    -- Add workload_id column to deployment_requests for tracking associated workload
+    ALTER TABLE deployment_requests ADD COLUMN IF NOT EXISTS workload_id VARCHAR(64);
+
+    -- Add deploy_type column to support both Safe and Lens CD (default 'safe' for backward compatibility)
+    ALTER TABLE deployment_requests ADD COLUMN IF NOT EXISTS deploy_type VARCHAR(16) DEFAULT 'safe';
+    ALTER TABLE environment_snapshots ADD COLUMN IF NOT EXISTS deploy_type VARCHAR(16) DEFAULT 'safe';
+    CREATE INDEX IF NOT EXISTS idx_deploy_type ON deployment_requests(deploy_type);
+
+    -- Add base_snapshot_id to record the snapshot before deployment (for accurate diff calculation)
+    ALTER TABLE deployment_requests ADD COLUMN IF NOT EXISTS base_snapshot_id BIGINT;
+
+    -- API Keys table for API key authentication
+    CREATE TABLE IF NOT EXISTS api_keys (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        user_id VARCHAR(64) NOT NULL,
+        user_name VARCHAR(256) NULL,
+        api_key VARCHAR(128) UNIQUE NOT NULL,
+        key_hint VARCHAR(16) NOT NULL,
+        expiration_time TIMESTAMPTZ NOT NULL,
+        creation_time TIMESTAMPTZ NOT NULL DEFAULT now(),
+        whitelist JSONB NULL,
+        deleted BOOLEAN NOT NULL DEFAULT false,
+        deletion_time TIMESTAMPTZ NULL
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_api_key ON api_keys(api_key);
+    CREATE INDEX IF NOT EXISTS idx_api_key_user_id ON api_keys(user_id);
+    CREATE INDEX IF NOT EXISTS idx_api_key_deleted ON api_keys(deleted, expiration_time);
+
+    -- Platform API key support: key_type distinguishes user vs platform keys,
+    -- encrypted_key stores AES-GCM encrypted plaintext for platform key retrieval.
+    ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS key_type VARCHAR(16) NOT NULL DEFAULT 'user';
+    ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS encrypted_key VARCHAR(256) NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_api_key_platform_user
+        ON api_keys(user_id) WHERE key_type = 'platform' AND deleted = false;
+
+    alter table api_keys owner to "primus-safe";
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        user_name VARCHAR(256),
+        user_type VARCHAR(32),
+        client_ip VARCHAR(64),
+        http_method VARCHAR(16) NOT NULL,
+        request_path VARCHAR(512) NOT NULL,
+        resource_type VARCHAR(64),
+        action VARCHAR(64),
+        request_body TEXT,
+        response_status INT NOT NULL,
+        response_body TEXT,
+        latency_ms INT,
+        trace_id VARCHAR(64),
+        create_time TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs(user_id);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_resource_type ON audit_logs(resource_type);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_action ON audit_logs(action);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_create_time ON audit_logs(create_time DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_http_method ON audit_logs(http_method);
+    alter table audit_logs owner to "primus-safe";
+
+    -- Dataset table for managing datasets
+    -- All columns are defined in CREATE TABLE for new installations
+    -- ALTER TABLE statements are kept for backward compatibility with existing installations
+    create table if not exists dataset
+    (
+        id BIGSERIAL PRIMARY KEY,
+        dataset_id VARCHAR(64) NOT NULL,
+        display_name VARCHAR(128) NOT NULL,
+        description TEXT,
+        dataset_type VARCHAR(32) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'Pending',
+        s3_path VARCHAR(512) NOT NULL,
+        total_size BIGINT DEFAULT 0,
+        file_count INT DEFAULT 0,
+        message TEXT,
+        local_paths JSONB DEFAULT '[]',                 -- Per-workspace download status
+        tried_workspaces TEXT DEFAULT '{}',             -- JSON map for failover tracking: {"path": ["ws1","ws2"]}
+        source VARCHAR(50) DEFAULT 'upload',           -- Dataset source: 'upload' or 'huggingface'
+        source_url TEXT DEFAULT '',                     -- HuggingFace URL (if source=huggingface)
+        hf_job_name VARCHAR(255) DEFAULT '',            -- HF download job name (for tracking)
+        workspace VARCHAR(64) DEFAULT '',               -- Workspace ID for access control, empty means public
+        user_id VARCHAR(64) NOT NULL,
+        user_name VARCHAR(128),
+        creation_time TIMESTAMPTZ DEFAULT NOW(),
+        update_time TIMESTAMPTZ,
+        deletion_time TIMESTAMPTZ,
+        is_deleted BOOLEAN DEFAULT FALSE
+    );
+
+    create unique index if not exists T_DATASET_ID_INDEX on dataset (dataset_id);
+    create index if not exists T_DATASET_USER_ID_INDEX on dataset (user_id);
+    create index if not exists T_DATASET_TYPE_INDEX on dataset (dataset_type);
+    create index if not exists T_DATASET_IS_DELETED_INDEX on dataset (is_deleted);
+    create index if not exists T_DATASET_WORKSPACE_INDEX on dataset (workspace);
+
+    -- Backward compatibility: add new columns for existing installations
+    ALTER TABLE dataset ADD COLUMN IF NOT EXISTS tried_workspaces TEXT DEFAULT '{}';
+    ALTER TABLE dataset ADD COLUMN IF NOT EXISTS source VARCHAR(50) DEFAULT 'upload';
+    ALTER TABLE dataset ADD COLUMN IF NOT EXISTS source_url TEXT DEFAULT '';
+    ALTER TABLE dataset ADD COLUMN IF NOT EXISTS hf_job_name VARCHAR(255) DEFAULT '';
+    CREATE INDEX IF NOT EXISTS idx_dataset_source ON dataset(source);
+
+    alter table dataset owner to "primus-safe";
+
+
+    -- Evaluation task table for model evaluation
+    create table if not exists evaluation_task
+    (
+        id BIGSERIAL PRIMARY KEY,
+        task_id VARCHAR(64) NOT NULL UNIQUE,
+        task_name VARCHAR(128) NOT NULL,
+        description TEXT,
+        
+        -- Model/service association
+        service_id VARCHAR(64) NOT NULL,
+        service_type VARCHAR(32) NOT NULL,
+        service_name VARCHAR(128),
+        
+        -- Evaluation configuration
+        benchmarks JSONB NOT NULL,
+        eval_params JSONB,
+        
+        -- Judge model configuration (for LLM-as-Judge mode)
+        judge_service_id VARCHAR(64),
+        judge_service_type VARCHAR(32),
+        judge_service_name VARCHAR(128),
+        
+        -- Performance settings
+        timeout INT DEFAULT 7200,
+        concurrency INT DEFAULT 32,
+        
+        -- Task status
+        ops_job_id VARCHAR(64),
+        status VARCHAR(32) DEFAULT 'Pending',
+        result_summary JSONB,
+        report_s3_path VARCHAR(512),
+        
+        -- Ownership
+        workspace VARCHAR(64),
+        user_id VARCHAR(64) NOT NULL,
+        user_name VARCHAR(128),
+        
+        -- Timestamps
+        creation_time TIMESTAMPTZ DEFAULT NOW(),
+        start_time TIMESTAMPTZ,
+        end_time TIMESTAMPTZ,
+        is_deleted BOOLEAN DEFAULT FALSE
+    );
+
+    create unique index if not exists T_EVAL_TASK_ID_INDEX on evaluation_task (task_id);
+    create index if not exists T_EVAL_TASK_SERVICE_INDEX on evaluation_task (service_id);
+    create index if not exists T_EVAL_TASK_STATUS_INDEX on evaluation_task (status);
+    create index if not exists T_EVAL_TASK_WORKSPACE_INDEX on evaluation_task (workspace);
+    create index if not exists T_EVAL_TASK_USER_INDEX on evaluation_task (user_id);
+    create index if not exists T_EVAL_TASK_CREATION_INDEX on evaluation_task (creation_time);
+
+    -- Remove deprecated progress column from existing tables
+    ALTER TABLE evaluation_task DROP COLUMN IF EXISTS progress;
+
+    alter table evaluation_task owner to "primus-safe";
+
+    -- A2A Service Registry: tracks Agent services for A2A protocol
+    create table if not exists a2a_service_registry
+    (
+        id BIGSERIAL PRIMARY KEY,
+        workload_id VARCHAR(64),
+        service_name VARCHAR(128) NOT NULL UNIQUE,
+        display_name VARCHAR(128) NOT NULL DEFAULT '',
+        description TEXT DEFAULT '',
+        endpoint VARCHAR(512) NOT NULL,
+        a2a_path_prefix VARCHAR(128) DEFAULT '/a2a',
+        a2a_agent_card JSONB DEFAULT '{}',
+        a2a_skills JSONB DEFAULT '[]',
+        a2a_health VARCHAR(32) DEFAULT 'unknown',
+        a2a_last_seen TIMESTAMPTZ,
+        k8s_namespace VARCHAR(128),
+        k8s_service VARCHAR(128),
+        discovery_source VARCHAR(32) DEFAULT 'manual',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        created_by VARCHAR(128),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    create index if not exists T_A2A_REGISTRY_WORKLOAD_INDEX on a2a_service_registry (workload_id);
+    create index if not exists T_A2A_REGISTRY_K8S_INDEX on a2a_service_registry (k8s_namespace, k8s_service);
+    create index if not exists T_A2A_REGISTRY_HEALTH_INDEX on a2a_service_registry (a2a_health) WHERE status = 'active';
+    create index if not exists T_A2A_REGISTRY_STATUS_INDEX on a2a_service_registry (status);
+
+    alter table a2a_service_registry owner to "primus-safe";
+
+    -- A2A Call Log: records Agent-to-Agent invocations
+    create table if not exists a2a_call_log
+    (
+        id BIGSERIAL PRIMARY KEY,
+        trace_id VARCHAR(128) NOT NULL,
+        caller_service_name VARCHAR(128) NOT NULL,
+        caller_user_id VARCHAR(128) NOT NULL DEFAULT '',
+        target_service_name VARCHAR(128) NOT NULL,
+        skill_id VARCHAR(128) NOT NULL DEFAULT '',
+        status VARCHAR(32) NOT NULL,
+        latency_ms FLOAT DEFAULT 0,
+        request_size_bytes BIGINT DEFAULT 0,
+        response_size_bytes BIGINT DEFAULT 0,
+        error_message TEXT DEFAULT '',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    create index if not exists T_A2A_CALL_LOG_CALLER_INDEX on a2a_call_log (caller_service_name, created_at);
+    create index if not exists T_A2A_CALL_LOG_TARGET_INDEX on a2a_call_log (target_service_name, created_at);
+    create index if not exists T_A2A_CALL_LOG_TRACE_INDEX on a2a_call_log (trace_id);
+    create index if not exists T_A2A_CALL_LOG_USER_INDEX on a2a_call_log (caller_user_id, created_at);
+
+    alter table a2a_call_log owner to "primus-safe";
+
+    -- ═══ LLM Gateway User Binding ═══
+    create table if not exists llm_gateway_user_binding
+    (
+        user_email VARCHAR(256) PRIMARY KEY,
+        apim_key TEXT NOT NULL,
+        apim_key_hash VARCHAR(64) NOT NULL,
+        litellm_virtual_key TEXT NOT NULL,
+        litellm_key_hash VARCHAR(128) NOT NULL,
+        key_alias VARCHAR(256) NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW()
+    );
+
+    -- Composite unique: same APIM Key CAN be shared by different users (team sharing),
+    -- but the same user (key_alias) cannot bind the same APIM Key twice.
+    create unique index if not exists T_LLM_GW_APIMKEY_ALIAS_UNIQ on llm_gateway_user_binding (apim_key_hash, key_alias);
+    create index if not exists T_LLM_GW_APIM_KEY_HASH_INDEX on llm_gateway_user_binding (apim_key_hash);
+    create index if not exists T_LLM_GW_KEY_ALIAS_INDEX on llm_gateway_user_binding (key_alias);
+
+    alter table llm_gateway_user_binding owner to "primus-safe";
+
+    -- ═══ GitHub Workflow CI/CD ═══
+
+    create table if not exists github_collection_configs
+    (
+        id                SERIAL PRIMARY KEY,
+        name              VARCHAR(255) NOT NULL,
+        github_owner      VARCHAR(255) NOT NULL,
+        github_repo       VARCHAR(255) NOT NULL,
+        workflow_patterns TEXT[] DEFAULT '{}',
+        branch_patterns   TEXT[] DEFAULT '{}',
+        file_patterns     TEXT[] DEFAULT '{}',
+        display_settings  JSONB DEFAULT '{}',
+        enabled           BOOLEAN DEFAULT TRUE,
+        created_by        VARCHAR(255),
+        created_at        TIMESTAMPTZ DEFAULT NOW(),
+        updated_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create index if not exists idx_gcc_owner_repo on github_collection_configs (github_owner, github_repo);
+    alter table github_collection_configs owner to "primus-safe";
+
+    create table if not exists github_workflow_runs
+    (
+        id                SERIAL PRIMARY KEY,
+        workload_id       VARCHAR(64),
+        cluster           VARCHAR(64),
+        github_run_id     BIGINT,
+        github_job_id     BIGINT,
+        workflow_name     VARCHAR(500),
+        github_owner      VARCHAR(255),
+        github_repo       VARCHAR(255),
+        head_branch       VARCHAR(255),
+        head_sha          VARCHAR(64),
+        status            VARCHAR(50) DEFAULT 'running',
+        conclusion        VARCHAR(50),
+        collection_status VARCHAR(50) DEFAULT 'pending',
+        sync_status       VARCHAR(50) DEFAULT 'pending',
+        config_id         INT,
+        started_at        TIMESTAMPTZ,
+        completed_at      TIMESTAMPTZ,
+        created_at        TIMESTAMPTZ DEFAULT NOW(),
+        updated_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create index if not exists idx_gwr_run_id on github_workflow_runs (github_run_id);
+    create index if not exists idx_gwr_workload on github_workflow_runs (workload_id);
+    create index if not exists idx_gwr_status on github_workflow_runs (status);
+    create index if not exists idx_gwr_sync on github_workflow_runs (sync_status);
+    create index if not exists idx_gwr_owner_repo on github_workflow_runs (github_owner, github_repo);
+    alter table github_workflow_runs owner to "primus-safe";
+
+    create table if not exists github_workflow_run_details
+    (
+        id                SERIAL PRIMARY KEY,
+        run_id            INT NOT NULL,
+        github_run_id     BIGINT NOT NULL,
+        html_url          TEXT,
+        jobs_url          TEXT,
+        logs_url          TEXT,
+        event             VARCHAR(50),
+        trigger_actor     VARCHAR(255),
+        pull_request_number INT,
+        workflow_path     TEXT,
+        raw_data          JSONB,
+        created_at        TIMESTAMPTZ DEFAULT NOW(),
+        updated_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create index if not exists idx_gwrd_run on github_workflow_run_details (run_id);
+    create index if not exists idx_gwrd_github_run on github_workflow_run_details (github_run_id);
+    alter table github_workflow_run_details owner to "primus-safe";
+
+    create table if not exists github_workflow_jobs
+    (
+        id                SERIAL PRIMARY KEY,
+        run_id            INT NOT NULL,
+        github_job_id     BIGINT NOT NULL,
+        name              VARCHAR(500),
+        status            VARCHAR(50),
+        conclusion        VARCHAR(50),
+        started_at        TIMESTAMPTZ,
+        completed_at      TIMESTAMPTZ,
+        runner_name       VARCHAR(255),
+        runner_group_name VARCHAR(255),
+        needs             TEXT[],
+        created_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create index if not exists idx_gwj_run on github_workflow_jobs (run_id);
+    create unique index if not exists idx_gwj_github_job on github_workflow_jobs (github_job_id);
+    alter table github_workflow_jobs owner to "primus-safe";
+
+    create table if not exists github_workflow_steps
+    (
+        id                SERIAL PRIMARY KEY,
+        job_id            INT NOT NULL,
+        step_number       INT NOT NULL,
+        name              VARCHAR(500),
+        status            VARCHAR(50),
+        conclusion        VARCHAR(50),
+        started_at        TIMESTAMPTZ,
+        completed_at      TIMESTAMPTZ,
+        duration_seconds  INT
+    );
+    create index if not exists idx_gws_job on github_workflow_steps (job_id);
+    alter table github_workflow_steps owner to "primus-safe";
+
+    create table if not exists github_workflow_commits
+    (
+        id                SERIAL PRIMARY KEY,
+        sha               VARCHAR(64) NOT NULL,
+        github_owner      VARCHAR(255),
+        github_repo       VARCHAR(255),
+        message           TEXT,
+        author_name       VARCHAR(255),
+        author_email      VARCHAR(255),
+        authored_at       TIMESTAMPTZ,
+        additions         INT,
+        deletions         INT,
+        files_changed     INT,
+        created_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create unique index if not exists idx_gwc_sha on github_workflow_commits (sha, github_owner, github_repo);
+    alter table github_workflow_commits owner to "primus-safe";
+
+    create table if not exists github_workflow_metrics
+    (
+        id                SERIAL PRIMARY KEY,
+        config_id         INT,
+        run_id            INT NOT NULL,
+        source_file       VARCHAR(500),
+        row_data          JSONB NOT NULL DEFAULT '{}',
+        timestamp         TIMESTAMPTZ,
+        dimensions        JSONB DEFAULT '{}',
+        metrics           JSONB DEFAULT '{}',
+        raw_data          JSONB,
+        created_at        TIMESTAMPTZ DEFAULT NOW()
+    );
+    create index if not exists idx_gwm_run on github_workflow_metrics (run_id);
+    create index if not exists idx_gwm_config on github_workflow_metrics (config_id);
+    create index if not exists idx_gwm_timestamp on github_workflow_metrics (timestamp);
+    alter table github_workflow_metrics owner to "primus-safe";
+
+    -- Model Optimization (Hyperloom via PrimusClaw): task + persisted SSE events.
+    -- Maps to common/pkg/database/client OptimizationTask / OptimizationEvent.
+    create table if not exists optimization_task
+    (
+        id               VARCHAR(64) PRIMARY KEY,
+        display_name     VARCHAR(256) NOT NULL,
+        workspace        VARCHAR(64) NOT NULL,
+        user_id          VARCHAR(64) NOT NULL,
+        user_name        VARCHAR(128),
+        model_id         VARCHAR(64) NOT NULL,
+        model_path       TEXT NOT NULL,
+        mode             VARCHAR(32) NOT NULL,
+        framework        VARCHAR(32) NOT NULL,
+        precision        VARCHAR(32) NOT NULL,
+        tp               INTEGER NOT NULL DEFAULT 1,
+        ep               INTEGER NOT NULL DEFAULT 1,
+        gpu_type         VARCHAR(64) NOT NULL,
+        isl              INTEGER NOT NULL DEFAULT 0,
+        osl              INTEGER NOT NULL DEFAULT 0,
+        concurrency      INTEGER NOT NULL DEFAULT 0,
+        kernel_backends  TEXT,
+        geak_step_limit  INTEGER NOT NULL DEFAULT 0,
+        image            TEXT,
+        results_path     TEXT,
+        claw_session_id  VARCHAR(128),
+        prompt           TEXT,
+        status           VARCHAR(32) NOT NULL,
+        current_phase    INTEGER NOT NULL DEFAULT 0,
+        message          TEXT,
+        final_metrics    TEXT,
+        report_path      TEXT,
+        created_at       TIMESTAMPTZ,
+        updated_at       TIMESTAMPTZ,
+        started_at       TIMESTAMPTZ,
+        finished_at      TIMESTAMPTZ,
+        deletion_time    TIMESTAMPTZ,
+        is_deleted       BOOLEAN NOT NULL DEFAULT FALSE
+    );
+    create index if not exists idx_optimization_task_workspace on optimization_task (workspace, is_deleted);
+    create index if not exists idx_optimization_task_status on optimization_task (status, is_deleted);
+    create index if not exists idx_optimization_task_created on optimization_task (created_at DESC);
+    create index if not exists idx_optimization_task_model on optimization_task (model_id, is_deleted);
+    alter table optimization_task owner to "primus-safe";
+
+    create table if not exists optimization_event
+    (
+        id         BIGSERIAL PRIMARY KEY,
+        event_id   VARCHAR(128) NOT NULL,
+        task_id    VARCHAR(64) NOT NULL,
+        type       VARCHAR(32) NOT NULL,
+        payload    TEXT NOT NULL,
+        seq        BIGINT NOT NULL,
+        timestamp  BIGINT NOT NULL,
+        created_at TIMESTAMPTZ
+    );
+    create unique index if not exists idx_optimization_event_event_id on optimization_event (event_id);
+    create index if not exists idx_optimization_event_task_seq on optimization_event (task_id, seq);
+    alter table optimization_event owner to "primus-safe";
+
+    -- Per-pod detail for a workload, offloaded from the etcd Workload status so
+    -- very large workloads (>10k pods) do not exceed the etcd object size limit.
+    -- One row per pod; written by the job-manager syncer (single writer), read
+    -- by the apiserver for workload detail/log/ops paths. The etcd status keeps
+    -- only an O(node) aggregate (nodeUsage) for the scheduling hot path.
+    create table if not exists workload_pod
+    (
+        workload_id      VARCHAR(64) NOT NULL,
+        pod_id           VARCHAR(128) NOT NULL,
+        resource_id      SMALLINT NOT NULL DEFAULT 0,
+        admin_node_name  VARCHAR(128),
+        host_ip          VARCHAR(64),
+        pod_ip           VARCHAR(64),
+        rank             VARCHAR(32),
+        group_id         SMALLINT NOT NULL DEFAULT 0,
+        phase            VARCHAR(32),
+        start_time       VARCHAR(64),
+        end_time         VARCHAR(64),
+        failed_message   TEXT,
+        containers       TEXT,
+        dispatch_count   INTEGER NOT NULL DEFAULT 0,
+        updated_at       TIMESTAMPTZ,
+        PRIMARY KEY (workload_id, pod_id)
+    );
+    create index if not exists idx_workload_pod_workload on workload_pod (workload_id);
+    create index if not exists idx_workload_pod_node on workload_pod (admin_node_name);
+    alter table workload_pod owner to "primus-safe";
+
+    -- Per-dispatch node/rank history for a workload (Nodes/Ranks were append-only
+    -- per retry in the etcd status). One row per dispatch index; written by the
+    -- job-manager syncer, read by dispatcher (last 1-2 dispatches) and ops/detail.
+    create table if not exists workload_dispatch_node
+    (
+        workload_id     VARCHAR(64) NOT NULL,
+        dispatch_index  INTEGER NOT NULL,
+        nodes           TEXT,
+        ranks           TEXT,
+        updated_at      TIMESTAMPTZ,
+        PRIMARY KEY (workload_id, dispatch_index)
+    );
+    create index if not exists idx_workload_dispatch_node_workload on workload_dispatch_node (workload_id);
+    alter table workload_dispatch_node owner to "primus-safe";

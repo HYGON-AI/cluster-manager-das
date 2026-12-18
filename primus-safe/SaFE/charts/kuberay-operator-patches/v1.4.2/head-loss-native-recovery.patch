@@ -1,0 +1,325 @@
+--- a/ray-operator/controllers/ray/rayjob_controller.go
++++ b/ray-operator/controllers/ray/rayjob_controller.go
+@@ -279,7 +279,21 @@
+ 				}
+ 				return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, nil
+ 			}
++			eligible, confirmed, recoveryErr := r.recoverMissingSubmittedJob(ctx, rayJobInstance, rayClusterInstance, err, time.Now())
++			if recoveryErr != nil {
++				return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, recoveryErr
++			}
++			if eligible {
++				if confirmed {
++					// Continue through checkBackoffLimitAndUpdateStatusIfNeeded below.
++					break
++				}
++				return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, nil
++			}
+ 			logger.Error(err, "Failed to get job info", "JobId", rayJobInstance.Status.JobId)
++			return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, err
++		}
++		if err := r.clearMissingSubmittedJob(ctx, rayJobInstance); err != nil {
+ 			return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, err
+ 		}
+ 
+@@ -369,6 +383,16 @@
+ 		// TODO (kevin85421): We may not need to requeue the RayJob if it has already been suspended.
+ 		return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, nil
+ 	case rayv1.JobDeploymentStatusComplete, rayv1.JobDeploymentStatusFailed:
++		// A lost submission leaves its old log-following submitter alive even
++		// when native retries are exhausted. Release it in the native layer.
++		missingSubmitterPending := false
++		if rayJobInstance.Status.JobDeploymentStatus == rayv1.JobDeploymentStatusFailed && strings.HasPrefix(rayJobInstance.Status.Message, "KubeRayNativeJobLost: ") {
++			deleted, cleanupErr := r.deleteSubmitterJob(ctx, rayJobInstance)
++			if cleanupErr != nil {
++				return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, cleanupErr
++			}
++			missingSubmitterPending = !deleted
++		}
+ 		// If this RayJob uses an existing RayCluster (i.e., ClusterSelector is set), we should not delete the RayCluster.
+ 		ttlSeconds := rayJobInstance.Spec.TTLSecondsAfterFinished
+ 		nowTime := time.Now()
+@@ -431,6 +455,9 @@
+ 		}
+ 
+ 		// If the RayJob is completed, we should not requeue it.
++		if missingSubmitterPending {
++			return ctrl.Result{RequeueAfter: RayJobDefaultRequeueDuration}, nil
++		}
+ 		return ctrl.Result{}, nil
+ 	default:
+ 		logger.Info("Unknown JobDeploymentStatus", "JobDeploymentStatus", rayJobInstance.Status.JobDeploymentStatus)
+--- /dev/null
++++ b/ray-operator/controllers/ray/rayjob_missing_job.go
+@@ -0,0 +1,106 @@
++package ray
++
++import (
++	"context"
++	"encoding/json"
++	"fmt"
++	"strings"
++	"time"
++
++	corev1 "k8s.io/api/core/v1"
++	apierrors "k8s.io/apimachinery/pkg/api/errors"
++	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
++	"sigs.k8s.io/controller-runtime/pkg/client"
++
++	rayv1 "github.com/ray-project/kuberay/ray-operator/apis/ray/v1"
++)
++
++const missingJobObservationAnnotation = "ray.io/missing-submitted-job-observation"
++const missingSubmittedJobGrace = 30 * time.Second
++
++type missingSubmittedJobObservation struct {
++	Identity  string    `json:"identity"`
++	FirstSeen time.Time `json:"firstSeen"`
++}
++
++func (r *RayJobReconciler) clearMissingSubmittedJob(ctx context.Context, job *rayv1.RayJob) error {
++	if job.Annotations[missingJobObservationAnnotation] == "" {
++		return nil
++	}
++	before := job.DeepCopy()
++	delete(job.Annotations, missingJobObservationAnnotation)
++	return r.Patch(ctx, job, client.MergeFrom(before))
++}
++
++// A new head can have no record of a previously registered submission. K8sJobMode
++// cannot resubmit through its old log-following submitter. Confirm absence, then
++// enter the existing Failed -> Retrying state machine instead of returning an
++// error forever. That state machine owns resource cleanup and the retry budget.
++func (r *RayJobReconciler) recoverMissingSubmittedJob(ctx context.Context, job *rayv1.RayJob,
++	cluster *rayv1.RayCluster, lookupErr error, now time.Time) (eligible, confirmed bool, err error) {
++	if job.Spec.SubmissionMode != rayv1.K8sJobMode || len(job.Spec.ClusterSelector) != 0 ||
++		(job.Status.JobStatus != rayv1.JobStatusRunning && job.Status.JobStatus != rayv1.JobStatusPending) ||
++		!apierrors.IsBadRequest(lookupErr) || !strings.Contains(lookupErr.Error(), "does not exist on the cluster") {
++		return false, false, r.clearMissingSubmittedJob(ctx, job)
++	}
++	var pods corev1.PodList
++	if err := r.List(ctx, &pods, client.InNamespace(cluster.Namespace), client.MatchingLabels{"ray.io/cluster": cluster.Name, "ray.io/node-type": "head"}); err != nil {
++		if clearErr := r.clearMissingSubmittedJob(ctx, job); clearErr != nil {
++			return true, false, clearErr
++		}
++		return true, false, err
++	}
++	var head *corev1.Pod
++	for i := range pods.Items {
++		pod := &pods.Items[i]
++		if pod.DeletionTimestamp != nil || pod.Status.Phase != corev1.PodRunning || !metav1.IsControlledBy(pod, cluster) {
++			continue
++		}
++		for _, condition := range pod.Status.Conditions {
++			if condition.Type == corev1.PodReady && condition.Status == corev1.ConditionTrue {
++				if head != nil {
++					return true, false, r.clearMissingSubmittedJob(ctx, job)
++				}
++				head = pod
++			}
++		}
++	}
++	if head == nil {
++		return true, false, r.clearMissingSubmittedJob(ctx, job)
++	}
++	containerID := ""
++	if len(head.Status.ContainerStatuses) > 0 {
++		containerID = head.Status.ContainerStatuses[0].ContainerID
++	}
++	identity := fmt.Sprintf("%s/%s/%s/%s", job.UID, job.Status.JobId, head.UID, containerID)
++	observation := missingSubmittedJobObservation{}
++	if json.Unmarshal([]byte(job.Annotations[missingJobObservationAnnotation]), &observation) != nil ||
++		observation.Identity != identity || observation.FirstSeen.IsZero() || now.Before(observation.FirstSeen) {
++		observation = missingSubmittedJobObservation{Identity: identity, FirstSeen: now.UTC()}
++		data, err := json.Marshal(observation)
++		if err != nil {
++			return true, false, err
++		}
++		before := job.DeepCopy()
++		if job.Annotations == nil {
++			job.Annotations = map[string]string{}
++		}
++		job.Annotations[missingJobObservationAnnotation] = string(data)
++		if err := r.Patch(ctx, job, client.MergeFrom(before)); err != nil {
++			return true, false, err
++		}
++		return true, false, nil
++	}
++	if now.Sub(observation.FirstSeen) < missingSubmittedJobGrace {
++		return true, false, nil
++	}
++	job.Status.JobStatus = rayv1.JobStatusFailed
++	job.Status.JobDeploymentStatus = rayv1.JobDeploymentStatusFailed
++	job.Status.Reason = rayv1.AppFailed
++	job.Status.Message = fmt.Sprintf("KubeRayNativeJobLost: registered submission %s absent from ready head %s (uid %s) for at least %s; using native retry budget", job.Status.JobId, head.Name, head.UID, missingSubmittedJobGrace)
++	job.Status.RayClusterStatus = cluster.Status
++	if r.Recorder != nil {
++		r.Recorder.Event(job, corev1.EventTypeWarning, "NativeJobLost", job.Status.Message)
++	}
++	return true, true, nil
++}
+--- /dev/null
++++ b/ray-operator/controllers/ray/rayjob_missing_job_test.go
+@@ -0,0 +1,162 @@
++package ray
++
++import (
++	"context"
++	"fmt"
++	"testing"
++	"time"
++
++	rayv1 "github.com/ray-project/kuberay/ray-operator/apis/ray/v1"
++	corev1 "k8s.io/api/core/v1"
++	apierrors "k8s.io/apimachinery/pkg/api/errors"
++	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
++	"k8s.io/apimachinery/pkg/runtime"
++	"k8s.io/apimachinery/pkg/runtime/schema"
++	"k8s.io/apimachinery/pkg/types"
++	"k8s.io/utils/ptr"
++	clientFake "sigs.k8s.io/controller-runtime/pkg/client/fake"
++)
++
++func missingJobFixture(t *testing.T) (*RayJobReconciler, *rayv1.RayJob, *rayv1.RayCluster, *corev1.Pod, time.Time) {
++	t.Helper()
++	scheme := runtime.NewScheme()
++	if err := rayv1.AddToScheme(scheme); err != nil {
++		t.Fatal(err)
++	}
++	if err := corev1.AddToScheme(scheme); err != nil {
++		t.Fatal(err)
++	}
++	job := &rayv1.RayJob{ObjectMeta: metav1.ObjectMeta{Name: "job", Namespace: "ns", UID: "job-uid", Labels: map[string]string{"primus-safe.workload.dispatch.count": "7"}}}
++	job.Spec.SubmissionMode = rayv1.K8sJobMode
++	job.Spec.BackoffLimit = ptr.To(int32(3))
++	job.Status = rayv1.RayJobStatus{JobId: "submission", JobStatus: rayv1.JobStatusRunning, JobDeploymentStatus: rayv1.JobDeploymentStatusRunning, Failed: ptr.To(int32(0)), Succeeded: ptr.To(int32(0))}
++	cluster := &rayv1.RayCluster{ObjectMeta: metav1.ObjectMeta{Name: "cluster", Namespace: "ns", UID: "cluster-uid"}}
++	pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "head", Namespace: "ns", UID: "head-uid", Labels: map[string]string{"ray.io/cluster": "cluster", "ray.io/node-type": "head"}, OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(cluster, schema.GroupVersionKind{Group: "ray.io", Version: "v1", Kind: "RayCluster"})}}}
++	pod.Status = corev1.PodStatus{Phase: corev1.PodRunning, Conditions: []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}, ContainerStatuses: []corev1.ContainerStatus{{Name: "head", ContainerID: "container-1"}}}
++	cli := clientFake.NewClientBuilder().WithScheme(scheme).WithStatusSubresource(&rayv1.RayJob{}, &corev1.Pod{}).WithObjects(job, cluster, pod).Build()
++	return &RayJobReconciler{Client: cli, Scheme: scheme}, job, cluster, pod, time.Unix(1000, 0).UTC()
++}
++
++func missingLookup() error {
++	return apierrors.NewBadRequest("Job submission does not exist on the cluster")
++}
++
++func TestMissingSubmittedJobNativeBudget(t *testing.T) {
++	for _, tc := range []struct {
++		limit, previous int32
++		retry           bool
++	}{{0, 0, false}, {1, 0, true}, {1, 1, false}, {3, 2, true}, {3, 3, false}} {
++		t.Run(fmt.Sprintf("limit%d_failed%d", tc.limit, tc.previous), func(t *testing.T) {
++			r, job, cluster, _, now := missingJobFixture(t)
++			job.Spec.BackoffLimit = ptr.To(tc.limit)
++			job.Status.Failed = ptr.To(tc.previous)
++			eligible, confirmed, err := r.recoverMissingSubmittedJob(context.Background(), job, cluster, missingLookup(), now)
++			if err != nil || !eligible || confirmed {
++				t.Fatalf("first observation %v %v %v", eligible, confirmed, err)
++			}
++			// A new reconciler still observes the persisted grace window after restart.
++			persisted := &rayv1.RayJob{}
++			if err := r.Get(context.Background(), types.NamespacedName{Name: job.Name, Namespace: job.Namespace}, persisted); err != nil {
++				t.Fatal(err)
++			}
++			persisted.Spec.BackoffLimit = ptr.To(tc.limit)
++			persisted.Status.Failed = ptr.To(tc.previous)
++			r = &RayJobReconciler{Client: r.Client, Scheme: r.Scheme}
++			eligible, confirmed, err = r.recoverMissingSubmittedJob(context.Background(), persisted, cluster, missingLookup(), now.Add(31*time.Second))
++			if err != nil || !eligible || !confirmed {
++				t.Fatalf("confirmation %v %v %v", eligible, confirmed, err)
++			}
++			checkBackoffLimitAndUpdateStatusIfNeeded(context.Background(), persisted)
++			if *persisted.Status.Failed != tc.previous+1 {
++				t.Fatalf("native count=%d", *persisted.Status.Failed)
++			}
++			want := rayv1.JobDeploymentStatusFailed
++			if tc.retry {
++				want = rayv1.JobDeploymentStatusRetrying
++			}
++			if persisted.Status.JobDeploymentStatus != want {
++				t.Fatalf("phase=%s want=%s", persisted.Status.JobDeploymentStatus, want)
++			}
++			if persisted.UID != "job-uid" || persisted.Labels["primus-safe.workload.dispatch.count"] != "7" {
++				t.Fatal("native recovery changed outer identity or dispatch")
++			}
++		})
++	}
++}
++
++func TestMissingSubmittedJobEligibility(t *testing.T) {
++	for _, name := range []string{"httpMode", "unregistered", "externalCluster", "network", "serverError", "otherBadRequest"} {
++		t.Run(name, func(t *testing.T) {
++			r, job, cluster, _, now := missingJobFixture(t)
++			lookup := missingLookup()
++			switch name {
++			case "httpMode":
++				job.Spec.SubmissionMode = rayv1.HTTPMode
++			case "unregistered":
++				job.Status.JobStatus = rayv1.JobStatusNew
++			case "externalCluster":
++				job.Spec.ClusterSelector = map[string]string{"ray.io/cluster": "external"}
++			case "network":
++				lookup = fmt.Errorf("connection timeout")
++			case "serverError":
++				lookup = apierrors.NewServiceUnavailable("dashboard unavailable")
++			case "otherBadRequest":
++				lookup = apierrors.NewBadRequest("invalid query")
++			}
++			eligible, confirmed, err := r.recoverMissingSubmittedJob(context.Background(), job, cluster, lookup, now)
++			if err != nil || eligible || confirmed || job.Status.JobDeploymentStatus != rayv1.JobDeploymentStatusRunning {
++				t.Fatalf("unexpected failure: %v %v %v", eligible, confirmed, err)
++			}
++		})
++	}
++}
++
++func TestMissingSubmittedJobHeadAndErrorReset(t *testing.T) {
++	for _, name := range []string{"notReady", "foreignHead", "ambiguousHeads", "containerRestart", "submissionChanged", "probeError", "jobReturned"} {
++		t.Run(name, func(t *testing.T) {
++			r, job, cluster, pod, now := missingJobFixture(t)
++			if _, _, err := r.recoverMissingSubmittedJob(context.Background(), job, cluster, missingLookup(), now); err != nil {
++				t.Fatal(err)
++			}
++			switch name {
++			case "notReady":
++				pod.Status.Conditions[0].Status = corev1.ConditionFalse
++				if err := r.Status().Update(context.Background(), pod); err != nil {
++					t.Fatal(err)
++				}
++			case "foreignHead":
++				pod.OwnerReferences[0].UID = "foreign"
++				if err := r.Update(context.Background(), pod); err != nil {
++					t.Fatal(err)
++				}
++			case "ambiguousHeads":
++				other := pod.DeepCopy()
++				other.Name = "other-head"
++				other.UID = "other-head"
++				other.ResourceVersion = ""
++				if err := r.Create(context.Background(), other); err != nil {
++					t.Fatal(err)
++				}
++			case "containerRestart":
++				pod.Status.ContainerStatuses[0].ContainerID = "container-2"
++				if err := r.Status().Update(context.Background(), pod); err != nil {
++					t.Fatal(err)
++				}
++			case "submissionChanged":
++				job.Status.JobId = "new-submission"
++			case "probeError":
++				if _, _, err := r.recoverMissingSubmittedJob(context.Background(), job, cluster, fmt.Errorf("timeout"), now.Add(20*time.Second)); err != nil {
++					t.Fatal(err)
++				}
++			case "jobReturned":
++				if err := r.clearMissingSubmittedJob(context.Background(), job); err != nil {
++					t.Fatal(err)
++				}
++			}
++			_, confirmed, err := r.recoverMissingSubmittedJob(context.Background(), job, cluster, missingLookup(), now.Add(31*time.Second))
++			if err != nil || confirmed {
++				t.Fatalf("stale observation confirmed after %s: %v", name, err)
++			}
++		})
++	}
++}

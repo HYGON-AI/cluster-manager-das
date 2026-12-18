@@ -1,0 +1,20 @@
+# Native verl metrics; retains durable Running history and Slime/RayJob support.
+image:
+  repository: primus-safe-training-notification
+  tag: shanghai-time-20261119-v1
+  pullPolicy: IfNotPresent
+replicaCount: 1
+# Browser-facing primus-safe address, e.g. http://42.228.13.157:40937.
+# Empty preserves legacy behavior without a details link.
+webBaseURL: ""
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Keep true for legacy releases that already own the Namespace.
+# Built-in installs set false and let Helm provision it without owning it.
+createNamespace: true

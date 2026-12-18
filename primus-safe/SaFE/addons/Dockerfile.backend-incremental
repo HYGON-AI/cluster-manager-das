@@ -1,0 +1,6 @@
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+ARG BINARY
+ARG APP_HOME
+COPY out/${BINARY} ${APP_HOME}/${BINARY}
+COPY bundle/charts /opt/primus-safe/addons/charts

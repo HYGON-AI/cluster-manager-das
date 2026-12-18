@@ -1,0 +1,7 @@
+.git/
+.gitignore
+.install/
+*.before-*
+*.bak*
+*.tar
+*.tar.gz

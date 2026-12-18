@@ -1,0 +1,1691 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package webhooks
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+	"time"
+
+	admissionv1 "k8s.io/api/admission/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/types"
+	utilerrors "k8s.io/apimachinery/pkg/util/errors"
+	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/klog/v2"
+	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
+	ctrlruntime "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/webhook"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
+	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
+	commonerrors "github.com/HYGON-AI-DAS/SAFE/common/pkg/errors"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/quantity"
+	commonquantity "github.com/HYGON-AI-DAS/SAFE/common/pkg/quantity"
+	commonrdma "github.com/HYGON-AI-DAS/SAFE/common/pkg/rdma"
+	commonutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/utils"
+	commonworkload "github.com/HYGON-AI-DAS/SAFE/common/pkg/workload"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/floatutil"
+	jsonutils "github.com/HYGON-AI-DAS/SAFE/utils/pkg/json"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/sets"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/slice"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/stringutil"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/timeutil"
+)
+
+const (
+	DefaultEphemeralStorage    = "50Gi"
+	DefaultInitialDelaySeconds = 600
+	DefaultPeriodSeconds       = 3
+	DefaultFailureThreshold    = 3
+	DefaultMaxFailover         = 50
+
+	ResourcesEnv  = "RESOURCES"
+	ImageEnv      = "IMAGE"
+	EntrypointEnv = "ENTRYPOINT"
+)
+
+// AddWorkloadWebhook registers the workload validation and mutation webhooks.
+func AddWorkloadWebhook(mgr ctrlruntime.Manager, server *webhook.Server, decoder admission.Decoder) {
+	(*server).Register(generateMutatePath(v1.WorkloadKind), &webhook.Admission{Handler: &WorkloadMutator{
+		Client:  mgr.GetClient(),
+		decoder: decoder,
+	}})
+	(*server).Register(generateValidatePath(v1.WorkloadKind), &webhook.Admission{Handler: &WorkloadValidator{
+		Client:  mgr.GetClient(),
+		decoder: decoder,
+	}})
+}
+
+// WorkloadMutator handles mutation logic for Workload resources on create and update.
+type WorkloadMutator struct {
+	client.Client
+	decoder admission.Decoder
+}
+
+// Handle processes workload admission requests and applies mutations on create and update.
+func (m *WorkloadMutator) Handle(ctx context.Context, req admission.Request) admission.Response {
+	if req.Operation == admissionv1.Delete {
+		return admission.Allowed("")
+	}
+	workload := &v1.Workload{}
+	var err error
+	if err = m.decoder.Decode(req, workload); err != nil {
+		return handleError(v1.WorkloadKind, err)
+	}
+	if !workload.GetDeletionTimestamp().IsZero() {
+		return admission.Allowed("")
+	}
+
+	switch req.Operation {
+	case admissionv1.Create:
+		err = m.mutateOnCreation(ctx, workload)
+	case admissionv1.Update:
+		oldObj := &v1.Workload{}
+		if m.decoder.DecodeRaw(req.OldObject, oldObj) == nil {
+			err = m.mutateOnUpdate(ctx, oldObj, workload)
+		}
+	}
+	if err != nil {
+		return handleError(v1.WorkloadKind, err)
+	}
+	data, err := json.Marshal(workload)
+	if err != nil {
+		return handleError(v1.WorkloadKind, err)
+	}
+	return admission.PatchResponseFromRaw(req.Object.Raw, data)
+}
+
+// mutateOnCreation applies default values and normalizations during creation.
+func (m *WorkloadMutator) mutateOnCreation(ctx context.Context, workload *v1.Workload) error {
+	workspace, _ := getWorkspace(ctx, m.Client, workload.Spec.Workspace)
+	m.mutateGvk(workload)
+	m.mutateMeta(ctx, workload, workspace)
+	m.mutateTTLSeconds(workload)
+	if err := m.mutateCommon(ctx, nil, workload, workspace); err != nil {
+		return err
+	}
+	m.mutateTimeout(workload, workspace)
+	// Stamp the status-offload marker so only workloads created by this version
+	// store large status fields in DB; pre-existing workloads stay on etcd.
+	v1.SetAnnotation(workload, v1.WorkloadStatusOffloadAnnotation, v1.TrueStr)
+	return nil
+}
+
+// mutateOnUpdate applies mutations during updates.
+func (m *WorkloadMutator) mutateOnUpdate(ctx context.Context, oldWorkload, newWorkload *v1.Workload) error {
+	workspace, _ := getWorkspace(ctx, m.Client, newWorkload.Spec.Workspace)
+	if err := m.mutateCommon(ctx, oldWorkload, newWorkload, workspace); err != nil {
+		return err
+	}
+	return nil
+}
+
+// mutateCommon normalizes resources, hostpath, priority, image, entry point, host network and so on
+func (m *WorkloadMutator) mutateCommon(ctx context.Context, oldWorkload, newWorkload *v1.Workload, workspace *v1.Workspace) error {
+	m.mutateResources(ctx, newWorkload, workspace)
+
+	switch newWorkload.SpecKind() {
+	case common.DeploymentKind, common.StatefulSetKind:
+		m.mutateDeployment(newWorkload)
+	case common.AuthoringKind:
+		m.mutateAuthoring(newWorkload)
+	case common.CICDScaleRunnerSetKind:
+		m.mutateCICDScaleSet(newWorkload)
+	case common.MonarchJob:
+		m.mutateMonarchJob(newWorkload)
+	case common.RayJobKind:
+		m.mutateRayJob(newWorkload)
+	case common.TorchFTKind:
+		m.mutateTorchFT(newWorkload)
+	case common.SandboxKind:
+		m.mutateSandbox(newWorkload)
+	case common.DynamoDeploymentKind:
+		m.mutateDynamoDeployment(newWorkload)
+	case common.InferaDeploymentKind:
+		m.mutateInferaDeployment(newWorkload)
+	}
+	m.mutateHostPath(newWorkload, workspace)
+	m.mutatePriority(newWorkload)
+	m.mutateImages(newWorkload)
+	m.mutateEntryPoints(newWorkload)
+	m.mutateEnv(oldWorkload, newWorkload)
+	m.mutateMaxRetry(newWorkload)
+	if err := m.mutateRdmaResource(ctx, newWorkload); err != nil {
+		return err
+	}
+	m.mutateCustomerLabels(newWorkload)
+	m.mutateCronJobs(newWorkload)
+	m.mutateHealthCheck(newWorkload)
+	m.mutateService(newWorkload)
+	m.mutateSecrets(ctx, newWorkload, workspace)
+	m.mutateStickNodes(ctx, newWorkload, workspace)
+	return nil
+}
+
+// mutateMeta sets normalized name, ownership, labels, main container and finalizer.
+func (m *WorkloadMutator) mutateMeta(ctx context.Context, workload *v1.Workload, workspace *v1.Workspace) {
+	if workload.Name != "" {
+		workload.Name = stringutil.NormalizeName(workload.Name)
+	}
+
+	m.mutateOwnerReference(ctx, workload, workspace)
+	if workspace != nil {
+		v1.SetLabel(workload, v1.ClusterIdLabel, workspace.Spec.Cluster)
+		v1.SetLabel(workload, v1.NodeFlavorIdLabel, workspace.Spec.NodeFlavor)
+		if workspace.Spec.EnablePreempt {
+			v1.SetAnnotation(workload, v1.WorkloadEnablePreemptAnnotation, v1.TrueStr)
+		}
+	}
+
+	if val := workload.GetEnv(common.ScaleRunnerID); val != "" {
+		v1.SetLabel(workload, v1.CICDScaleRunnerIdLabel, val)
+	}
+	v1.SetLabel(workload, v1.WorkspaceIdLabel, workload.Spec.Workspace)
+	v1.SetLabel(workload, v1.WorkloadKindLabel, workload.Spec.Kind)
+	v1.SetLabel(workload, v1.WorkloadIdLabel, workload.Name)
+	if v1.GetUserName(workload) == "" {
+		v1.SetAnnotation(workload, v1.UserNameAnnotation, v1.GetUserId(workload))
+	}
+	if !v1.HasAnnotation(workload, v1.UseWorkspaceStorageAnnotation) {
+		v1.SetAnnotation(workload, v1.UseWorkspaceStorageAnnotation, v1.TrueStr)
+	}
+	v1.SetLabel(workload, v1.UserNameMd5Label, stringutil.MD5(v1.GetUserName(workload)))
+	commonworkload.SetMainContainerViaTemplate(ctx, m.Client, workload)
+	controllerutil.AddFinalizer(workload, v1.WorkloadFinalizer)
+}
+
+func (m *WorkloadMutator) mutateOwnerReference(ctx context.Context, workload *v1.Workload, workspace *v1.Workspace) {
+	if v1.HasLabel(workload, v1.OwnerLabel) {
+		return
+	}
+	var err error
+	switch workload.SpecKind() {
+	case common.CICDEphemeralRunnerKind:
+		scaleRunnerSetId := workload.GetEnv(common.ScaleRunnerSetID)
+		if scaleRunnerSetId == "" {
+			break
+		}
+		scaleRunnerSetWorkload := &v1.Workload{}
+		if err = m.Get(ctx, client.ObjectKey{Name: scaleRunnerSetId}, scaleRunnerSetWorkload); err == nil {
+			if !commonutils.HasOwnerReferences(workload, scaleRunnerSetId) {
+				err = controllerutil.SetControllerReference(scaleRunnerSetWorkload, workload, m.Client.Scheme())
+			}
+			v1.SetAnnotation(workload, v1.CICDScaleSetIdAnnotation, scaleRunnerSetWorkload.Status.RunnerScaleSetId)
+		}
+	case common.UnifiedJobKind:
+		scaleRunnerId := workload.GetEnv(common.ScaleRunnerID)
+		if scaleRunnerId == "" {
+			break
+		}
+		labelSelector := labels.SelectorFromSet(map[string]string{
+			v1.WorkloadKindLabel: common.CICDEphemeralRunnerKind, v1.CICDScaleRunnerIdLabel: scaleRunnerId})
+		scaleRunnerWorkloads := &v1.WorkloadList{}
+		if err = m.List(ctx, scaleRunnerWorkloads, &client.ListOptions{LabelSelector: labelSelector}); err == nil {
+			if len(scaleRunnerWorkloads.Items) > 0 && !commonutils.HasOwnerReferences(workload, scaleRunnerWorkloads.Items[0].Name) {
+				err = controllerutil.SetControllerReference(&scaleRunnerWorkloads.Items[0], workload, m.Client.Scheme())
+			}
+		}
+	default:
+		if len(workload.GetFinalizers()) == 0 && workspace != nil {
+			err = controllerutil.SetControllerReference(workspace, workload, m.Client.Scheme())
+		}
+	}
+	if err != nil {
+		klog.ErrorS(err, "failed to SetControllerReference")
+	}
+}
+
+// mutateGvk defaults kind/version and clears group.
+func (m *WorkloadMutator) mutateGvk(workload *v1.Workload) {
+	if workload.Spec.Kind == "" {
+		workload.Spec.Kind = common.PytorchJobKind
+	}
+	if workload.Spec.Version == "" {
+		workload.Spec.Version = common.DefaultVersion
+	}
+	// the group is not currently in use
+	workload.Spec.Group = ""
+}
+
+// mutatePriority clamps priority within allowed bounds.
+func (m *WorkloadMutator) mutatePriority(workload *v1.Workload) {
+	if workload.Spec.Priority > common.HighPriorityInt {
+		workload.Spec.Priority = common.HighPriorityInt
+	} else if workload.Spec.Priority < common.LowPriorityInt {
+		workload.Spec.Priority = common.LowPriorityInt
+	}
+}
+
+// mutateResources sets GPU name, shared memory and default ephemeral storage.
+func (m *WorkloadMutator) mutateResources(_ context.Context, workload *v1.Workload, workspace *v1.Workspace) error {
+	newResources := make([]v1.WorkloadResource, 0, len(workload.Spec.Resources))
+	for _, res := range workload.Spec.Resources {
+		if res.Replica <= 0 {
+			continue
+		}
+		if res.GPU == "0" {
+			res.GPU = ""
+		} else if res.GPU != "" && workspace != nil {
+			res.GPUName = v1.GetGpuResourceName(workspace)
+		}
+		if res.SharedMemory == "" && res.Memory != "" {
+			memQuantity, err := resource.ParseQuantity(res.Memory)
+			if err == nil && memQuantity.Value() > 0 {
+				shareMemQuantity := resource.NewQuantity(memQuantity.Value()/2, memQuantity.Format)
+				if shareMemQuantity != nil {
+					res.SharedMemory = shareMemQuantity.String()
+				}
+			}
+		}
+		if res.EphemeralStorage == "" {
+			res.EphemeralStorage = DefaultEphemeralStorage
+		}
+
+		newResources = append(newResources, res)
+	}
+	workload.Spec.Resources = newResources
+	return nil
+}
+
+// mutateHostPath removes hostPath duplicated by the workspace; workloads inherit workspace hostPath.
+func (m *WorkloadMutator) mutateHostPath(workload *v1.Workload, workspace *v1.Workspace) {
+	if len(workload.Spec.Hostpath) == 0 {
+		return
+	}
+	hostPathSet := sets.NewSet()
+	if workspace != nil {
+		for _, vol := range workspace.Spec.Volumes {
+			if vol.Type == v1.HOSTPATH {
+				hostPathSet.Insert(vol.HostPath)
+			}
+		}
+	}
+	hostPath := make([]string, 0, len(workload.Spec.Hostpath))
+	for _, path := range workload.Spec.Hostpath {
+		if !hostPathSet.Has(path) {
+			hostPath = append(hostPath, path)
+			hostPathSet.Insert(path)
+		}
+	}
+	workload.Spec.Hostpath = hostPath
+}
+
+// mutateHealthCheck fills default probe timings for liveness/readiness.
+func (m *WorkloadMutator) mutateHealthCheck(workload *v1.Workload) {
+	if !commonworkload.IsApplication(workload) {
+		workload.Spec.Readiness = nil
+		workload.Spec.Liveness = nil
+		return
+	}
+	if workload.Spec.Readiness != nil {
+		mutateHealthCheck(workload.Spec.Readiness)
+	}
+	if workload.Spec.Liveness != nil {
+		mutateHealthCheck(workload.Spec.Liveness)
+	}
+}
+
+// mutateHealthCheck sets default initial delay, period and failures.
+func mutateHealthCheck(field *v1.HealthCheck) {
+	if field.InitialDelaySeconds == 0 {
+		field.InitialDelaySeconds = DefaultInitialDelaySeconds
+	}
+	if field.PeriodSeconds == 0 {
+		field.PeriodSeconds = DefaultPeriodSeconds
+	}
+	if field.FailureThreshold == 0 {
+		field.FailureThreshold = DefaultFailureThreshold
+	}
+}
+
+// mutateService uppercases protocol and defaults to TCP.
+func (m *WorkloadMutator) mutateService(workload *v1.Workload) {
+	if workload.Spec.Service == nil {
+		return
+	}
+	if workload.Spec.Service.Protocol != "" {
+		workload.Spec.Service.Protocol = corev1.Protocol(strings.ToUpper(string(workload.Spec.Service.Protocol)))
+	} else {
+		workload.Spec.Service.Protocol = corev1.ProtocolTCP
+	}
+	if workload.Spec.Service.Port == 0 {
+		workload.Spec.Service.Port = workload.Spec.Service.TargetPort
+	}
+	if workload.Spec.Service.Extends == nil {
+		workload.Spec.Service.Extends = make(map[string]string)
+	}
+	if _, ok := workload.Spec.Service.Extends["maxUnavailable"]; !ok {
+		workload.Spec.Service.Extends["maxUnavailable"] = common.DefaultMaxUnavailable
+	}
+	if _, ok := workload.Spec.Service.Extends["maxSurge"]; !ok {
+		workload.Spec.Service.Extends["maxSurge"] = common.DefaultMaxMaxSurge
+	}
+}
+
+// mutateDeployment resets supervision and rollout defaults for Deployments.
+func (m *WorkloadMutator) mutateDeployment(workload *v1.Workload) {
+	workload.Spec.IsSupervised = false
+	workload.Spec.MaxRetry = 0
+	workload.Spec.Dependencies = nil
+}
+
+// mutateAuthoring sets one-replica, entrypoint for Authoring.
+func (m *WorkloadMutator) mutateAuthoring(workload *v1.Workload) {
+	workload.Spec.IsSupervised = false
+	workload.Spec.MaxRetry = 0
+	if len(workload.Spec.Resources) > 0 {
+		workload.Spec.Resources = workload.Spec.Resources[0:1]
+		workload.Spec.Resources[0].Replica = 1
+	}
+	v1.SetAnnotation(workload, v1.WorkloadDisableFailoverAnnotation, v1.TrueStr)
+	workload.Spec.EntryPoints = []string{stringutil.Base64Encode("sleep infinity")}
+	workload.Spec.Dependencies = nil
+}
+
+// mutateCICDScaleSet sets one-replica, disable Supervised for cicd.
+func (m *WorkloadMutator) mutateCICDScaleSet(workload *v1.Workload) {
+	workload.Spec.IsSupervised = false
+	if len(workload.Spec.Resources) > 0 {
+		workload.Spec.Resources = workload.Spec.Resources[0:1]
+		workload.Spec.Resources[0].Replica = 1
+	}
+	workload.Spec.Dependencies = nil
+}
+
+// mutateMonarchJob sets no-retry, disable Supervised
+func (m *WorkloadMutator) mutateMonarchJob(workload *v1.Workload) {
+	if len(workload.Spec.Resources) > 0 {
+		workload.Spec.Resources[0].Replica = 1
+	}
+	m.mutateTorchFT(workload)
+}
+
+func (m *WorkloadMutator) mutateTorchFT(workload *v1.Workload) {
+	group, _ := commonworkload.GetReplicaCount(workload, common.ReplicaCount)
+	_, err := commonworkload.GetReplicaCount(workload, common.MaxReplicaCount)
+	if err != nil {
+		workload.Spec.Env[common.MaxReplicaCount] = strconv.Itoa(group)
+	}
+	_, err = commonworkload.GetReplicaCount(workload, common.MinReplicaCount)
+	if err != nil {
+		workload.Spec.Env[common.MinReplicaCount] = "1"
+	}
+	v1.SetAnnotation(workload, v1.WorkloadDisableFailoverAnnotation, v1.TrueStr)
+}
+
+func (m *WorkloadMutator) mutateSandbox(workload *v1.Workload) {
+	workload.Spec.IsSupervised = false
+	if len(workload.Spec.Resources) > 0 {
+		workload.Spec.Resources = workload.Spec.Resources[0:1]
+		workload.Spec.Resources[0].Replica = 1
+	}
+	v1.SetAnnotation(workload, v1.WorkloadDisableFailoverAnnotation, v1.TrueStr)
+	workload.Spec.Dependencies = nil
+}
+
+// mutateDynamoDeployment normalizes DynamoDeployment workloads.
+// It sets default dynamo annotations (backend-framework, kv-transfer-backend,
+// service-roles inference) and injects the shared NATS / discovery / namespace
+// envs that every dynamo pod consumes. Role-specific envs (e.g. SGLANG
+// disaggregation flags, frontend HTTP port) and entrypoint command lines are
+// injected later by the dispatcher's normalizeDynamoDGD step, because the
+// SaFE WorkloadSpec only carries a single global Env map and the
+// per-Resources Envs field does not exist.
+func (m *WorkloadMutator) mutateDynamoDeployment(workload *v1.Workload) {
+	if v1.GetAnnotation(workload, v1.DynamoBackendFrameworkAnnotation) == "" {
+		v1.SetAnnotation(workload, v1.DynamoBackendFrameworkAnnotation,
+			common.DynamoDefaultBackendFramework)
+	}
+	if v1.GetAnnotation(workload, v1.DynamoKVTransferBackendAnnotation) == "" {
+		v1.SetAnnotation(workload, v1.DynamoKVTransferBackendAnnotation,
+			common.DynamoDefaultKVBackend)
+	}
+	// Inference covers the two most common shapes (2/3 resources). Other
+	// counts require an explicit annotation; the validator enforces this.
+	if v1.GetAnnotation(workload, v1.DynamoServiceRolesAnnotation) == "" {
+		if roles := commonworkload.GetDynamoServiceRoles(workload); len(roles) > 0 {
+			v1.SetAnnotation(workload, v1.DynamoServiceRolesAnnotation,
+				strings.Join(roles, ","))
+		}
+	}
+	if workload.Spec.Env == nil {
+		workload.Spec.Env = map[string]string{}
+	}
+	if _, ok := workload.Spec.Env["NATS_SERVER"]; !ok {
+		workload.Spec.Env["NATS_SERVER"] = common.DynamoDefaultNatsURL
+	}
+	if _, ok := workload.Spec.Env["DYN_DISCOVERY_BACKEND"]; !ok {
+		workload.Spec.Env["DYN_DISCOVERY_BACKEND"] = common.DynamoDefaultDiscoveryBackend
+	}
+	if _, ok := workload.Spec.Env["DYN_NAMESPACE"]; !ok {
+		workload.Spec.Env["DYN_NAMESPACE"] = workload.Name
+	}
+}
+
+// mutateInferaDeployment normalizes InferaDeployment workloads, the Infera
+// analogue of mutateDynamoDeployment: it defaults the primus-safe.infera.*
+// annotations (backend-framework, kv-transfer-backend, service-roles inference)
+// and seeds NATS_SERVER for the KV-event plane. Role-specific entrypoint flags
+// (sglang disaggregation / multi-node) are injected later by the dispatcher's
+// normalizeInferaIDEP step.
+func (m *WorkloadMutator) mutateInferaDeployment(workload *v1.Workload) {
+	if v1.GetAnnotation(workload, v1.InferaBackendFrameworkAnnotation) == "" {
+		v1.SetAnnotation(workload, v1.InferaBackendFrameworkAnnotation,
+			common.InferaDefaultBackendFramework)
+	}
+	if v1.GetAnnotation(workload, v1.InferaKVTransferBackendAnnotation) == "" {
+		v1.SetAnnotation(workload, v1.InferaKVTransferBackendAnnotation,
+			common.InferaDefaultKVBackend)
+	}
+	if v1.GetAnnotation(workload, v1.InferaServiceRolesAnnotation) == "" {
+		if roles := commonworkload.GetInferaServiceRoles(workload); len(roles) > 0 {
+			v1.SetAnnotation(workload, v1.InferaServiceRolesAnnotation,
+				strings.Join(roles, ","))
+		}
+	}
+	if workload.Spec.Env == nil {
+		workload.Spec.Env = map[string]string{}
+	}
+	if _, ok := workload.Spec.Env["NATS_SERVER"]; !ok {
+		workload.Spec.Env["NATS_SERVER"] = common.DynamoDefaultNatsURL
+	}
+}
+
+// validateInferaDeployment enforces InferaDeployment invariants: legal role
+// names (frontend|worker|prefill|decode — Infera componentType is server or
+// worker, so no planner/epp), exactly one frontend, role/Resources length
+// match, mutually exclusive worker vs prefill/decode, matched prefill/decode
+// pairs, well-formed enums, and multinode-roles referencing declared roles.
+func (v *WorkloadValidator) validateInferaDeployment(workload *v1.Workload) error {
+	if len(workload.Spec.Resources) == 0 {
+		return commonerrors.NewBadRequest(
+			"InferaDeployment requires at least one resource (frontend)")
+	}
+	// The infera template exposes five role slots (role0..role4); the
+	// dispatcher's normalizeInferaIDEP drops slots beyond len(Resources).
+	const maxInferaResources = 5
+	if len(workload.Spec.Resources) > maxInferaResources {
+		return commonerrors.NewBadRequest(fmt.Sprintf(
+			"InferaDeployment resources length %d exceeds maximum %d (role0..role4 slots)",
+			len(workload.Spec.Resources), maxInferaResources))
+	}
+
+	var errs []error
+
+	switch val := commonworkload.GetInferaBackendFramework(workload); val {
+	case "sglang", "vllm":
+	default:
+		errs = append(errs, fmt.Errorf(
+			"unknown backend-framework %q (allowed: sglang|vllm)", val))
+	}
+
+	switch val := commonworkload.GetInferaKVTransferBackend(workload); val {
+	case common.DynamoKVBackendNixl, common.DynamoKVBackendMori,
+		common.DynamoKVBackendMooncake:
+	default:
+		errs = append(errs, fmt.Errorf(
+			"unknown kv-transfer-backend %q (allowed: nixl|mori|mooncake)", val))
+	}
+
+	roles := commonworkload.GetInferaServiceRoles(workload)
+	if len(roles) == 0 {
+		return commonerrors.NewBadRequest(fmt.Sprintf(
+			"InferaDeployment with %d resources requires explicit %s annotation",
+			len(workload.Spec.Resources), v1.InferaServiceRolesAnnotation))
+	}
+	if len(roles) != len(workload.Spec.Resources) {
+		errs = append(errs, fmt.Errorf(
+			"service-roles length (%d) must equal Resources length (%d)",
+			len(roles), len(workload.Spec.Resources)))
+	}
+
+	roleCounts := map[string]int{}
+	for _, r := range roles {
+		switch r {
+		case common.DynamoRoleFrontend, common.DynamoRoleWorker,
+			common.DynamoRolePrefill, common.DynamoRoleDecode:
+			roleCounts[r]++
+		default:
+			errs = append(errs, fmt.Errorf(
+				"unknown service-role %q (allowed: frontend|worker|prefill|decode)", r))
+		}
+	}
+
+	if roleCounts[common.DynamoRoleFrontend] != 1 {
+		errs = append(errs, fmt.Errorf(
+			"service-roles must contain exactly one 'frontend' (got %d)",
+			roleCounts[common.DynamoRoleFrontend]))
+	}
+	if roleCounts[common.DynamoRoleWorker] > 0 &&
+		(roleCounts[common.DynamoRolePrefill] > 0 || roleCounts[common.DynamoRoleDecode] > 0) {
+		errs = append(errs, fmt.Errorf(
+			"service-roles cannot mix 'worker' (aggregated) with 'prefill'/'decode' (disaggregated)"))
+	}
+	if roleCounts[common.DynamoRolePrefill] != roleCounts[common.DynamoRoleDecode] {
+		errs = append(errs, fmt.Errorf(
+			"service-roles must declare matching 'prefill' and 'decode' counts (got prefill=%d decode=%d)",
+			roleCounts[common.DynamoRolePrefill], roleCounts[common.DynamoRoleDecode]))
+	}
+
+	for _, role := range commonworkload.GetInferaMultinodeRoles(workload) {
+		if roleCounts[role] == 0 {
+			errs = append(errs, fmt.Errorf(
+				"multinode-roles references undeclared role %q (not in service-roles)", role))
+		}
+	}
+
+	return utilerrors.NewAggregate(errs)
+}
+
+// mutateImages handles image assignment for workload resources.
+// If no images are specified, it populates the Images slice with the default image from workload.Spec.Image
+// for each resource in the workload. Then it trims whitespace from each image name.
+func (m *WorkloadMutator) mutateImages(workload *v1.Workload) {
+	for i := 0; i < len(workload.Spec.Images); i++ {
+		workload.Spec.Images[i] = strings.TrimSpace(workload.Spec.Images[i])
+	}
+}
+
+// mutateRayJob automatically add image, entrypoint and resource for submitter pod.
+// This is an internal behavior and is not exposed externally.
+func (m *WorkloadMutator) mutateRayJob(workload *v1.Workload) {
+	if len(workload.Spec.Resources) > 0 {
+		r := workload.Spec.Resources[0]
+		if r.Replica == 1 && r.CPU == common.RayJobSubmitterCpu &&
+			r.Memory == common.RayJobSubmitterMemory && r.EphemeralStorage == common.RayJobSubmitterStorage {
+			return
+		}
+	}
+
+	if len(workload.Spec.Images) > 0 {
+		images := make([]string, 0, len(workload.Spec.Images)+1)
+		images = append(images, workload.Spec.Images[0])
+		images = append(images, workload.Spec.Images...)
+		workload.Spec.Images = images
+	}
+
+	entryPoints := make([]string, 0, len(workload.Spec.EntryPoints)+1)
+	entryPoints = append(entryPoints, "")
+	entryPoints = append(entryPoints, workload.Spec.EntryPoints...)
+	workload.Spec.EntryPoints = entryPoints
+
+	resources := make([]v1.WorkloadResource, 0, len(workload.Spec.Resources)+1)
+	resources = append(resources, v1.WorkloadResource{
+		Replica:          1,
+		CPU:              common.RayJobSubmitterCpu,
+		Memory:           common.RayJobSubmitterMemory,
+		EphemeralStorage: common.RayJobSubmitterStorage,
+	})
+	resources = append(resources, workload.Spec.Resources...)
+	workload.Spec.Resources = resources
+}
+
+// mutateMaxRetry bounds MaxRetry to [0, DefaultMaxFailover].
+func (m *WorkloadMutator) mutateMaxRetry(workload *v1.Workload) {
+	if workload.Spec.MaxRetry > DefaultMaxFailover {
+		workload.Spec.MaxRetry = DefaultMaxFailover
+	}
+	if workload.Spec.MaxRetry < 0 {
+		workload.Spec.MaxRetry = 0
+	}
+}
+
+// mutateEnv removes empty values and preserves deletions from the old spec.
+func (m *WorkloadMutator) mutateEnv(oldWorkload, newWorkload *v1.Workload) {
+	newEnv := make(map[string]string)
+	for key, val := range newWorkload.Spec.Env {
+		newEnv[strings.TrimSpace(key)] = val
+	}
+	newWorkload.Spec.Env = newEnv
+
+	val, ok := newWorkload.Spec.Env["GITHUB_SECRET_ID"]
+	if ok && val != "" {
+		v1.SetAnnotation(newWorkload, v1.GithubSecretIdAnnotation, val)
+	}
+
+	if oldWorkload != nil {
+		var envToBeRemoved []string
+		for key := range oldWorkload.Spec.Env {
+			if _, ok := newEnv[key]; !ok {
+				envToBeRemoved = append(envToBeRemoved, key)
+			}
+		}
+		if len(envToBeRemoved) > 0 {
+			v1.SetAnnotation(newWorkload, v1.EnvToBeRemovedAnnotation, string(jsonutils.MarshalSilently(envToBeRemoved)))
+		}
+	}
+}
+
+// mutateTTLSeconds sets a default TTL if not provided.
+func (m *WorkloadMutator) mutateTTLSeconds(workload *v1.Workload) {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+		workload.Spec.TTLSecondsAfterFinished = nil
+		return
+	}
+	if workload.Spec.TTLSecondsAfterFinished == nil {
+		workload.Spec.TTLSecondsAfterFinished = ptr.To(commonconfig.GetWorkloadTTLSecond())
+	}
+}
+
+// mutateEntryPoints base64-encodes entry point for the required jobs.
+func (m *WorkloadMutator) mutateEntryPoints(workload *v1.Workload) {
+	for i := 0; i < len(workload.Spec.EntryPoints); i++ {
+		workload.Spec.EntryPoints[i] = strings.TrimSpace(workload.Spec.EntryPoints[i])
+		if commonworkload.IsAuthoring(workload) || commonworkload.IsOpsJob(workload) {
+			continue
+		}
+		if !stringutil.IsBase64(workload.Spec.EntryPoints[i]) {
+			workload.Spec.EntryPoints[i] = stringutil.Base64Encode(workload.Spec.EntryPoints[i])
+		}
+	}
+}
+
+// mutateRdmaResource resolves Auto into a concrete workload-wide resource-name
+// set from resource-manager-owned Admin Node snapshots. Legacy per-role scalar
+// fields are never consulted.
+func (m *WorkloadMutator) mutateRdmaResource(ctx context.Context, workload *v1.Workload) error {
+	nodeList := &v1.NodeList{}
+	if err := m.List(ctx, nodeList); err != nil {
+		return commonerrors.NewInternalError(fmt.Sprintf("failed to list candidate Nodes for RDMA discovery: %v", err))
+	}
+	options := commonrdma.CandidateOptions{
+		Cluster:           v1.GetClusterId(workload),
+		Workspace:         workload.Spec.Workspace,
+		NodeFlavor:        v1.GetNodeFlavorId(workload),
+		NodesAffinity:     v1.GetNodesAffinity(workload),
+		SpecifiedNodes:    commonworkload.GetSpecifiedNodes(workload),
+		ExcludedNodes:     strings.Fields(workload.Spec.CustomerLabels[common.ExcludedNodes]),
+		CustomerLabels:    workload.Spec.CustomerLabels,
+		TolerateAllTaints: workload.Spec.IsTolerateAll,
+	}
+	eligibleNodes := commonrdma.EligibleCandidates(nodeList.Items, options)
+	requiresCrossNode := requiresCrossNodeNetworking(workload, eligibleNodes)
+	if workload.Spec.Rdma == nil {
+		workload.Spec.Rdma = &v1.WorkloadRdma{SchemaVersion: v1.RdmaSchemaVersionV1}
+		if requiresCrossNode {
+			workload.Spec.Rdma.Mode = v1.RdmaModeAuto
+		} else {
+			workload.Spec.Rdma.Mode = v1.RdmaModeDisabled
+		}
+	}
+	if workload.Spec.Rdma.SchemaVersion == "" {
+		workload.Spec.Rdma.SchemaVersion = v1.RdmaSchemaVersionV1
+	}
+	if workload.Spec.Rdma.SchemaVersion != v1.RdmaSchemaVersionV1 {
+		return commonerrors.NewBadRequest("InvalidRdmaSelection: unsupported RDMA schemaVersion")
+	}
+	if workload.Spec.Rdma.Mode == v1.RdmaModeDisabled ||
+		(workload.Spec.Rdma.Mode == v1.RdmaModeAuto && !requiresCrossNode) {
+		workload.Spec.Rdma.Mode = v1.RdmaModeDisabled
+		workload.Spec.Rdma.ResourceNames = nil
+		return nil
+	}
+	discovery, err := commonrdma.Discover(nodeList.Items, options)
+	if err != nil {
+		return rdmaAdmissionError(err)
+	}
+
+	switch workload.Spec.Rdma.Mode {
+	case v1.RdmaModeAuto:
+		if !requiresCrossNode {
+			workload.Spec.Rdma.Mode = v1.RdmaModeDisabled
+			workload.Spec.Rdma.ResourceNames = nil
+			return nil
+		}
+		if len(discovery.ResourceNames) == 0 {
+			return commonerrors.NewBadRequest(commonrdma.CodeNoCommonRdmaResources +
+				": 未发现所有候选节点共同可用的 IB/RDMA 资源，无法创建多节点 GPU 任务。请检查 RDMA Device Plugin 与节点 allocatable，或明确选择“不使用 RDMA（TCP）”。")
+		}
+		workload.Spec.Rdma.Mode = v1.RdmaModeSelected
+		workload.Spec.Rdma.ResourceNames = append([]string(nil), discovery.ResourceNames...)
+	case v1.RdmaModeSelected:
+		canonical, validateErr := commonrdma.ValidateSelected(workload.Spec.Rdma.ResourceNames, discovery)
+		if validateErr != nil {
+			return rdmaAdmissionError(validateErr)
+		}
+		workload.Spec.Rdma.ResourceNames = canonical
+	default:
+		return commonerrors.NewBadRequest("InvalidRdmaSelection: mode must be Auto, Selected or Disabled")
+	}
+	return nil
+}
+
+func rdmaAdmissionError(err error) error {
+	if discoveryErr, ok := err.(*commonrdma.DiscoveryError); ok {
+		return commonerrors.NewBadRequest(fmt.Sprintf("%s: %s", discoveryErr.Code, discoveryErr.Message))
+	}
+	return err
+}
+
+// requiresCrossNodeNetworking computes a conservative lower bound on distinct
+// Nodes. Required spread/explicit multi-node placement wins; otherwise total
+// GPU demand is compared with the largest matching per-node GPU capacity.
+func requiresCrossNodeNetworking(workload *v1.Workload, nodes []*v1.Node) bool {
+	if commonworkload.GetTotalGpuReplica(workload) <= 1 {
+		return false
+	}
+	if v1.IsRequireNodeSpread(workload) ||
+		(v1.GetNodesAffinity(workload) == common.NodesAffinityRequired && len(commonworkload.GetSpecifiedNodes(workload)) > 1) {
+		return true
+	}
+	var totalGPU int64
+	var gpuName string
+	for _, res := range workload.Spec.Resources {
+		if !res.HasGpu() {
+			continue
+		}
+		quantityValue, parseErr := resource.ParseQuantity(res.GPU)
+		if parseErr != nil {
+			continue
+		}
+		totalGPU += quantityValue.Value() * int64(res.Replica)
+		if gpuName == "" {
+			gpuName = res.GPUName
+		}
+	}
+	var maxPerNode int64
+	for i := range nodes {
+		if value, ok := nodes[i].Status.Resources[corev1.ResourceName(gpuName)]; ok && value.Value() > maxPerNode {
+			maxPerNode = value.Value()
+		}
+	}
+	return maxPerNode == 0 || totalGPU > maxPerNode
+}
+
+// mutateCustomerLabels applies mutations to the resource.
+func (m *WorkloadMutator) mutateCustomerLabels(workload *v1.Workload) {
+	if len(workload.Spec.CustomerLabels) == 0 {
+		return
+	}
+	var toRemoveKeys []string
+	for key, val := range workload.Spec.CustomerLabels {
+		if key == "" || val == "" {
+			toRemoveKeys = append(toRemoveKeys, key)
+		}
+	}
+	for _, key := range toRemoveKeys {
+		delete(workload.Spec.CustomerLabels, key)
+	}
+}
+
+// mutateCronJobs applies mutations to the resource.
+func (m *WorkloadMutator) mutateCronJobs(workload *v1.Workload) {
+	for i := range workload.Spec.CronJobs {
+		if workload.Spec.CronJobs[i].Action == "" {
+			workload.Spec.CronJobs[i].Action = v1.CronStart
+		}
+	}
+}
+
+// mutateSecrets handles workload Secrets configuration by:
+// 1. Filtering out invalid/duplicate secrets from the workload spec
+// 2. Inheriting ImageSecrets from workspace when available
+// 3. Adding default cluster image secret when no workspace exists but global config is present
+func (m *WorkloadMutator) mutateSecrets(ctx context.Context, workload *v1.Workload, workspace *v1.Workspace) {
+	secretsSet := sets.NewSet()
+	newSecrets := make([]v1.SecretEntity, 0, len(workload.Spec.Secrets))
+	for i, s := range workload.Spec.Secrets {
+		if secretsSet.Has(s.Id) {
+			continue
+		}
+		secret := &corev1.Secret{}
+		if m.Get(ctx, types.NamespacedName{Name: s.Id, Namespace: common.PrimusSafeNamespace}, secret) != nil {
+			continue
+		}
+		secretsSet.Insert(s.Id)
+		newSecrets = append(newSecrets, workload.Spec.Secrets[i])
+	}
+	if workspace != nil {
+		for _, s := range workspace.Spec.ImageSecrets {
+			if secretsSet.Has(s.Name) {
+				continue
+			}
+			secretsSet.Insert(s.Name)
+			newSecrets = append(newSecrets, v1.SecretEntity{Id: s.Name, Type: v1.SecretImage})
+		}
+	} else if commonconfig.GetImageSecret() != "" {
+		clusterSecretId := commonutils.GenerateClusterSecret(v1.GetClusterId(workload), commonconfig.GetImageSecret())
+		if !secretsSet.Has(clusterSecretId) {
+			newSecrets = append(newSecrets, v1.SecretEntity{Id: clusterSecretId, Type: v1.SecretImage})
+		}
+	}
+	workload.Spec.Secrets = newSecrets
+}
+
+func (m *WorkloadMutator) mutateStickNodes(ctx context.Context, workload *v1.Workload, workspace *v1.Workspace) {
+	isDisableStickyNodes := func(ctx context.Context, workload *v1.Workload, workspace *v1.Workspace) bool {
+		if workspace == nil || workspace.Spec.EnablePreempt {
+			return true
+		}
+		if workload.Spec.MaxRetry <= 0 {
+			return true
+		}
+		supportsKinds := []string{common.PytorchJobKind, common.TorchFTKind, common.RayJobKind}
+		if !slice.Contains(supportsKinds, workload.SpecKind()) {
+			return true
+		}
+		nf, _ := getNodeFlavor(ctx, m.Client, v1.GetNodeFlavorId(workload))
+		if nf == nil {
+			return true
+		}
+		gpuCountStr := strconv.Itoa(nf.GetGpuCount())
+		for _, res := range workload.Spec.Resources {
+			if res.GPU != gpuCountStr || !res.HasGpu() {
+				return true
+			}
+		}
+		return false
+	}
+	if !isDisableStickyNodes(ctx, workload, workspace) {
+		v1.SetAnnotation(workload, v1.RetryOnOriginalNodesAnnotation, v1.TrueStr)
+	} else {
+		v1.RemoveAnnotation(workload, v1.RetryOnOriginalNodesAnnotation)
+	}
+}
+
+func (m *WorkloadMutator) mutateTimeout(workload *v1.Workload, workspace *v1.Workspace) {
+	if v1.GetAnnotation(workload, v1.PrimusBenchGuidedAnnotation) == v1.TrueStr {
+		workload.Spec.Timeout = nil
+		return
+	}
+	if workspace == nil {
+		return
+	}
+	scope := commonworkload.GetScope(workload)
+	maxRuntime := workspace.GetMaxRunTime(scope)
+	if maxRuntime <= 0 {
+		return
+	}
+	if workload.Spec.Timeout == nil {
+		workload.Spec.Timeout = pointer.Int(maxRuntime)
+	}
+}
+
+// WorkloadValidator validates Workload resources on create and update operations.
+type WorkloadValidator struct {
+	client.Client
+	decoder admission.Decoder
+}
+
+// Handle validates workload resources on create, update, and delete operations.
+func (v *WorkloadValidator) Handle(ctx context.Context, req admission.Request) admission.Response {
+	workload := &v1.Workload{}
+	var err error
+	switch req.Operation {
+	case admissionv1.Create:
+		if err = v.decoder.Decode(req, workload); err != nil {
+			break
+		}
+		if !workload.GetDeletionTimestamp().IsZero() {
+			break
+		}
+		err = v.validateOnCreation(ctx, workload)
+	case admissionv1.Update:
+		if err = v.decoder.Decode(req, workload); err != nil {
+			break
+		}
+		if !workload.GetDeletionTimestamp().IsZero() {
+			break
+		}
+		oldWorkload := &v1.Workload{}
+		if err = v.decoder.DecodeRaw(req.OldObject, oldWorkload); err == nil {
+			err = v.validateOnUpdate(ctx, workload, oldWorkload)
+		}
+	default:
+	}
+	if err != nil {
+		return handleError(v1.WorkloadKind, err)
+	}
+	return admission.Allowed("")
+}
+
+// validateOnCreation validates workload spec, resources, scope and cron jobs on creation.
+func (v *WorkloadValidator) validateOnCreation(ctx context.Context, workload *v1.Workload) error {
+	if err := v.validateCommon(ctx, workload, nil); err != nil {
+		return err
+	}
+	if err := v.validateScope(ctx, workload); err != nil {
+		return err
+	}
+	if err := v.validateCronJobs(workload); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateOnUpdate validates immutable fields, spec changes and cron jobs on update.
+func (v *WorkloadValidator) validateOnUpdate(ctx context.Context, newWorkload, oldWorkload *v1.Workload) error {
+	if err := v.validateImmutableFields(newWorkload, oldWorkload); err != nil {
+		return err
+	}
+	if err := v.validateCommon(ctx, newWorkload, oldWorkload); err != nil {
+		return err
+	}
+	if !reflect.DeepEqual(oldWorkload.Spec.CronJobs, newWorkload.Spec.CronJobs) {
+		if err := v.validateCronJobs(newWorkload); err != nil {
+			return err
+		}
+	}
+	if err := v.validateSpecChanged(newWorkload, oldWorkload); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateCommon validates required params, workspace, service, health check, resources, template and display name.
+func (v *WorkloadValidator) validateCommon(ctx context.Context, newWorkload, oldWorkload *v1.Workload) error {
+	var err error
+	switch newWorkload.SpecKind() {
+	case common.AuthoringKind:
+		err = v.validateAuthoring(newWorkload)
+	case common.CICDScaleRunnerSetKind:
+		err = v.validateCICDScalingRunnerSet(newWorkload)
+	case common.TorchFTKind:
+		err = v.validateTorchFT(newWorkload, oldWorkload)
+	case common.RayJobKind:
+		err = v.validateRayJob(newWorkload, oldWorkload)
+	case common.MonarchJob:
+		err = v.validateMonarchJob(newWorkload, oldWorkload)
+	case common.SandboxKind:
+		err = v.validateSandbox(newWorkload)
+	case common.DynamoDeploymentKind:
+		err = v.validateDynamoDeployment(newWorkload)
+	case common.InferaDeploymentKind:
+		err = v.validateInferaDeployment(newWorkload)
+	}
+	if err != nil {
+		return err
+	}
+
+	if err = v.validateRequiredParams(newWorkload); err != nil {
+		return err
+	}
+	if err = v.validateWorkspace(ctx, newWorkload); err != nil {
+		return err
+	}
+	if err = v.validateService(ctx, newWorkload); err != nil {
+		return err
+	}
+	if err = v.validateHealthCheck(newWorkload); err != nil {
+		return err
+	}
+	if err = v.validateResourceEnough(ctx, newWorkload); err != nil {
+		return err
+	}
+	if err = validateWorkloadRdma(newWorkload); err != nil {
+		return err
+	}
+	if err = v.validateTemplate(ctx, newWorkload); err != nil {
+		return err
+	}
+	if err = validateLabels(newWorkload.Spec.CustomerLabels); err != nil {
+		return err
+	}
+	if err = v.validateOwnerWorkload(ctx, newWorkload); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateWorkloadRdma(workload *v1.Workload) error {
+	if workload.Spec.Rdma == nil || workload.Spec.Rdma.SchemaVersion != v1.RdmaSchemaVersionV1 {
+		return commonerrors.NewBadRequest("InvalidRdmaSelection: spec.rdma.schemaVersion=v1 is required")
+	}
+	if workload.Spec.Rdma.Mode == v1.RdmaModeAuto {
+		return commonerrors.NewBadRequest("InvalidRdmaSelection: Auto must be resolved before persistence")
+	}
+	for _, res := range workload.Spec.Resources {
+		if res.RdmaResource != "" {
+			return commonerrors.NewBadRequest("InvalidRdmaSelection: legacy resources[].rdmaResource is not accepted for new Workloads")
+		}
+	}
+	switch workload.Spec.Rdma.Mode {
+	case v1.RdmaModeDisabled:
+		if len(workload.Spec.Rdma.ResourceNames) != 0 {
+			return commonerrors.NewBadRequest("InvalidRdmaSelection: Disabled requires an empty resourceNames list")
+		}
+	case v1.RdmaModeSelected:
+		if commonworkload.GetTotalGpuReplica(workload) == 0 {
+			return commonerrors.NewBadRequest("InvalidRdmaSelection: Selected RDMA mode requires at least one GPU Pod")
+		}
+		canonical, err := commonrdma.CanonicalizeResourceNames(workload.Spec.Rdma.ResourceNames)
+		if err != nil {
+			return rdmaAdmissionError(err)
+		}
+		if len(canonical) == 0 || !reflect.DeepEqual(canonical, workload.Spec.Rdma.ResourceNames) {
+			return commonerrors.NewBadRequest("InvalidRdmaSelection: resourceNames must be non-empty, unique and sorted")
+		}
+	default:
+		return commonerrors.NewBadRequest("InvalidRdmaSelection: mode must be Selected or Disabled")
+	}
+	return nil
+}
+
+// validateOwnerWorkload checks Spec.OwnerWorkloadId is not self-referential and,
+// when the owner exists, that it lives in the same workspace and does not form a
+// cycle. The owner link is a best-effort runtime cleanup binding (see
+// workload_types.go); it is not a correctness requirement.
+//
+// A NotFound owner must not block admission: the apiserver may create an
+// owner-labeled child (e.g. a preheat workload) before its owner workload is
+// persisted, so the owner can legitimately not exist yet at admission time and
+// becomes valid moments later (see issue #588). That case is tolerated.
+//
+// Any other lookup error (RBAC, connection, timeout) means we cannot verify the
+// owner; we fail closed with an InternalError rather than silently bypassing the
+// workspace/cycle checks.
+func (v *WorkloadValidator) validateOwnerWorkload(ctx context.Context, workload *v1.Workload) error {
+	ownerId := workload.GetOwnerWorkloadId()
+	if ownerId == "" {
+		return nil
+	}
+	if ownerId == workload.Name {
+		return commonerrors.NewBadRequest("ownerWorkloadId must not reference the workload itself")
+	}
+	owner := &v1.Workload{}
+	if err := v.Client.Get(ctx, client.ObjectKey{Name: ownerId}, owner); err != nil {
+		if apierrors.IsNotFound(err) {
+			klog.Warningf("skipping owner validation for workload %q: ownerWorkloadId %q not found yet",
+				workload.Name, ownerId)
+			return nil
+		}
+		return commonerrors.NewInternalError(
+			fmt.Sprintf("failed to verify ownerWorkloadId %q: %v", ownerId, err))
+	}
+	if owner.Spec.Workspace != workload.Spec.Workspace {
+		return commonerrors.NewBadRequest(
+			fmt.Sprintf("ownerWorkloadId %q lives in workspace %q but this workload is in %q",
+				ownerId, owner.Spec.Workspace, workload.Spec.Workspace))
+	}
+	if owner.GetOwnerWorkloadId() == workload.Name {
+		return commonerrors.NewBadRequest(
+			fmt.Sprintf("ownerWorkloadId %q creates a cycle with this workload", ownerId))
+	}
+	return nil
+}
+
+// validateRequiredParams ensures display name, cluster, workspace, image, entry point, GVK and resources are set.
+func (v *WorkloadValidator) validateRequiredParams(workload *v1.Workload) error {
+	var errs []error
+	if v1.GetDisplayName(workload) == "" {
+		errs = append(errs, fmt.Errorf("the displayName is empty"))
+	}
+	if err := validateDNSName(v1.GetDisplayName(workload), workload.SpecKind()); err != nil {
+		errs = append(errs, err)
+	}
+	if v1.GetClusterId(workload) == "" && workload.Spec.Workspace != corev1.NamespaceDefault {
+		errs = append(errs, fmt.Errorf("the cluster is empty"))
+	}
+	if workload.Spec.Workspace == "" {
+		errs = append(errs, fmt.Errorf("the workspace is empty"))
+	}
+	if workload.Spec.GroupVersionKind.Kind == "" || workload.Spec.GroupVersionKind.Version == "" {
+		errs = append(errs, fmt.Errorf("the gvk is empty"))
+	}
+	if len(workload.Spec.Resources) == 0 {
+		errs = append(errs, fmt.Errorf("the resources are empty"))
+	}
+	for _, res := range workload.Spec.Resources {
+		if err := validateResource(&res, workload.Spec.Workspace); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if err := utilerrors.NewAggregate(errs); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (v *WorkloadValidator) validateAuthoring(workload *v1.Workload) error {
+	if v1.GetNodesAffinity(workload) == common.NodesAffinityRequired {
+		if len(commonworkload.GetSpecifiedNodes(workload)) > 1 {
+			return fmt.Errorf("the authoring can only be created with one node")
+		}
+	}
+	return nil
+}
+
+// validateCICDScalingRunnerSet validates cicd runnerSet workload configuration including environment variables and resource requirements.
+func (v *WorkloadValidator) validateCICDScalingRunnerSet(workload *v1.Workload) error {
+	if len(workload.Spec.Env) == 0 {
+		return fmt.Errorf("the environment variables of workload is empty")
+	}
+	keys := []string{ResourcesEnv, EntrypointEnv, ImageEnv, common.GithubConfigUrl}
+	for _, key := range keys {
+		if val, ok := workload.Spec.Env[key]; !ok || val == "" {
+			return fmt.Errorf("the %s of workload environment variables is empty", key)
+		}
+	}
+	workloadResource := &v1.WorkloadResource{}
+	err := json.Unmarshal([]byte(workload.Spec.Env[ResourcesEnv]), workloadResource)
+	if err != nil {
+		return err
+	}
+	if err = validateResource(workloadResource, workload.Spec.Workspace); err != nil {
+		return err
+	}
+	if !v1.IsEnableWorkspaceStorage(workload) && workload.GetEnv(common.UnifiedJobEnable) == v1.TrueStr {
+		return fmt.Errorf("unified job must use workspace storage")
+	}
+	return nil
+}
+
+// validateTorchFT validates TorchFT workload configuration including environment variables and resource requirements.
+func (v *WorkloadValidator) validateTorchFT(newWorkload, oldWorkload *v1.Workload) error {
+	// TorchFT workloads require at least 2 resource configurations - one for lighthouse (index=0) and one for the worker groups
+	if len(newWorkload.Spec.Resources) < 2 {
+		return fmt.Errorf("insufficient resources for TorchFT: expected at least 2 resource configurations (lighthouse and worker groups), "+
+			"got %d, resources: %v", len(newWorkload.Spec.Resources), newWorkload.Spec.Resources)
+	}
+	for i, img := range newWorkload.Spec.Images {
+		if img == "" {
+			return fmt.Errorf("images[%d] must not be empty", i)
+		}
+	}
+	return v.validateReplicaCount(newWorkload, oldWorkload)
+}
+
+func (v *WorkloadValidator) validateReplicaCount(newWorkload, oldWorkload *v1.Workload) error {
+	group, err := commonworkload.GetReplicaCount(newWorkload, common.ReplicaCount)
+	if err != nil {
+		return err
+	}
+	if group <= 0 || group > newWorkload.Spec.Resources[1].Replica ||
+		(newWorkload.Spec.Resources[1].Replica%group) != 0 {
+		return fmt.Errorf("the %s of workload environment is invalid: worker node count (%d) must be divisible by group count (%d)",
+			common.ReplicaCount, newWorkload.Spec.Resources[1].Replica, group)
+	}
+
+	maxGroup, err := commonworkload.GetReplicaCount(newWorkload, common.MaxReplicaCount)
+	if err != nil {
+		return err
+	}
+	minGroup, err := commonworkload.GetReplicaCount(newWorkload, common.MinReplicaCount)
+	if err != nil {
+		return err
+	}
+	if group < minGroup || group > maxGroup {
+		return fmt.Errorf("the %s of workload environment is invalid: group count (%d) must be between min group (%d) and max group (%d)",
+			common.ReplicaCount, group, minGroup, maxGroup)
+	}
+	if oldWorkload != nil {
+		oldMaxGroup, _ := commonworkload.GetReplicaCount(oldWorkload, common.MaxReplicaCount)
+		oldMinGroup, _ := commonworkload.GetReplicaCount(oldWorkload, common.MinReplicaCount)
+		oldGroup, _ := commonworkload.GetReplicaCount(oldWorkload, common.ReplicaCount)
+		if maxGroup != oldMaxGroup {
+			return fmt.Errorf("the %s of workload environment can not be changed", common.MaxReplicaCount)
+		}
+		if minGroup != oldMinGroup {
+			return fmt.Errorf("the %s of workload environment can not be changed", common.MinReplicaCount)
+		}
+
+		if (oldWorkload.Spec.Resources[1].Replica / oldGroup) != (newWorkload.Spec.Resources[1].Replica / group) {
+			return fmt.Errorf("the count of group nodes can not be changed")
+		}
+	}
+	return nil
+}
+
+// validateRayJob validates RayJob workload configuration.
+func (v *WorkloadValidator) validateRayJob(newWorkload, _ *v1.Workload) error {
+	// RayJob workloads require at most 3 resource configurations - one for header group and two for the worker groups
+	// The submitter is automatically added and occupies the resources[0] slot; therefore, it is excluded from the calculation.
+	if len(newWorkload.Spec.Resources) > 4 {
+		return fmt.Errorf("Expected at most 3 resource configurations (header and two worker groups), "+
+			"resources: %v", newWorkload.Spec.Resources)
+	}
+	if len(newWorkload.Spec.Resources) < 2 || len(newWorkload.Spec.Images) < 2 {
+		return fmt.Errorf("Expected at least 1 resource configurations (header), "+
+			"resources: %v", newWorkload.Spec.Resources)
+	}
+	for i, img := range newWorkload.Spec.Images {
+		if img == "" {
+			return fmt.Errorf("images[%d] must not be empty", i)
+		}
+	}
+	if val, ok := newWorkload.Spec.Env[common.RayJobEntrypoint]; !ok || val == "" {
+		return fmt.Errorf("RayJob entrypoint is missing(use 'RAY_JOB_ENTRYPOINT' environment variable)")
+	}
+	return nil
+}
+
+// validateMonarchJob validates Monarch workload configuration including environment variables and resource requirements.
+func (v *WorkloadValidator) validateMonarchJob(newWorkload, oldWorkload *v1.Workload) error {
+	// Monarch workloads require 2 resource configurations - one for client (index=0) and one for the MonarchMesh(worker)
+	if len(newWorkload.Spec.Resources) < 2 {
+		return fmt.Errorf("insufficient resources for Monarch: required 2 resource configurations (client and mesh worker), "+
+			"got %d, resources: %v", len(newWorkload.Spec.Resources), newWorkload.Spec.Resources)
+	}
+	if len(newWorkload.Spec.EntryPoints) == 0 || newWorkload.Spec.EntryPoints[0] == "" {
+		return fmt.Errorf("the entryPoint of client is empty")
+	}
+	return v.validateReplicaCount(newWorkload, oldWorkload)
+}
+
+// validateDynamoDeployment enforces dynamo-specific invariants on the
+// workload spec: legal role names, role/Resources length match (1:1 by index),
+// mandatory frontend, mutually exclusive worker vs prefill/decode, matched
+// prefill/decode pairs, and well-formed annotation enums (backend-framework,
+// kv-transfer-backend, multinode.<role>).
+func (v *WorkloadValidator) validateDynamoDeployment(workload *v1.Workload) error {
+	if len(workload.Spec.Resources) == 0 {
+		return commonerrors.NewBadRequest(
+			"DynamoDeployment requires at least one resource (frontend)")
+	}
+	// The "dynamo-deployment" ResourceTemplate exposes five service-role slots
+	// (role0..role4); the dispatcher's normalizeDynamoDGD step drops any slot
+	// beyond len(Resources). Reject inputs that exceed this hard limit at
+	// admission time so the API contract is explicit and errors surface here
+	// rather than as silent truncation in the data plane.
+	const maxDynamoResources = 5
+	if len(workload.Spec.Resources) > maxDynamoResources {
+		return commonerrors.NewBadRequest(fmt.Sprintf(
+			"DynamoDeployment resources length %d exceeds maximum %d (role0..role4 slots)",
+			len(workload.Spec.Resources), maxDynamoResources))
+	}
+
+	var errs []error
+
+	switch val := commonworkload.GetDynamoBackendFramework(workload); val {
+	case "sglang", "vllm", "trtllm":
+	default:
+		errs = append(errs, fmt.Errorf(
+			"unknown backend-framework %q (allowed: sglang|vllm|trtllm)", val))
+	}
+
+	switch val := commonworkload.GetDynamoKVTransferBackend(workload); val {
+	case common.DynamoKVBackendNixl, common.DynamoKVBackendMori,
+		common.DynamoKVBackendMooncake:
+	default:
+		errs = append(errs, fmt.Errorf(
+			"unknown kv-transfer-backend %q (allowed: nixl|mori|mooncake)", val))
+	}
+
+	roles := commonworkload.GetDynamoServiceRoles(workload)
+	if len(roles) == 0 {
+		return commonerrors.NewBadRequest(fmt.Sprintf(
+			"DynamoDeployment with %d resources requires explicit %s annotation",
+			len(workload.Spec.Resources), v1.DynamoServiceRolesAnnotation))
+	}
+	if len(roles) != len(workload.Spec.Resources) {
+		errs = append(errs, fmt.Errorf(
+			"service-roles length (%d) must equal Resources length (%d)",
+			len(roles), len(workload.Spec.Resources)))
+	}
+
+	roleCounts := map[string]int{}
+	for _, r := range roles {
+		switch r {
+		case common.DynamoRoleFrontend, common.DynamoRoleWorker,
+			common.DynamoRolePrefill, common.DynamoRoleDecode,
+			common.DynamoRolePlanner, common.DynamoRoleEpp:
+			roleCounts[r]++
+		default:
+			errs = append(errs, fmt.Errorf(
+				"unknown service-role %q (allowed: frontend|worker|prefill|decode|planner|epp)", r))
+		}
+	}
+
+	if roleCounts[common.DynamoRoleFrontend] != 1 {
+		errs = append(errs, fmt.Errorf(
+			"service-roles must contain exactly one 'frontend' (got %d)",
+			roleCounts[common.DynamoRoleFrontend]))
+	}
+	if roleCounts[common.DynamoRolePlanner] > 1 {
+		errs = append(errs, fmt.Errorf(
+			"service-roles must contain at most one 'planner' (got %d)",
+			roleCounts[common.DynamoRolePlanner]))
+	}
+	if roleCounts[common.DynamoRoleWorker] > 0 &&
+		(roleCounts[common.DynamoRolePrefill] > 0 || roleCounts[common.DynamoRoleDecode] > 0) {
+		errs = append(errs, fmt.Errorf(
+			"service-roles cannot mix 'worker' (aggregated) with 'prefill'/'decode' (disaggregated)"))
+	}
+	// Disagg requires both prefill and decode; the operator routes KV
+	// transfers between paired workers and a missing side hangs requests.
+	if roleCounts[common.DynamoRolePrefill] != roleCounts[common.DynamoRoleDecode] {
+		errs = append(errs, fmt.Errorf(
+			"service-roles must declare matching 'prefill' and 'decode' counts (got prefill=%d decode=%d)",
+			roleCounts[common.DynamoRolePrefill], roleCounts[common.DynamoRoleDecode]))
+	}
+
+	// multinode-roles: every listed role must be declared in service-roles.
+	// The per-role node count comes from Resources[i].Replica (validated >0 by
+	// validateResource), so no separate integer check is needed here.
+	for _, role := range commonworkload.GetDynamoMultinodeRoles(workload) {
+		if roleCounts[role] == 0 {
+			errs = append(errs, fmt.Errorf(
+				"multinode-roles references undeclared role %q (not in service-roles)", role))
+		}
+	}
+
+	return utilerrors.NewAggregate(errs)
+}
+
+// validateSandbox validates sandbox workload configuration.
+func (v *WorkloadValidator) validateSandbox(newWorkload *v1.Workload) error {
+	if len(v1.GetDisplayName(newWorkload)) > commonutils.MaxGeneratedNameLength {
+		return fmt.Errorf("the displayName is too long, maximum length is %d", commonutils.MaxGeneratedNameLength)
+	}
+	return nil
+}
+
+// validateResource validates the basic fields of a WorkloadResource to ensure they are properly set
+// Checks that replica count, CPU, memory, and ephemeral storage are all specified and valid
+// Returns an error if any required field is missing or invalid
+func validateResource(resource *v1.WorkloadResource, workspaceName string) error {
+	if resource == nil || workspaceName == corev1.NamespaceDefault {
+		return nil
+	}
+	var errs []error
+	if resource.Replica <= 0 {
+		errs = append(errs, fmt.Errorf("the replica is empty"))
+	}
+	if resource.CPU == "" {
+		errs = append(errs, fmt.Errorf("the cpu is empty"))
+	}
+	if resource.Memory == "" {
+		errs = append(errs, fmt.Errorf("the memory is empty"))
+	}
+	if resource.EphemeralStorage == "" {
+		errs = append(errs, fmt.Errorf("the ephemeralStorage is empty"))
+	}
+	if err := utilerrors.NewAggregate(errs); err != nil {
+		return err
+	}
+	return nil
+}
+
+// validateService validates service ports, protocol and type configuration.
+func (v *WorkloadValidator) validateService(ctx context.Context, workload *v1.Workload) error {
+	if workload.Spec.Service == nil {
+		return nil
+	}
+	if err := validatePort("service", workload.Spec.Service.Port); err != nil {
+		return err
+	}
+	if err := validatePort("service/target", workload.Spec.Service.TargetPort); err != nil {
+		return err
+	}
+	if workload.Spec.Service.NodePort > 0 {
+		if err := validatePort("service/node", workload.Spec.Service.NodePort); err != nil {
+			return err
+		}
+		currentPorts := commonworkload.GetUsedHostPorts(ctx, v.Client, v1.GetClusterId(workload))
+		_, existed := currentPorts[workload.Spec.Service.NodePort]
+		if existed {
+			return fmt.Errorf("the nodePort %d is already used", workload.Spec.Service.NodePort)
+		}
+	}
+	if workload.Spec.Service.Protocol != corev1.ProtocolTCP && workload.Spec.Service.Protocol != corev1.ProtocolUDP {
+		return fmt.Errorf("the service protocol only supports %s and %s",
+			corev1.ProtocolTCP, corev1.ProtocolUDP)
+	}
+	if workload.Spec.Service.ServiceType != corev1.ServiceTypeClusterIP &&
+		workload.Spec.Service.ServiceType != corev1.ServiceTypeNodePort {
+		return fmt.Errorf("the service type only supports %s and %s",
+			corev1.ServiceTypeClusterIP, corev1.ServiceTypeNodePort)
+	}
+	if workload.Spec.Service.ServiceType == corev1.ServiceTypeNodePort {
+		if workload.Spec.Service.NodePort <= 0 {
+			return fmt.Errorf("the nodePort is empty")
+		}
+	}
+	return nil
+}
+
+// validateHealthCheck validates liveness and readiness probe configuration.
+func (v *WorkloadValidator) validateHealthCheck(workload *v1.Workload) error {
+	if workload.Spec.Liveness != nil {
+		if workload.Spec.Liveness.Path == "" {
+			return fmt.Errorf("the path for liveness is not found")
+		}
+		if err := validatePort("liveness", workload.Spec.Liveness.Port); err != nil {
+			return err
+		}
+	}
+	if workload.Spec.Readiness != nil {
+		if workload.Spec.Readiness.Path == "" {
+			return fmt.Errorf("the path for readiness is not found")
+		}
+		if err := validatePort("readiness", workload.Spec.Readiness.Port); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateWorkspace ensures the workspace exists.
+func (v *WorkloadValidator) validateWorkspace(ctx context.Context, workload *v1.Workload) error {
+	workspace, _ := getWorkspace(ctx, v.Client, workload.Spec.Workspace)
+	if workspace == nil {
+		if v1.GetOpsJobId(workload) == "" {
+			return commonerrors.NewNotFound(v1.WorkspaceKind, workload.Spec.Workspace)
+		}
+		return nil
+	}
+	if commonworkload.GetTotalReplica(workload) > workspace.Spec.Replica {
+		requestResources, err := commonworkload.GetTotalResourceList(workload)
+		if err != nil {
+			return err
+		}
+		ok, _ := commonquantity.IsSubResource(requestResources, workspace.Status.TotalResources)
+		if !ok {
+			return commonerrors.NewQuotaInsufficient(
+				fmt.Sprintf("Insufficient resource: request: %v, total: %v",
+					requestResources, workspace.Status.TotalResources))
+		}
+	}
+	return nil
+}
+
+// validateResourceEnough checks if the workload resources do not exceed node flavor limits.
+func (v *WorkloadValidator) validateResourceEnough(ctx context.Context, workload *v1.Workload) error {
+	if commonworkload.GetTotalReplica(workload) <= 0 {
+		return nil
+	}
+	nf, err := getNodeFlavor(ctx, v.Client, v1.GetNodeFlavorId(workload))
+	if nf == nil {
+		return err
+	}
+	for _, res := range workload.Spec.Resources {
+		if err = validateResourceEnough(nf, &res); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateResourceEnough checks if requested resources exceed per-node limits and configured thresholds.
+func validateResourceEnough(nf *v1.NodeFlavor, res *v1.WorkloadResource) error {
+	// NodeFlavor RDMA quantities are legacy inventory metadata. Runtime RDMA
+	// feasibility is validated from fresh per-Node snapshots instead.
+	nodeResources := nf.ToResourceList()
+	availNodeResourceList := quantity.GetAvailableResource(nodeResources)
+
+	// Validate if the request resource requests exceed the per-node resource limits
+	podResourceList, err := commonworkload.GetPodResourceList(res)
+	if err != nil {
+		klog.ErrorS(err, "failed to get pod resource", "input", *res)
+		return err
+	}
+	if ok, key := quantity.IsSubResource(podResourceList, availNodeResourceList); !ok {
+		return commonerrors.NewForbidden(
+			fmt.Sprintf("Resource request exceeds maximum available: %s, requested: %v, max.available: %v",
+				key, podResourceList, availNodeResourceList))
+	}
+
+	// Validate if the share memory requests exceed the memory
+	if res.SharedMemory != "" {
+		shareMemQuantity, err := resource.ParseQuantity(res.SharedMemory)
+		if err != nil {
+			return err
+		}
+		maxMemoryQuantity := availNodeResourceList[corev1.ResourceMemory]
+		if shareMemQuantity.Value() <= 0 || shareMemQuantity.Value() > maxMemoryQuantity.Value() {
+			return fmt.Errorf("invalid share memory")
+		}
+	}
+
+	// Validate if ephemeral storage requests exceed the limit
+	if !floatutil.FloatEqual(commonconfig.GetMaxEphemeralStorePercent(), 0) {
+		maxEphemeralStoreQuantity, _ := quantity.GetMaxEphemeralStoreQuantity(nodeResources)
+		requestQuantity, ok := podResourceList[corev1.ResourceEphemeralStorage]
+		if ok && maxEphemeralStoreQuantity.Cmp(requestQuantity) < 0 {
+			return commonerrors.NewForbidden(
+				fmt.Sprintf("Resource request exceeds maximum available: %s, requested: %v, max.available: %v",
+					corev1.ResourceEphemeralStorage, requestQuantity, *maxEphemeralStoreQuantity))
+		}
+	}
+	return nil
+}
+
+// validateTemplate ensures the resource template and task template for the workload kind exist.
+func (v *WorkloadValidator) validateTemplate(ctx context.Context, workload *v1.Workload) error {
+	workloadGVKs := commonworkload.GetWorkloadGVK(workload)
+	for _, gvk := range workloadGVKs {
+		if _, err := commonworkload.GetResourceTemplateByGVK(ctx, v.Client, gvk); err != nil {
+			return err
+		}
+		if _, err := commonworkload.GetWorkloadTemplate(ctx, v.Client, gvk); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateImmutableFields ensures cluster, workspace, display name and GVK cannot be modified.
+func (v *WorkloadValidator) validateImmutableFields(newWorkload, oldWorkload *v1.Workload) error {
+	if newWorkload.Spec.Workspace != oldWorkload.Spec.Workspace {
+		return field.Forbidden(field.NewPath("spec").Key("workspace"), "immutable")
+	}
+	if newWorkload.Spec.GroupVersionKind != oldWorkload.Spec.GroupVersionKind {
+		return field.Forbidden(field.NewPath("spec").Key("gvk"), "immutable")
+	}
+	if newWorkload.GetOwnerWorkloadId() != oldWorkload.GetOwnerWorkloadId() {
+		return field.Forbidden(field.NewPath("labels").Key(v1.OwnerLabel), "immutable")
+	}
+	if oldWorkload.HasScheduled() && !reflect.DeepEqual(newWorkload.Spec.Rdma, oldWorkload.Spec.Rdma) {
+		return field.Forbidden(field.NewPath("spec").Key("rdma"), "immutable after scheduling")
+	}
+	if commonworkload.IsCICDScalingRunnerSet(newWorkload) {
+		val1, _ := oldWorkload.Spec.Env[common.UnifiedJobEnable]
+		val2, _ := newWorkload.Spec.Env[common.UnifiedJobEnable]
+		if val1 != val2 {
+			return field.Forbidden(field.NewPath("spec").Key("env").Key(common.UnifiedJobEnable), "immutable")
+		}
+	}
+	return nil
+}
+
+// validateScope ensures the workspace supports the workload scope type.
+func (v *WorkloadValidator) validateScope(ctx context.Context, workload *v1.Workload) error {
+	if commonworkload.IsOpsJob(workload) {
+		return nil
+	}
+	scope := commonworkload.GetScope(workload)
+	if scope == "" {
+		return commonerrors.NewBadRequest(fmt.Sprintf("unknown workload kind, %s", workload.SpecKind()))
+	}
+	workspace, err := getWorkspace(ctx, v.Client, workload.Spec.Workspace)
+	if err != nil {
+		return err
+	}
+	if workspace == nil || len(workspace.Spec.Scopes) == 0 {
+		return nil
+	}
+	if !workspace.HasScope(scope) {
+		return commonerrors.NewForbidden(
+			fmt.Sprintf("The workspace only supports %v and does not support %s", workspace.Spec.Scopes, scope))
+	}
+	return nil
+}
+
+// validateCronJobs validates cron schedule syntax and unique identifiers.
+func (v *WorkloadValidator) validateCronJobs(workload *v1.Workload) error {
+	parseCronJob := func(job v1.CronJob) error {
+		if job.Schedule == "" {
+			return commonerrors.NewBadRequest("CronJob schedule is empty")
+		}
+		_, scheduleTime, err := timeutil.CvtTime3339ToCronStandard(job.Schedule)
+		if err != nil {
+			return err
+		}
+		if job.Action == v1.CronStart {
+			if !workload.HasScheduled() {
+				now := time.Now().UTC()
+				oneYearLaterMinusOneMin := now.AddDate(1, 0, 0).Add(-time.Minute).UTC()
+				if !scheduleTime.After(now) || scheduleTime.After(oneYearLaterMinusOneMin) {
+					return commonerrors.NewBadRequest(fmt.Sprintf("Invalid schedulerTime(%s) of request, "+
+						"it must be within one year in the future, currentTime: %s", job.Schedule, now.String()))
+				}
+			}
+		}
+		return nil
+	}
+	for _, cj := range workload.Spec.CronJobs {
+		if err := parseCronJob(cj); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (v *WorkloadValidator) validateSpecChanged(newWorkload, oldWorkload *v1.Workload) error {
+	if newWorkload == nil || oldWorkload == nil {
+		return nil
+	}
+	if commonworkload.IsApplication(newWorkload) || commonworkload.IsCICDScalingRunnerSet(oldWorkload) {
+		return nil
+	}
+	if !v1.IsWorkloadDispatched(newWorkload) {
+		return nil
+	}
+	isServiceChanged := func(newWorkload, oldWorkload *v1.Workload) bool {
+		if newWorkload.Spec.Service == nil && oldWorkload.Spec.Service != nil {
+			return true
+		} else if oldWorkload.Spec.Service == nil && newWorkload.Spec.Service != nil {
+			return true
+		} else if newWorkload.Spec.Service != nil && oldWorkload.Spec.Service != nil &&
+			!reflect.DeepEqual(*newWorkload.Spec.Service, *oldWorkload.Spec.Service) {
+			return true
+		}
+		return false
+	}
+	if !reflect.DeepEqual(newWorkload.Spec.Resources, oldWorkload.Spec.Resources) ||
+		!reflect.DeepEqual(newWorkload.Spec.Images, oldWorkload.Spec.Images) ||
+		!reflect.DeepEqual(newWorkload.Spec.EntryPoints, oldWorkload.Spec.EntryPoints) ||
+		!reflect.DeepEqual(newWorkload.Spec.Env, oldWorkload.Spec.Env) ||
+		!reflect.DeepEqual(newWorkload.Spec.CustomerLabels, oldWorkload.Spec.CustomerLabels) ||
+		isServiceChanged(newWorkload, oldWorkload) {
+		return commonerrors.NewConflict("Cannot update resource for a dispatched workload")
+	}
+	return nil
+}
+
+// getWorkload retrieves a workload by ID
+func getWorkload(ctx context.Context, cli client.Client, workloadId string) (*v1.Workload, error) {
+	workload := &v1.Workload{}
+	if err := cli.Get(ctx, client.ObjectKey{Name: workloadId}, workload); err != nil {
+		return nil, err
+	}
+	return workload, nil
+}

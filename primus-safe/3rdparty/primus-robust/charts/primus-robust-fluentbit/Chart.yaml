@@ -1,0 +1,11 @@
+apiVersion: v2
+appVersion: 4.0.1
+description: Fluent Bit ClusterInput/ClusterFilter/ClusterOutput CRs for log collection
+keywords:
+- fluentbit
+- logs
+- observability
+- dmesg
+name: primus-robust-fluentbit
+type: application
+version: 0.1.0

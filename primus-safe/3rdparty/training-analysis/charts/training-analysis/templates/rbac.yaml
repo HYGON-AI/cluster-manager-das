@@ -1,0 +1,43 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "training-analysis.fullname" . }}
+  labels:
+    {{- include "training-analysis.labels" . | nindent 4 }}
+rules:
+  - apiGroups: ["kubeflow.org"]
+    resources: ["pytorchjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["ray.io"]
+    resources: ["rayjobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get"]
+  - apiGroups: ["analysis.primus-safe.io"]
+    resources: ["traininganalysissessions", "traininganalysisevents", "traininganalysisshards"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["analysis.primus-safe.io"]
+    resources: ["traininganalysissessions/status", "traininganalysisevents/status", "traininganalysisshards/status"]
+    verbs: ["get", "update", "patch"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "list", "watch", "create", "update", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "training-analysis.fullname" . }}
+  labels:
+    {{- include "training-analysis.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "training-analysis.fullname" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "training-analysis.fullname" . }}
+    namespace: {{ .Release.Namespace }}

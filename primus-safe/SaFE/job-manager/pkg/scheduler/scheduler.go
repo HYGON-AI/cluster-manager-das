@@ -1,0 +1,813 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package scheduler
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/k8sclient"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/klog/v2"
+	ctrlruntime "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/builder"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	"sigs.k8s.io/controller-runtime/pkg/manager"
+	"sigs.k8s.io/controller-runtime/pkg/predicate"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/controller"
+	commonerrors "github.com/HYGON-AI-DAS/SAFE/common/pkg/errors"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/quantity"
+	commonrdma "github.com/HYGON-AI-DAS/SAFE/common/pkg/rdma"
+	commonutils "github.com/HYGON-AI-DAS/SAFE/common/pkg/utils"
+	commonworkload "github.com/HYGON-AI-DAS/SAFE/common/pkg/workload"
+	jmmetrics "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/metrics"
+	"github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/syncer"
+	jobutils "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/utils"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/backoff"
+	jsonutils "github.com/HYGON-AI-DAS/SAFE/utils/pkg/json"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/timeutil"
+)
+
+const (
+	defaultRetryCount = 3
+	defaultRetryDelay = 100 * time.Millisecond
+
+	dependentIndex = "spec.dependencies"
+)
+
+type SchedulerReconciler struct {
+	client.Client
+	clusterClientSets *commonutils.ObjectManager
+	// cronManager manages all cron jobs for workload scheduling
+	cronManager *CronJobManager
+	*controller.KeyedController[*SchedulerMessage]
+}
+
+type SchedulerMessage struct {
+	WorkspaceId string
+	ClusterId   string
+}
+
+// schedulerWorkers is the number of concurrent scheduling workers. The queue is
+// keyed by cluster|workspace, so the same workspace is processed serially while
+// different workspaces run in parallel. Bursts for one workspace coalesce.
+const schedulerWorkers = 8
+
+// schedulerMessageKey identifies the workspace a scheduling message targets.
+func schedulerMessageKey(m *SchedulerMessage) string {
+	return m.ClusterId + "|" + m.WorkspaceId
+}
+
+// SetupSchedulerController initializes and registers the SchedulerReconciler with the controller manager.
+func SetupSchedulerController(ctx context.Context, mgr manager.Manager) error {
+	if err := mgr.GetFieldIndexer().IndexField(ctx,
+		&v1.Workload{}, dependentIndex, func(object client.Object) []string {
+			workload := object.(*v1.Workload)
+			if len(workload.Spec.Dependencies) == 0 {
+				return nil
+			}
+			return workload.Spec.Dependencies
+		}); err != nil {
+		return fmt.Errorf("failed to setup field indexer for workload dependencies: %v", err)
+	}
+
+	r := &SchedulerReconciler{
+		Client:            mgr.GetClient(),
+		clusterClientSets: commonutils.NewObjectManagerSingleton(),
+		cronManager:       newCronJobManager(mgr),
+	}
+	r.KeyedController = controller.NewKeyedController[*SchedulerMessage](r, schedulerMessageKey, nil, schedulerWorkers)
+	r.start(ctx)
+
+	err := ctrlruntime.NewControllerManagedBy(mgr).
+		For(&v1.Workload{}, builder.WithPredicates(predicate.Or(
+			r.relevantChangePredicate(), predicate.GenerationChangedPredicate{}))).
+		Watches(&v1.Workspace{}, r.handleWorkspaceEvent()).
+		Complete(r)
+	if err != nil {
+		return err
+	}
+	klog.Infof("Setup Scheduler Controller successfully")
+	return nil
+}
+
+// relevantChangePredicate defines which Workload changes should trigger scheduling reconciliation.
+func (r *SchedulerReconciler) relevantChangePredicate() predicate.Predicate {
+	return predicate.Funcs{
+		CreateFunc: func(e event.CreateEvent) bool {
+			workload, ok := e.Object.(*v1.Workload)
+			if !ok {
+				return false
+			}
+			if len(workload.Spec.CronJobs) > 0 {
+				r.cronManager.addOrReplace(workload)
+			}
+			return true
+		},
+		UpdateFunc: func(e event.UpdateEvent) bool {
+			oldWorkload, ok1 := e.ObjectOld.(*v1.Workload)
+			newWorkload, ok2 := e.ObjectNew.(*v1.Workload)
+			if !ok1 || !ok2 {
+				return false
+			}
+			if !reflect.DeepEqual(oldWorkload.Spec.CronJobs, newWorkload.Spec.CronJobs) {
+				r.cronManager.addOrReplace(newWorkload)
+			}
+			if !oldWorkload.IsEnd() && newWorkload.IsEnd() {
+				r.notifyDependentWorkspaces(newWorkload)
+				return true
+			}
+			if v1.GetCronjobTimestamp(oldWorkload) != v1.GetCronjobTimestamp(newWorkload) {
+				return true
+			}
+			if v1.IsWorkloadScheduled(oldWorkload) != v1.IsWorkloadScheduled(newWorkload) {
+				return true
+			}
+			// TensorBoard provisioning temporarily gates scheduling while the
+			// companion session is created. Clearing that metadata-only gate does
+			// not change the Workload generation, so explicitly enqueue the
+			// Workload or it can remain Pending until an unrelated event occurs.
+			if v1.IsTensorBoardSessionPending(oldWorkload) != v1.IsTensorBoardSessionPending(newWorkload) {
+				return true
+			}
+			if !oldWorkload.IsDependenciesEnd() && newWorkload.IsDependenciesEnd() {
+				return true
+			}
+			return false
+		},
+	}
+}
+
+// notifyDependentWorkspaces finds and notifies all workspaces that depend on the given workload
+func (r *SchedulerReconciler) notifyDependentWorkspaces(workload *v1.Workload) {
+	workspaceList := &v1.WorkspaceList{}
+	labelSelector := labels.SelectorFromSet(map[string]string{v1.SourceWorkloadIdLabel: workload.Name})
+	if r.List(context.Background(), workspaceList, &client.ListOptions{LabelSelector: labelSelector}) == nil {
+		for _, item := range workspaceList.Items {
+			r.Add(&SchedulerMessage{
+				ClusterId:   item.Spec.Cluster,
+				WorkspaceId: item.Name,
+			})
+		}
+	}
+}
+
+// handleWorkspaceEvent creates an event handler that watches Workspace resource events.
+func (r *SchedulerReconciler) handleWorkspaceEvent() handler.EventHandler {
+	return handler.Funcs{
+		CreateFunc: func(ctx context.Context, evt event.CreateEvent, q v1.RequestWorkQueue) {},
+		UpdateFunc: func(ctx context.Context, evt event.UpdateEvent, q v1.RequestWorkQueue) {
+			oldWorkspace, ok1 := evt.ObjectOld.(*v1.Workspace)
+			newWorkspace, ok2 := evt.ObjectNew.(*v1.Workspace)
+			if !ok1 || !ok2 {
+				return
+			}
+			// Since workspace resource updates may impact scheduling decisions, a rescheduling reconciliation is triggered.
+			if !quantity.Equal(oldWorkspace.Status.AvailableResources, newWorkspace.Status.AvailableResources) ||
+				oldWorkspace.Spec.QueuePolicy != newWorkspace.Spec.QueuePolicy {
+				r.Add(&SchedulerMessage{
+					ClusterId:   newWorkspace.Spec.Cluster,
+					WorkspaceId: newWorkspace.Name,
+				})
+			}
+		},
+		DeleteFunc: func(ctx context.Context, evt event.DeleteEvent, q v1.RequestWorkQueue) {},
+	}
+}
+
+// Reconcile is the main control loop for Workload resources that triggers scheduling.
+func (r *SchedulerReconciler) Reconcile(ctx context.Context, req ctrlruntime.Request) (ctrlruntime.Result, error) {
+	workload := new(v1.Workload)
+	if err := r.Get(ctx, req.NamespacedName, workload); err != nil {
+		return ctrlruntime.Result{}, client.IgnoreNotFound(err)
+	}
+	if !workload.GetDeletionTimestamp().IsZero() {
+		if result, err := r.delete(ctx, workload); err != nil || result.RequeueAfter > 0 {
+			return result, err
+		}
+	}
+	if workload.Spec.Workspace == corev1.NamespaceDefault {
+		return ctrlruntime.Result{}, nil
+	}
+	if v1.IsTensorBoardSessionPending(workload) {
+		return ctrlruntime.Result{}, nil
+	}
+
+	if err := r.updateDependentsPhase(ctx, workload); err != nil {
+		return ctrlruntime.Result{}, err
+	}
+
+	msg := &SchedulerMessage{
+		ClusterId:   v1.GetClusterId(workload),
+		WorkspaceId: workload.Spec.Workspace,
+	}
+	r.Add(msg)
+	return ctrlruntime.Result{}, nil
+}
+
+// delete handles the deletion of a workload and its associated resources.
+func (r *SchedulerReconciler) delete(ctx context.Context, adminWorkload *v1.Workload) (ctrlruntime.Result, error) {
+	// Cascade-stop any child workloads (Spec.OwnerWorkloadId pointing here)
+	// before tearing down the data-plane object. This handles the deletion
+	// path; updateDependentsPhase + cascadeStopChildren in Reconcile cover
+	// the phase-end path. Both are idempotent.
+	if err := r.cascadeStopChildren(ctx, adminWorkload); err != nil {
+		return ctrlruntime.Result{}, err
+	}
+
+	clientSets, err := syncer.GetClusterClientSets(r.clusterClientSets, v1.GetClusterId(adminWorkload))
+	if err != nil {
+		klog.Errorf("failed to get cluster clientSets, clusterId: %s, workspaceId: %s, workloadId: %s",
+			v1.GetClusterId(adminWorkload), adminWorkload.Spec.Workspace, adminWorkload.Name)
+		return ctrlruntime.Result{}, err
+	}
+	if hasFound, err := jobutils.DeleteObjectsByWorkload(ctx, r.Client, clientSets.ClientFactory(), adminWorkload); err != nil {
+		return ctrlruntime.Result{}, err
+	} else if hasFound {
+		return ctrlruntime.Result{RequeueAfter: time.Second * 10}, nil
+	}
+
+	if len(adminWorkload.Spec.CronJobs) > 0 {
+		r.cronManager.remove(adminWorkload.Name)
+	}
+	if commonworkload.IsCICDScalingRunnerSet(adminWorkload) {
+		if err = r.deleteRelatedSecrets(ctx, adminWorkload); err != nil {
+			return ctrlruntime.Result{}, err
+		}
+	} else if commonworkload.IsCICDEphemeralRunner(adminWorkload) {
+		if err = r.deleteRelatedEphemeralRunner(ctx, adminWorkload, clientSets.ClientFactory()); err != nil {
+			return ctrlruntime.Result{}, err
+		}
+	}
+
+	if controllerutil.RemoveFinalizer(adminWorkload, v1.WorkloadFinalizer) {
+		if err = commonutils.PatchObjectFinalizer(ctx, r.Client, adminWorkload); err != nil {
+			return ctrlruntime.Result{}, err
+		}
+	}
+	klog.Infof("delete workload, name: %s", adminWorkload.Name)
+	return ctrlruntime.Result{}, nil
+}
+
+// deleteRelatedSecrets removes all secrets associated with a CICD scaling runner set workload.
+// This ensures proper cleanup of GitHub token secrets when the workload is deleted.
+func (r *SchedulerReconciler) deleteRelatedSecrets(ctx context.Context, adminWorkload *v1.Workload) error {
+	secList := &corev1.SecretList{}
+	selector := labels.SelectorFromSet(map[string]string{v1.OwnerLabel: adminWorkload.Name})
+	if err := r.List(ctx, secList, &client.ListOptions{
+		Namespace:     common.PrimusSafeNamespace,
+		LabelSelector: selector,
+	}); err != nil {
+		klog.ErrorS(err, "failed to list cicd token secrets", "workload", adminWorkload.Name)
+		return err
+	}
+	for i := range secList.Items {
+		sec := &secList.Items[i]
+		if delErr := r.Client.Delete(ctx, sec); delErr != nil && !apierrors.IsNotFound(delErr) {
+			klog.ErrorS(delErr, "failed to delete cicd token secret",
+				"secret", sec.Name, "workload", adminWorkload.Name)
+			return delErr
+		}
+		klog.Infof("deleted cicd token secret %s for workload %s", sec.Name, adminWorkload.Name)
+	}
+	return nil
+}
+
+// deleteRelatedEphemeralRunner deletes the associated ephemeral runner object for a CICD workload
+func (r *SchedulerReconciler) deleteRelatedEphemeralRunner(ctx context.Context,
+	adminWorkload *v1.Workload, k8sClientFactory *k8sclient.ClientFactory) error {
+	scaleRunnerId := v1.GetLabel(adminWorkload, v1.CICDScaleRunnerIdLabel)
+	if scaleRunnerId == "" {
+		return nil
+	}
+
+	rt, err := commonworkload.GetResourceTemplate(ctx, r.Client, adminWorkload)
+	if err != nil {
+		klog.Error(err.Error())
+		return client.IgnoreNotFound(err)
+	}
+	runnerObj, err := jobutils.GetObject(ctx,
+		k8sClientFactory, scaleRunnerId, adminWorkload.Spec.Workspace, rt.ToSchemaGVK())
+	if err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	if err = jobutils.DeleteObject(ctx, k8sClientFactory, runnerObj); err != nil {
+		return err
+	}
+	return nil
+}
+
+// Start implements Runnable interface in controller runtime package.
+func (r *SchedulerReconciler) start(ctx context.Context) {
+	for i := 0; i < r.MaxConcurrent; i++ {
+		r.Run(ctx)
+	}
+}
+
+// Do processes a scheduling message by calling the main scheduling logic.
+// It is the interface of the custom controller.
+func (r *SchedulerReconciler) Do(ctx context.Context, message *SchedulerMessage) (ctrlruntime.Result, error) {
+	err := r.scheduleWorkloads(ctx, message)
+	if commonerrors.IsNonRetryableError(err) {
+		err = nil
+	}
+	return ctrlruntime.Result{}, err
+}
+
+// scheduleWorkloads process all workloads that are currently queued,
+// checking whether the available resources in the current workspace meet the requirements.
+// Workloads that meet the criteria are passed to the next scheduling step,
+// while those that do not remain in the queue and have their queue positions updated.
+// Preemption of tasks is also supported.
+func (r *SchedulerReconciler) scheduleWorkloads(ctx context.Context, message *SchedulerMessage) error {
+	start := time.Now()
+	defer func() { jmmetrics.ScheduleCycleDuration.Observe(time.Since(start).Seconds()) }()
+	workspace, err := r.getWorkspace(ctx, message.WorkspaceId)
+	if workspace == nil {
+		return err
+	}
+
+	schedulingWorkloads, scheduledWorkloads, err := r.getUnfinishedWorkloads(ctx, workspace)
+	if err != nil || len(schedulingWorkloads) == 0 {
+		return err
+	}
+	leftAvailResources, leftTotalResources, err := r.getLeftTotalResources(ctx, workspace, scheduledWorkloads)
+	if err != nil {
+		return err
+	}
+	leftAvailResources = normalizeAcceleratorResources(leftAvailResources)
+	leftTotalResources = normalizeAcceleratorResources(leftTotalResources)
+
+	scheduledCount := 0
+	unScheduledReasons := make(map[string]string)
+	for i, w := range schedulingWorkloads {
+		if v1.IsTensorBoardSessionPending(w) {
+			unScheduledReasons[w.Name] = TensorBoardGateReason
+			continue
+		}
+		requestResources, err := getSchedulingResourceList(w)
+		if err != nil {
+			return err
+		}
+		var leftResources *corev1.ResourceList
+		if w.Spec.IsTolerateAll {
+			leftResources = &leftTotalResources
+		} else {
+			leftResources = &leftAvailResources
+		}
+		ok, reason, err := r.canScheduleWorkload(ctx, w, workspace, scheduledWorkloads, requestResources, *leftResources)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			if w.IsEnd() {
+				continue
+			}
+			unScheduledReasons[w.Name] = reason
+			// Process scheduling workloads based on priority and policy
+			// If the scheduling policy is FIFO, or the priority is higher than subsequent queued workloads
+			// (excluding the workload which specified node), then break out of the queue directly and continue waiting.
+			if reason == CronjobReason || reason == DependencyReason || reason == SourceWorkloadReason {
+				// CronJob or a job with dependencies that are not yet ready to start should be skipped
+				continue
+			} else if workspace.IsEnableFifo() {
+				// In FIFO mode, if current workload cannot be scheduled, subsequent ones won't be either
+				break
+			} else if w.HasSpecifiedNodes() {
+				// Workloads with specific node assignments should remain in queue
+				continue
+			} else if i < len(schedulingWorkloads)-1 && w.Spec.Priority > schedulingWorkloads[i+1].Spec.Priority {
+				// If current workload has higher priority than next one, stop scheduling for now
+				break
+			} else {
+				continue
+			}
+		}
+		if err = r.markAsScheduled(ctx, schedulingWorkloads[i]); err != nil {
+			return err
+		}
+		klog.Infof("the workload is scheduled, name: %s, dispatch count: %d",
+			w.Name, v1.GetWorkloadDispatchCnt(w)+1)
+		leftAvailResources = quantity.SubResource(leftAvailResources, requestResources)
+		leftTotalResources = quantity.SubResource(leftTotalResources, requestResources)
+		scheduledWorkloads = append(scheduledWorkloads, schedulingWorkloads[i])
+		scheduledCount++
+	}
+	if scheduledCount != len(schedulingWorkloads) {
+		r.updateUnScheduled(ctx, schedulingWorkloads, unScheduledReasons, workspace)
+	}
+	return nil
+}
+
+// canScheduleWorkload checks if a workload can be scheduled based on resource availability.
+func (r *SchedulerReconciler) canScheduleWorkload(ctx context.Context, requestWorkload *v1.Workload,
+	workspace *v1.Workspace, scheduledWorkloads []*v1.Workload, requestResources, leftResources corev1.ResourceList) (bool, string, error) {
+	var reason string
+	requestResources = normalizeAcceleratorResources(requestResources)
+	leftResources = normalizeAcceleratorResources(leftResources)
+	if sourceWorkloadId := v1.GetSourceWorkloadId(workspace); sourceWorkloadId != "" {
+		sourceWorkload := &v1.Workload{}
+		err := r.Get(ctx, client.ObjectKey{Name: sourceWorkloadId}, sourceWorkload)
+		if err == nil && !sourceWorkload.IsEnd() {
+			reason = SourceWorkloadReason
+			klog.Infof("the workload(%s) is not scheduled, reason: %s", requestWorkload.Name, reason)
+			jmmetrics.SchedulerUnschedulableTotal.WithLabelValues(jmmetrics.ReasonSource).Inc()
+			return false, reason, nil
+		}
+		patch := client.MergeFrom(workspace.DeepCopy())
+		v1.RemoveLabel(workspace, v1.SourceWorkloadIdLabel)
+		_ = r.Patch(ctx, workspace, patch)
+	}
+
+	for _, job := range requestWorkload.Spec.CronJobs {
+		if job.Action == v1.CronStart {
+			_, scheduleTime, err := timeutil.CvtTime3339ToCronStandard(job.Schedule)
+			if err == nil && scheduleTime.After(time.Now().UTC()) {
+				jmmetrics.SchedulerUnschedulableTotal.WithLabelValues(jmmetrics.ReasonCronjob).Inc()
+				return false, CronjobReason, nil
+			}
+		}
+	}
+
+	isDependencyReady, err := r.checkWorkloadDependencies(ctx, requestWorkload)
+	if err != nil {
+		return false, "", err
+	}
+	if !isDependencyReady {
+		reason = DependencyReason
+		klog.Infof("the workload(%s) is not scheduled, reason: %s", requestWorkload.Name, reason)
+		jmmetrics.SchedulerUnschedulableTotal.WithLabelValues(jmmetrics.ReasonDependency).Inc()
+		return false, reason, nil
+	}
+
+	hasEnoughQuota, key := quantity.IsSubResource(requestResources, leftResources)
+	isPreemptable := false
+	if !hasEnoughQuota {
+		reason = fmt.Sprintf("%s, no %s available", InsufficientReason, formatResourceName(key))
+		isPreemptable, err = r.preempt(ctx, requestWorkload, scheduledWorkloads, leftResources)
+	}
+	if !hasEnoughQuota && !isPreemptable {
+		if nodeReason := r.pendingNodeReason(ctx, requestWorkload, workspace); nodeReason != "" {
+			reason = nodeReason
+		}
+		klog.Infof("the workload(%s) is not scheduled, reason: %s, request.resource: %s, left.resource: %s",
+			requestWorkload.Name, reason, string(jsonutils.MarshalSilently(requestResources)),
+			string(jsonutils.MarshalSilently(leftResources)))
+		jmmetrics.SchedulerUnschedulableTotal.WithLabelValues(jmmetrics.ReasonInsufficient).Inc()
+		return false, reason, nil
+	}
+	if requestWorkload.Spec.Rdma != nil && requestWorkload.Spec.Rdma.Mode == v1.RdmaModeSelected {
+		placeable, placementReason, placementErr := r.canPlaceRdmaWorkload(ctx, requestWorkload, scheduledWorkloads)
+		if placementErr != nil {
+			return false, "", placementErr
+		}
+		if !placeable {
+			jmmetrics.SchedulerUnschedulableTotal.WithLabelValues(jmmetrics.ReasonInsufficient).Inc()
+			return false, placementReason, nil
+		}
+	}
+	return true, "", nil
+}
+
+// canPlaceRdmaWorkload builds a deterministic per-Node placement witness for
+// every GPU Pod. Aggregate workspace quota alone cannot prove that CPU, GPU and
+// every selected RDMA key coexist on the same Nodes.
+func (r *SchedulerReconciler) canPlaceRdmaWorkload(ctx context.Context, workload *v1.Workload,
+	scheduledWorkloads []*v1.Workload) (bool, string, error) {
+	nodeList := &v1.NodeList{}
+	if err := r.List(ctx, nodeList); err != nil {
+		return false, "", err
+	}
+	excluded := strings.Fields(workload.Spec.CustomerLabels[common.ExcludedNodes])
+	discovery, err := commonrdma.Discover(nodeList.Items, commonrdma.CandidateOptions{
+		Cluster: v1.GetClusterId(workload), Workspace: workload.Spec.Workspace,
+		NodeFlavor: v1.GetNodeFlavorId(workload), NodesAffinity: v1.GetNodesAffinity(workload),
+		SpecifiedNodes: commonworkload.GetSpecifiedNodes(workload), ExcludedNodes: excluded,
+		CustomerLabels: workload.Spec.CustomerLabels, TolerateAllTaints: workload.Spec.IsTolerateAll,
+	})
+	if err != nil {
+		return false, err.Error(), nil
+	}
+	if _, err = commonrdma.ValidateSelected(workload.Spec.Rdma.ResourceNames, discovery); err != nil {
+		return false, err.Error(), nil
+	}
+	placeable, missing, err := commonrdma.CanPlaceWorkload(workload, nodeList.Items, discovery, scheduledWorkloads)
+	if err != nil || placeable {
+		return placeable, "", err
+	}
+	return false, fmt.Sprintf("%s, no per-node %s placement available", InsufficientReason, missing), nil
+}
+
+// checkWorkloadDependencies checks whether all dependencies of the workload are satisfied.
+func (r *SchedulerReconciler) checkWorkloadDependencies(ctx context.Context, workload *v1.Workload) (bool, error) {
+	isReady := true
+	isChange := false
+	for _, dep := range workload.Spec.Dependencies {
+		phase, ok := workload.GetDependenciesPhase(dep)
+		if !ok {
+			depWorkload := &v1.Workload{}
+			if err := r.Get(ctx, client.ObjectKey{Name: dep}, depWorkload); err != nil {
+				if apierrors.IsNotFound(err) {
+					message := fmt.Sprintf("dependency workload %s not found", dep)
+					if err = jobutils.SetWorkloadFailed(ctx, r.Client, workload, message); err != nil {
+						klog.Errorf("failed to set workload %s dependency failed", workload.Name)
+					}
+				}
+				return false, err
+			}
+			phase = depWorkload.Status.Phase
+			if depWorkload.IsEnd() {
+				workload.SetDependenciesPhase(dep, depWorkload.Status.Phase)
+				isChange = true
+			}
+		}
+		if phase != v1.WorkloadSucceeded {
+			isReady = false
+		}
+	}
+	if isChange {
+		// Patch ONLY dependenciesPhase (the field this reconciler owns) with an
+		// optimistic-lock guard. A full Status().Update() here would write back
+		// this reconciler's possibly-stale status.phase and clobber the phase the
+		// event-driven syncer owns (multi-writer lost-update).
+		if err := jobutils.PatchWorkloadStatusFields(ctx, r.Client, workload,
+			map[string]any{"dependenciesPhase": workload.Status.DependenciesPhase}); err != nil {
+			return isReady, err
+		}
+	}
+	return isReady, nil
+}
+
+// getWorkspace retrieves a workspace by cluster ID and workspace ID.
+func (r *SchedulerReconciler) getWorkspace(ctx context.Context, workspaceId string) (*v1.Workspace, error) {
+	workspace := &v1.Workspace{}
+	if err := r.Get(ctx, client.ObjectKey{Name: workspaceId}, workspace); err != nil {
+		return nil, client.IgnoreNotFound(err)
+	}
+	return workspace, nil
+}
+
+// getUnfinishedWorkloads Retrieve the list of unfinished workloads,
+// sorted by priority and other criteria, including both queued and running ones.
+func (r *SchedulerReconciler) getUnfinishedWorkloads(ctx context.Context,
+	workspace *v1.Workspace) ([]*v1.Workload, []*v1.Workload, error) {
+	filterFunc := func(w *v1.Workload) bool {
+		return w.IsEnd()
+	}
+	workloads, err := commonworkload.GetWorkloadsOfWorkspace(ctx, r.Client,
+		workspace.Spec.Cluster, []string{workspace.Name}, filterFunc)
+	if err != nil {
+		return nil, nil, err
+	}
+	var schedulingWorkloads, scheduledWorkloads []*v1.Workload
+	for i, w := range workloads {
+		if !v1.IsWorkloadScheduled(w) {
+			schedulingWorkloads = append(schedulingWorkloads, workloads[i])
+		} else {
+			scheduledWorkloads = append(scheduledWorkloads, workloads[i].DeepCopy())
+		}
+	}
+	if len(schedulingWorkloads) > 0 {
+		sort.Sort(WorkloadList(schedulingWorkloads))
+	}
+	if len(scheduledWorkloads) > 0 {
+		sort.Sort(WorkloadList(scheduledWorkloads))
+	}
+	return schedulingWorkloads, scheduledWorkloads, nil
+}
+
+// getLeftTotalResources Retrieve the total amount of left resources.
+// The system usually reserves a certain amount of CPU, memory, and other resources.
+func (r *SchedulerReconciler) getLeftTotalResources(ctx context.Context,
+	workspace *v1.Workspace, workloads []*v1.Workload) (corev1.ResourceList, corev1.ResourceList, error) {
+	filterFunc := func(nodeName string) bool {
+		n := &v1.Node{}
+		if err := r.Get(ctx, client.ObjectKey{Name: nodeName}, n); err != nil {
+			return true
+		}
+		if n.GetSpecWorkspace() != workspace.Name {
+			return true
+		}
+		return !n.IsAvailable(false)
+	}
+	usedTotalResource := make(corev1.ResourceList)
+	usedAvailableResource := make(corev1.ResourceList)
+	for _, w := range workloads {
+		var totalResource, availableResource corev1.ResourceList
+		var err error
+		if w.IsRunning() {
+			totalResource, availableResource, _, err = commonworkload.GetWorkloadResourceUsage(w, filterFunc)
+		} else {
+			totalResource, err = getSchedulingResourceList(w)
+			availableResource = totalResource
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		totalResource = normalizeAcceleratorResources(totalResource)
+		availableResource = normalizeAcceleratorResources(availableResource)
+		usedTotalResource = quantity.AddResource(usedTotalResource, totalResource)
+		usedAvailableResource = quantity.AddResource(usedAvailableResource, availableResource)
+	}
+
+	availableResources := normalizeAcceleratorResources(workspace.Status.AvailableResources)
+	leftAvailResource := quantity.SubResource(availableResources, usedAvailableResource)
+	for key, val := range leftAvailResource {
+		if val.Value() < 0 {
+			leftAvailResource[key] = resource.Quantity{}
+		}
+	}
+	totalResource := quantity.GetAvailableResource(normalizeAcceleratorResources(workspace.Status.TotalResources))
+	leftTotalResource := quantity.SubResource(totalResource, usedTotalResource)
+	klog.Infof("workspace: %s, total resource: %v, total used: %v, total avail: %v, left total: %v, left avail: %v",
+		workspace.Name, totalResource, usedTotalResource, usedAvailableResource, leftTotalResource, leftAvailResource)
+	return leftAvailResource, leftTotalResource, nil
+}
+
+// markAsScheduled updates a workload's status to indicate it has been scheduled.
+func (r *SchedulerReconciler) markAsScheduled(ctx context.Context, workload *v1.Workload) error {
+	name := workload.Name
+	if err := backoff.ConflictRetry(func() error {
+		if innerError := r.updateStatus(ctx, workload); innerError == nil {
+			return nil
+		} else {
+			if apierrors.IsConflict(innerError) {
+				if getErr := r.Get(ctx, client.ObjectKey{Name: name}, workload); getErr != nil {
+					return getErr
+				}
+			}
+			return innerError
+		}
+	}, defaultRetryCount, defaultRetryDelay); err != nil {
+		klog.ErrorS(err, "failed to update workload status", "name", workload.Name)
+		return err
+	}
+
+	patch := client.MergeFrom(workload.DeepCopy())
+	v1.RemoveAnnotation(workload, v1.WorkloadReScheduledAnnotation)
+	v1.SetAnnotation(workload, v1.WorkloadScheduledAnnotation, timeutil.FormatRFC3339(time.Now().UTC()))
+	if err := r.Patch(ctx, workload, patch); err != nil {
+		klog.ErrorS(err, "failed to update workload", "name", workload.Name)
+		return err
+	}
+	jmmetrics.SchedulerScheduledTotal.WithLabelValues(workload.Spec.Workspace).Inc()
+	return nil
+}
+
+// updateStatus updates the workload status with scheduling information.
+func (r *SchedulerReconciler) updateStatus(ctx context.Context, workload *v1.Workload) error {
+	reason := commonworkload.GenerateDispatchReason(v1.GetWorkloadDispatchCnt(workload) + 1)
+	cond := jobutils.NewCondition(string(v1.AdminScheduled), "the workload is scheduled", reason)
+	if jobutils.FindCondition(workload, cond) != nil {
+		return nil
+	}
+
+	statusPatch := map[string]any{}
+	if workload.Status.Phase == "" {
+		statusPatch["phase"] = v1.WorkloadPending
+	}
+	if workload.Status.QueuePosition > 0 {
+		statusPatch["queuePosition"] = 0
+	}
+	statusPatch["message"] = ""
+	statusPatch["conditions"] = append(workload.Status.Conditions, *cond)
+	return jobutils.PatchWorkloadStatusFields(ctx, r.Client, workload, statusPatch)
+}
+
+// updateUnScheduled updates the status of unscheduled workloads with ordering and reasons.
+func (r *SchedulerReconciler) updateUnScheduled(ctx context.Context,
+	workloads []*v1.Workload, unScheduledReasons map[string]string, workspace *v1.Workspace) {
+	position := 1
+	for i, w := range workloads {
+		if v1.IsWorkloadScheduled(w) || w.IsEnd() {
+			continue
+		}
+		patch := client.MergeFrom(workloads[i].DeepCopy())
+		isChanged := false
+		if workloads[i].Status.QueuePosition != position {
+			workloads[i].Status.QueuePosition = position
+			isChanged = true
+		}
+		reason, _ := unScheduledReasons[w.Name]
+		if reason == "" {
+			if position > 1 {
+				reason = "In queue - waiting for earlier or higher priority workloads"
+			}
+		} else if position == 1 && strings.Contains(reason, InsufficientReason) {
+			filterFunc := func(w *v1.Workload) bool {
+				return !w.IsPending() || !v1.IsWorkloadScheduled(w)
+			}
+			pendingWorkloads, _ := commonworkload.GetWorkloadsOfWorkspace(ctx, r.Client,
+				workspace.Spec.Cluster, []string{workspace.Name}, filterFunc)
+			if len(pendingWorkloads) > 0 {
+				reason += fmt.Sprintf(". Blocked by earlier %d workloads, like %s",
+					len(pendingWorkloads), pendingWorkloads[0].Name)
+			}
+		}
+		if reason != workloads[i].Status.Message {
+			workloads[i].Status.Message = reason
+			isChanged = true
+		}
+		if isChanged {
+			if err := r.Status().Patch(ctx, workloads[i], patch); err != nil {
+				klog.ErrorS(err, "failed to patch workload status", "name", workloads[i].Name)
+			}
+		}
+		position++
+	}
+	jmmetrics.SchedulerQueueDepth.WithLabelValues(workspace.Name).Set(float64(position - 1))
+}
+
+// updateDependentsPhase finds all workloads that depend on the given workload and updates their dependency status
+func (r *SchedulerReconciler) updateDependentsPhase(ctx context.Context, workload *v1.Workload) error {
+	if !workload.IsEnd() {
+		return nil
+	}
+	var dependentWorkloads v1.WorkloadList
+	if err := r.List(ctx, &dependentWorkloads, client.MatchingFields{dependentIndex: workload.Name}); err != nil {
+		klog.Errorf("failed to list dependencies for workload %s: %v", workload.Name, err)
+		return err
+	}
+	for _, depWorkload := range dependentWorkloads.Items {
+		if depWorkload.IsEnd() {
+			continue
+		}
+		if err := r.setDependencyPhase(ctx, workload, &depWorkload); err != nil && !apierrors.IsNotFound(err) {
+			klog.ErrorS(err, "failed to set dependency phase",
+				"workload", workload.Name, "depend", depWorkload.Name)
+			return err
+		}
+	}
+	return nil
+}
+
+// cascadeStopChildren stops every child workload that references this workload
+// via the OwnerLabel. Triggers when the owner reaches a terminal phase
+// (Succeeded/Failed/Stopped) or has a deletion timestamp set. Children that
+// are already ended are skipped, so it is safe to call multiple times.
+//
+// Use case: the "Sandbox + companion RayJob" pattern. Sandbox is the owner;
+// when the Sandbox session ends (idle-timeout, user-stop, crash) the
+// long-lived RayJob hosting vllm/sglang server tears itself down so GPU pods
+// don't leak.
+func (r *SchedulerReconciler) cascadeStopChildren(ctx context.Context, owner *v1.Workload) error {
+	var children v1.WorkloadList
+	selector := labels.SelectorFromSet(map[string]string{v1.OwnerLabel: owner.Name})
+	if err := r.List(ctx, &children, &client.ListOptions{LabelSelector: selector}); err != nil {
+		klog.Errorf("failed to list owner-children for workload %s: %v", owner.Name, err)
+		return err
+	}
+	for i := range children.Items {
+		child := &children.Items[i]
+		if child.IsEnd() {
+			continue
+		}
+		msg := fmt.Sprintf("owner workload %q ended; cascading stop on child %q",
+			owner.Name, child.Name)
+		klog.Info(msg)
+		if err := jobutils.MarkWorkloadStopped(
+			ctx, r.Client, child,
+			jobutils.StopReasonOwnerCascade, msg,
+		); err != nil && !apierrors.IsNotFound(err) {
+			klog.ErrorS(err, "owner cascade stop failed",
+				"owner", owner.Name, "child", child.Name)
+			return err
+		}
+	}
+	return nil
+}
+
+// setDependencyPhase sets the phase of a dependent workload based on the status of its dependency.
+func (r *SchedulerReconciler) setDependencyPhase(ctx context.Context, workload, depWorkload *v1.Workload) error {
+	depWorkload.SetDependenciesPhase(workload.Name, workload.Status.Phase)
+	if workload.Status.Phase != v1.WorkloadSucceeded {
+		if err := jobutils.SetWorkloadFailed(ctx, r.Client, depWorkload,
+			fmt.Sprintf("dependency workload %s failed", workload.Name)); err != nil {
+			return err
+		}
+		return nil
+	}
+	// Dependency succeeded: persist ONLY dependenciesPhase with an optimistic-lock
+	// guard, never the whole status — a full Status().Update() would write back a
+	// possibly-stale status.phase and clobber the phase owned by the syncer.
+	return jobutils.PatchWorkloadStatusFields(ctx, r.Client, depWorkload,
+		map[string]any{"dependenciesPhase": depWorkload.Status.DependenciesPhase})
+}

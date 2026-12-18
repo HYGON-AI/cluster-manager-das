@@ -1,0 +1,127 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package syncer
+
+import (
+	"context"
+	"fmt"
+
+	"k8s.io/klog/v2"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
+	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
+	commonworkload "github.com/HYGON-AI-DAS/SAFE/common/pkg/workload"
+	jobutils "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/utils"
+)
+
+// hydrateWorkloadStatusFromDB loads per-pod and dispatch history from DB into
+// the in-memory workload when status offload is enabled. DB rows override etcd
+// only when present so workloads not yet migrated keep their etcd detail.
+func (r *SyncerReconciler) hydrateWorkloadStatusFromDB(ctx context.Context, workloadId string, w *v1.Workload) {
+	if !commonconfig.IsDBEnable() || r.dbClient == nil || w == nil || !v1.IsWorkloadStatusOffloadEnabled(w) {
+		return
+	}
+	pods, err := r.dbClient.ListWorkloadPods(ctx, workloadId)
+	if err != nil {
+		klog.ErrorS(err, "failed to list workload pods from DB for hydration", "workloadId", workloadId)
+	} else if len(pods) > 0 {
+		w.Status.Pods = dbclient.WorkloadPodsToV1(pods)
+	}
+	rows, err := r.dbClient.ListWorkloadDispatchNodes(ctx, workloadId)
+	if err != nil {
+		klog.ErrorS(err, "failed to list workload dispatch nodes from DB for hydration", "workloadId", workloadId)
+	} else if len(rows) > 0 {
+		w.Status.Nodes = dbclient.DispatchNodesToV1(rows)
+		w.Status.Ranks = dbclient.DispatchRanksToV1(rows)
+	}
+}
+
+// persistWorkloadStatus writes workload status to etcd. When offload is enabled
+// it mirrors pod/dispatch detail to DB, stores the O(node) NodeUsage aggregate in
+// etcd, and clears the large per-pod arrays from etcd.
+//
+// The write uses the workload's own resourceVersion: a conflict is returned so
+// the controller requeues and recomputes from fresh state, rather than clobbering
+// a concurrent writer with a stale snapshot.
+func (r *SyncerReconciler) persistWorkloadStatus(ctx context.Context, w *v1.Workload) error {
+	if !commonconfig.IsDBEnable() || r.dbClient == nil || !v1.IsWorkloadStatusOffloadEnabled(w) {
+		return r.Status().Update(ctx, w)
+	}
+	if err := r.writeWorkloadStatusToDB(ctx, w); err != nil {
+		return err
+	}
+	w.Status.NodeUsage = commonworkload.BuildNodeUsage(w)
+	w.Status.Pods = nil
+	w.Status.Nodes = nil
+	w.Status.Ranks = nil
+	return r.Status().Update(ctx, w)
+}
+
+// patchWorkloadPodStatus persists only the pod-sync-owned status fields via a
+// resourceVersion-guarded merge patch instead of a full status Update. It writes
+// pods/nodes/ranks (plus the offload NodeUsage aggregate, and any caller-supplied
+// extraFields such as the CICD listener phase), so a stale local snapshot can no
+// longer clobber fields owned by other reconcilers (phase, conditions, ...). The
+// resourceVersion guard still surfaces a Conflict, so the caller keeps requeueing
+// and recomputing from fresh state.
+func (r *SyncerReconciler) patchWorkloadPodStatus(ctx context.Context, w *v1.Workload, extraFields map[string]any) error {
+	statusFields := make(map[string]any, 4+len(extraFields))
+	if !commonconfig.IsDBEnable() || r.dbClient == nil || !v1.IsWorkloadStatusOffloadEnabled(w) {
+		statusFields["pods"] = w.Status.Pods
+		statusFields["nodes"] = w.Status.Nodes
+		statusFields["ranks"] = w.Status.Ranks
+	} else {
+		if err := r.writeWorkloadStatusToDB(ctx, w); err != nil {
+			return err
+		}
+		// etcd keeps only the O(node) aggregate; clear the large per-pod arrays.
+		w.Status.NodeUsage = commonworkload.BuildNodeUsage(w)
+		w.Status.Pods = nil
+		w.Status.Nodes = nil
+		w.Status.Ranks = nil
+		statusFields["nodeUsage"] = w.Status.NodeUsage
+		statusFields["pods"] = nil
+		statusFields["nodes"] = nil
+		statusFields["ranks"] = nil
+	}
+	for k, v := range extraFields {
+		statusFields[k] = v
+	}
+	return jobutils.PatchWorkloadStatusFields(ctx, r.Client, w, statusFields)
+}
+
+// writeWorkloadStatusToDB upserts the live pod set and dispatch history rows.
+func (r *SyncerReconciler) writeWorkloadStatusToDB(ctx context.Context, w *v1.Workload) error {
+	if r.dbClient == nil {
+		return fmt.Errorf("database client unavailable while workload status offload is enabled")
+	}
+	dispatchCount := v1.GetWorkloadDispatchCnt(w)
+	pods := make([]*dbclient.WorkloadPod, 0, len(w.Status.Pods))
+	keepPodIds := make([]string, 0, len(w.Status.Pods))
+	for i := range w.Status.Pods {
+		p := &w.Status.Pods[i]
+		pods = append(pods, dbclient.WorkloadPodFromV1(w.Name, dispatchCount, p))
+		keepPodIds = append(keepPodIds, p.PodId)
+	}
+	if err := r.dbClient.BatchUpsertWorkloadPods(ctx, pods); err != nil {
+		return err
+	}
+	if err := r.dbClient.DeleteWorkloadPodsNotIn(ctx, w.Name, keepPodIds); err != nil {
+		return err
+	}
+	for _, row := range dbclient.WorkloadDispatchNodesFromV1(w.Name, w.Status.Nodes, w.Status.Ranks) {
+		if row == nil {
+			continue
+		}
+		if err := r.dbClient.UpsertWorkloadDispatchNode(ctx, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}

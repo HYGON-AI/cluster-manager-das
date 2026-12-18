@@ -1,0 +1,36 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: NodeTemplate
+metadata:
+  name: node-template
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  addOnTemplates:
+    - disable-os-upgrade
+    - disable-apt-auto-upgrade
+    - disable-numa-balancing
+    - enable-cpu-performance
+    - disable-huge-pages
+    - {{ include "primus-safe-cr.acceleratorDriverAddonName" . | quote }}
+    - load-rdma-module
+    - sysctl-max-map-count
+    - sysctl-ulimit
+    - sysctl-inotify
+    - set-gpu-passthrough
+    - set-gpu-perflevel-auto
+    - set-localdns
+    {{- if eq (.Values.global.sub_domain | default "") "oci-slc" }}
+    - set-oci-arp-ipv4
+    - disable-oci-acs
+    - set-oci-qos
+    - set-oci-dcqcn
+    - set-oci-rdma
+    {{- end }}

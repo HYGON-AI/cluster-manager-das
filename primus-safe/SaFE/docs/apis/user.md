@@ -1,0 +1,351 @@
+# User API
+
+User management API provides user registration, authentication, and permission management capabilities.
+
+## API List
+
+### 1. User Registration
+
+Create a new user account.
+
+**Endpoint**: `POST /api/v1/users`
+
+**Authentication Required**: No (Public endpoint)
+
+**Request Parameters**:
+
+```json
+{
+  "name": "zhangsan",
+  "email": "zhangsan@example.com",
+  "password": "your-password",
+  "avatarUrl": "https://example.com/avatar.jpg"
+}
+```
+
+**Field Description**:
+
+| Field | Type | Required | Description                                                      |
+|-------|------|----------|------------------------------------------------------------------|
+| name | string | Yes | Username (unique)                                                |
+| email | string | No | Email address                                                    |
+| password | string | Yes* | Password (required for regular user registration)                |
+| avatarUrl | string | No | Avatar URL                                                       |
+
+**Response Example**:
+
+```json
+{
+  "id": "user-zhangsan-abc123"
+}
+```
+
+---
+
+### 2. User Login
+
+User authentication and access token retrieval.
+
+**Endpoint**: `POST /api/v1/login`
+
+**Authentication Required**: No (Public endpoint)
+
+**Request Example (password)**:
+```json
+{
+  "name": "zhangsan",
+  "password": "your-password",
+  "type": "default"
+}
+```
+
+**Request Example (code)**:
+```json
+{
+  "code": "abc123",
+  "type": "sso"
+}
+```
+**Field Description**:
+
+| Field    | Type | Required | Description             |
+|----------|------|----------|-------------------------|
+| name     | string | Conditionally | Username                |
+| password | string | Conditionally | User Password           |
+| type     | string | No | Login type: default/sso |
+| code     | string | Conditionally |  Authorization code returned by OAuth2 server, used to exchange for access token and ID token      |
+
+**Response Example**:
+
+```json
+{
+  "id": "user-zhangsan-abc123",
+  "name": "zhangsan",
+  "email": "zhangsan@example.com",
+  "type": "default",
+  "roles": ["default"],
+  "workspaces": [
+    {
+      "id": "prod-cluster-ai-team",
+      "name": "ai-team"
+    }
+  ],
+  "managedWorkspaces": [],
+  "creationTime": "2025-01-10T08:00:00",
+  "restrictedType": 0,
+  "avatarUrl": "https://example.com/avatar.jpg",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "expire": 1736505600
+}
+```
+
+**Response Field Description**:
+
+| Field | Type | Description                                                   |
+|-------|------|---------------------------------------------------------------|
+| id | string | User ID                                                       |
+| name | string | Username                                                      |
+| email | string | Email address                                                 |
+| type | string | User type: default/sso                                        |
+| roles | []string | User roles. e.g. system-admin, system-admin-readonly, default |
+| workspaces | []object | Workspaces the user can access (non-admin only)               |
+| managedWorkspaces | []object | Workspaces the user can manage (non-admin only)               |
+| creationTime | string | User creation time (RFC3339)                                  |
+| restrictedType | int | Restriction: 0 normal, 1 frozen                               |
+| avatarUrl | string | Avatar URL                                                    |
+| token | string | User token, encrypted internally.                             |
+| expire | int | Token expire time (Unix seconds)                              |
+
+Nested workspace object:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| id | string | Workspace ID |
+| name | string | Workspace name |
+
+---
+
+### 3. User Logout
+
+Clear user session (Web Console only).
+
+**Endpoint**: `POST /api/v1/logout`
+
+**Authentication Required**: No
+
+**Response**: 200 OK with no response body
+
+---
+
+### 4. List Users
+
+Get user list with filtering support.
+
+**Endpoint**: `GET /api/v1/users`
+
+**Authentication Required**: Yes
+
+**Query Parameters**:
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| name | string | No | Filter by username (URL encoded) |
+| email | string | No | Filter by email (URL encoded) |
+| workspaceId | string | No | Filter by workspace (returns users with access to this workspace) |
+
+**Response Example**:
+
+```json
+{
+  "totalCount": 10,
+  "items": [
+    {
+      "id": "user-zhangsan-abc123",
+      "name": "zhangsan",
+      "email": "zhangsan@example.com",
+      "type": "default",
+      "roles": ["default"],
+      "workspaces": [
+        {
+          "id": "prod-cluster-ai-team",
+          "name": "ai-team"
+        }
+      ],
+      "managedWorkspaces": [
+        {
+          "id": "prod-cluster-dev-team",
+          "name": "dev-team"
+        }
+      ],
+      "creationTime": "2025-01-10T08:00:00",
+      "restrictedType": 0,
+      "avatarUrl": "https://example.com/avatar.jpg"
+    }
+  ]
+}
+```
+**Field Description**:
+
+The response fields are consistent with the "User Login" response above.
+
+
+---
+
+### 5. Get User Details
+
+Get detailed information about a specific user or current user.
+
+**Endpoint**: `GET /api/v1/users/:name`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| name | User ID, or use `self` to get current user information |
+
+**Response Example**:
+
+```json
+{
+  "id": "user-zhangsan-abc123",
+  "name": "zhangsan",
+  "email": "zhangsan@example.com",
+  "type": "default",
+  "roles": ["default"],
+  "workspaces": [
+    {
+      "id": "prod-cluster-ai-team",
+      "name": "ai-team"
+    }
+  ],
+  "managedWorkspaces": [],
+  "creationTime": "2025-01-10T08:00:00",
+  "restrictedType": 0,
+  "avatarUrl": "https://example.com/avatar.jpg"
+}
+```
+**Field Description**:
+
+The response fields are consistent with the "User Login" response above.
+
+---
+
+### 6. Update User
+
+Update user information or permissions.
+
+**Endpoint**: `PATCH /api/v1/users/{UserId}`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| UserId | User ID |
+
+**Request Parameters**:
+
+```json
+{
+  "roles": ["system-admin"],
+  "workspaces": ["workspace-001", "workspace-002"],
+  "avatarUrl": "https://example.com/new-avatar.jpg",
+  "password": "NewPassword456!",
+  "restrictedType": 0,
+  "email": "newemail@example.com"
+}
+```
+
+**Field Description**:
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| roles | []string | No | User roles list |
+| workspaces | []string | No | List of accessible workspace IDs |
+| avatarUrl | string | No | Avatar URL |
+| password | string | No | New password |
+| restrictedType | int | No | Restriction type: 0 (normal)/1 (frozen) |
+| email | string | No | Email address |
+
+**Permission Requirements**:
+- Updating roles and workspaces requires system admin permission
+- Users can update their own password, email and avatar
+
+**Response**: 200 OK with no response body
+
+---
+
+### 7. Delete User
+
+Delete a specific user.
+
+**Endpoint**: `DELETE /api/v1/users/{UserId}`
+
+**Authentication Required**: Yes
+
+**Path Parameters**:
+
+| Parameter | Description |
+|-----------|-------------|
+| UserId | User ID |
+
+**Permission Requirements**: System administrator
+
+**Response**: 200 OK with no response body
+
+---
+
+## User Types
+
+| Type    | Description                                         |
+|---------|-----------------------------------------------------|
+| default | Default user, uses username/password authentication |
+| sso     | Enterprise user, uses third-party authentication    |
+
+## User Roles
+
+| Role              | Description                    | Permissions                                             |
+|-------------------|--------------------------------|---------------------------------------------------------|
+| system-admin      | System administrator           | Full control, can manage all resources                  |
+| system-admin-only | System administrator read-only | Can view all resources, but cannot perform operations such as creating, updating, or deleting                            |
+| default           | Regular user                   | Can only access authorized workspaces or other resource |
+
+## User Restriction Types
+
+| Type | Description |
+|------|-------------|
+| 0 | Normal status |
+| 1 | Frozen status (cannot use system) |
+
+## Workspace Permissions
+
+### Regular Access (workspaces)
+Users can in these workspaces:
+- Submit and manage their own workloads
+- Can view others' workloads in the same workspace, but not modify or delete them.
+- View workspace information and resource usage
+- Can only create workloads with low or medium priority
+
+### Manager Permissions (managedWorkspaces)
+Workspace managers can:
+- Manage all users' workloads in the workspace, including deleting workloads
+- Modify workspace configuration
+- Grant another user permission to access the workspace 
+- Can create workloads with the highest priority
+
+## Token
+
+- **Format**: Custom token, encrypted internally
+- **Validity**: Specified in `expire` field in login response (Unix timestamp)
+- **Usage**: Add `Authorization: Bearer <token>` in request header
+- **Storage**: Web Console uses Cookie for automatic management, API calls need manual management
+
+## Notes
+
+1. **Username Uniqueness**: Username must be unique in the system
+2. **Password Security**: Recommend using strong passwords, system stores Base64 encoded passwords
+3. **Permission Inheritance**: System administrators have all permissions, no workspace configuration needed
+4. **Self-Registration**: Regular users have no workspace(except for public workspaces) access permissions after registration, need admin authorization

@@ -1,0 +1,7 @@
+apiVersion: v2
+name: training-analysis
+description: Independent SaFE PyTorchJob and RayJob log diagnosis Addon
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+

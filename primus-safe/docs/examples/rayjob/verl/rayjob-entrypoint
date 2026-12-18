@@ -1,0 +1,17 @@
+顶部 Ray Job Entrypoint
+
+VERL_RAY_NNODES=1 bash /path/to/verl-das/examples/grpo_trainer/run.sh \
+  --rayjob --model_name=qwen2_5_0.5b_fsdp_vllm
+
+Header / Worker Entrypoint（单节点示例只填 Head）
+
+set -e
+source /path/to/verl-das/examples/grpo_trainer/safe_rayjob_env.sh
+ulimit -n 65536 || true
+
+镜像
+
+zhougf_verl:rayjob-clean-20261116-v1
+
+使用前确认镜像可由目标节点加载，工作空间已挂载 verl 源码、模型和数据。
+按容器内的实际路径调整两处命令。单节点示例在 Head 申请 8 张 HCU。

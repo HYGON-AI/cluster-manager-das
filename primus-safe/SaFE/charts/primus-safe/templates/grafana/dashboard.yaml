@@ -1,0 +1,27 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: general-workload-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  # Re-import dashboards after Grafana instance or persistent storage changes.
+  resyncPeriod: 5m
+  folder: "General"
+  instanceSelector:
+    matchLabels:
+      system: primus-safe
+  json: |-
+{{- if eq (default "hcu" .Values.acceleratorPlatform) "legacy" }}
+{{ .Files.Get "files/workload-dashboard-legacy.json" | indent 4 }}
+{{- else }}
+{{ .Files.Get "files/workload-dashboard-hcu.json" | indent 4 }}
+{{- end }}

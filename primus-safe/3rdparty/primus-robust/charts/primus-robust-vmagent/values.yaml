@@ -1,0 +1,23 @@
+global:
+  namespace: "primus-robust"
+  clusterName: ""
+
+vmagent:
+  enabled: true
+  name: "primus-robust-vm"
+  replicas: 1
+
+  remoteWrite:
+    url: "http://telemetry-gateway.primus-robust.svc:8084/api/v1/write"
+
+  scrapeInterval: "30s"
+
+  resources:
+    limits:
+      cpu: "1000m"
+      memory: "1Gi"
+    requests:
+      cpu: "200m"
+      memory: "256Mi"
+
+  extraScrapeConfigs: []

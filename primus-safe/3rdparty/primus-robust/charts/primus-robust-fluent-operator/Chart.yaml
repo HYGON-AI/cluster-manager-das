@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 3.1.0
+dependencies:
+- name: fluent-operator
+  repository: https://fluent.github.io/helm-charts
+  version: 3.1.0
+description: Fluent Operator wrapper chart
+name: primus-robust-fluent-operator
+type: application
+version: 0.1.0

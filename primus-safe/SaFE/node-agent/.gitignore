@@ -1,0 +1,29 @@
+# Runtime-only standalone configuration and generated artifacts.
+deploy/standalone/node-agent.env
+deploy/standalone/webhook.env
+deploy/standalone/.attempts/
+deploy/standalone/.rendered/
+deploy/standalone/.backups/
+deploy/standalone/.recoveries/
+deploy/standalone/.repairs/
+deploy/standalone/build-output/
+
+# The repository-wide Python template ignores every directory named lib/.
+# This shell library is deployment source and must be versioned.
+!deploy/lib/
+!deploy/lib/mode-lock.sh
+!deploy/standalone/lib/
+!deploy/standalone/lib/common.sh
+
+# Persistent runtime data is owned by the operator and must never be committed.
+logs/*
+!logs/.gitkeep
+logs-integrated/
+logs-standalong/
+journals-integrated/
+
+# Local Python validator cache is not source or build input.
+**/__pycache__/
+**/*.py[cod]
+.tmp-gocache/
+.tmp-gopath/

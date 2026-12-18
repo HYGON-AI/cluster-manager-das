@@ -1,0 +1,13 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Workload Manager - Kubernetes workload discovery and GPU job tracking
+keywords:
+- hcu
+- workload
+- kubernetes
+- gpu
+maintainers:
+- name: Advanced Micro Devices
+name: workload-manager
+type: application
+version: 0.1.0

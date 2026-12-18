@@ -1,0 +1,15 @@
+# Reuse all existing kubectl/base layers; install only missing Hook dependencies.
+ARG BASE_IMAGE=primus-safe-hook-tools:v1.0.0
+FROM ${BASE_IMAGE}
+USER 0:0
+RUN apk add --no-cache openssh-keygen jq \
+    && kubectl version --client=true \
+    && jq --version \
+    && ssh-keygen -q -t rsa -b 2048 -f /tmp/build-check-key -N "" \
+    && rm /tmp/build-check-key /tmp/build-check-key.pub
+# OpenSSH resolves the effective UID through /etc/passwd even for key generation.
+RUN if ! id -u hook-tools >/dev/null 2>&1; then \
+      addgroup -S -g 65532 hook-tools \
+      && adduser -S -D -H -h /tmp -u 65532 -G hook-tools hook-tools; \
+    fi
+USER 65532:65532

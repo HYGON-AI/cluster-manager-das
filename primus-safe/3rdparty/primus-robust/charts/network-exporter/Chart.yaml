@@ -1,0 +1,15 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: eBPF-based network metrics exporter for Prometheus
+keywords:
+- network
+- ebpf
+- tcp
+- prometheus
+- exporter
+- metrics
+maintainers:
+- name: Advanced Micro Devices AGI
+name: network-exporter
+type: application
+version: 0.1.0

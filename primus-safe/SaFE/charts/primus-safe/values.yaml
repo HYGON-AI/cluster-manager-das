@@ -1,0 +1,243 @@
+# First installation defaults using the existing validated images.
+# Override global.public_host and global.storage_class for the installation site.
+global:
+  # Set to legacy for legacy display text and namespace defaults.
+  platform: hcu
+  existing_cluster_only: true
+  existing_cluster_name: k8s
+  # Empty uses primus-safe.install.cluster=<existing_cluster_name>.
+  installation_selector: ''
+  domain: primus-safe.hygon.com
+  sub_domain: ''
+  image_registry: docker.io
+  image_pull_policy: IfNotPresent
+  image_pull_secret: primus-safe-image
+  tls_secret: default
+  storage_class: managed-nfs-storage
+  csi_volume_handle: ''
+  public_host: 127.0.0.1
+scheduling:
+  accelerator_node_label: ''
+tensorboard:
+  enabled: true
+  safe_public_origin: ''
+  viewer_public_origin: ''
+  viewer_host: ''
+  service_account_name: ''
+net:
+  nccl_socket_ifname: eth0
+  nccl_ib_hca: shca_0,shca_1,shca_2,shca_3
+  nccl_ib_gid_index: '0'
+  rdma_resource_prefixes:
+  - rdma/
+  ingress: nginx
+cd:
+  require_approval: true
+  components: apiserver,resource_manager,job_manager,webhooks,web,preprocess,node_agent,cicd_runner,cicd_unified_job,model_downloader,ops_download,a2a_gateway,monarch
+  gpu_type: ''
+apiserver:
+  service_account_name: ''
+  image: primus-safe-apiserver:v1.0.1
+  replicas: 1
+  cpu: 2000m
+  memory: 4Gi
+  node_port: 32495
+primusbench:
+  image: primus-safe-primusbench-runtime:v1.0.0
+  v2CreateEnabled: true
+  nhc:
+    initImage: ''
+    nodeAgentImageID: ''
+    benchmarkImageID: ''
+    hostRunNHCChecksum: f7789d499ef778c259daec0ca684c5bea4cd1cbc0f70ac45cb90060d24b41e0e
+    capabilityLabelValue: ''
+  results:
+    enabled: true
+    hostPath: /var/lib/primus-safe/primusbench-results
+tracing:
+  enable: true
+resource_manager:
+  service_account_name: ''
+  image: primus-safe-resource-manager:v1.0.0
+  addon_runner_image: primus-safe-addon-runner:cas-retry-20261120-v2
+  # Bootstrap compatibility only: the controller replaces this list from SaFE
+  # installation membership. Never grants nodes/status outside that node set.
+  addon_canary_nodes: []
+  replicas: 1
+  cpu: 2000m
+  memory: 4Gi
+job_manager:
+  service_account_name: ''
+  image: primus-safe-job-manager:pending-hang-merged-20261119-v1
+  image_pull_policy: ''
+  replicas: 1
+  cpu: 2000m
+  memory: 4Gi
+  metrics_port: 8000
+webhooks:
+  cert_manager_enabled: true
+  ca_bundle: ''
+  image: primus-safe-webhooks:v1.0.1
+  replicas: 1
+  cpu: 2000m
+  memory: 4Gi
+web:
+  image: primus-safe-web:shanghai-notice-20261120-v1
+  nodeSelector: {}
+  api_upstream: http://primus-safe-apiserver.primus-safe.svc.cluster.local:8088
+  grafana_upstream: http://grafana-service.primus-safe.svc.cluster.local:3000
+  replicas: 1
+  cpu: 2000m
+  memory: 4Gi
+nginx:
+  enable: false
+preprocess:
+  image: preprocess:latest
+monarch:
+  enable: true
+  image: monarch:latest
+  client_role: monarch-client
+ops_job:
+  download_image: s3-downloader:latest
+  evalscope_image: evalscope:latest
+cicd:
+  enable: true
+  role_name: gha-rs-manager
+  controller_name: gha-runner-scale-set-gha-rs-controller
+  runner: cicd-runner-proxy:latest
+  unified_job: cicd-unified-job-proxy:latest
+  max_runners: 1024
+  min_runners: 2
+db:
+  enable: true
+  replicas: 1
+  data_storage: 50Gi
+  backup_storage: 100Gi
+hooks:
+  postgres_image: registry.developers.crunchydata.com/crunchydata/crunchy-postgres:ubi9-17.4-2516
+  tools_image: primus-safe-hook-tools:v1.0.0
+  base_image: docker.io/library/alpine:latest
+  curl_image: docker.io/curlimages/curl:latest
+opensearch:
+  enable: true
+  prefix: node-
+  secret: primus-safe-opensearch
+  secret_namespace: primus-robust
+  source_secret: primus-robust-logs-admin-password
+  secret_path: /etc/secrets/opensearch
+  endpoint: primus-robust-logs.primus-robust.svc.cluster.local:9200
+ssh:
+  enable: true
+  generate_secret: true
+  server_ip: ''
+  auto_authorize_nodes: true
+tls:
+  verify_outbound: false
+sso:
+  enable: false
+  secret: primus-safe-sso
+  secret_path: /etc/secrets/sso
+workspace:
+  mem_reserve_percent: 0.05
+  cpu_reserve_percent: 0.07
+  ephemeral_store_reserve_percent: 0.05
+s3:
+  enable: false
+  secret: primus-safe-s3
+  secret_path: /etc/secrets/s3
+notification:
+  email:
+    smtp_host: ''
+    smtp_port: 587
+    username: ''
+    password: ''
+    from: ''
+    use_tls: false
+  email_relay:
+    enable: true
+grafana:
+  enable: true
+  version: 12.1.0
+  replicas: 1
+  imagePullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: '1'
+      memory: 2Gi
+  service:
+    type: NodePort
+    port: 3000
+    nodePort: 32300
+  persistence:
+    claimName: grafana-pvc
+    accessMode: ReadWriteOnce
+    size: 10Gi
+    storageClassName: ''
+  access:
+    rootUrl: ''
+    serveFromSubPath: true
+  plugins: []
+  password: ''
+  postgresqlDatasource:
+    enable: false
+    uid: safe-postgresql
+    name: safe-postgresql
+    url: primus-safe-primary.primus-safe.svc.cluster.local:5432
+    database: primus-safe-db
+    user: primus-safe
+    isDefault: false
+    sslmode: require
+    postgresVersion: 1700
+    timescaledb: false
+    connMaxLifetime: 14400
+    maxIdleConns: 2
+    maxOpenConns: 0
+  dataClusters:
+  - name: k8s
+    vmSelectUrl: http://vmselect-robust-vmcluster.primus-robust.svc:8481/select/0/prometheus
+    isDefault: true
+  lensApiUrl: ''
+addon:
+  default: ''
+proxy:
+  services: []
+langfuse_proxy:
+  enable: false
+  target: http://langfuse-web.langfuse.svc.cluster.local:3000/langfuse
+  secret: primus-safe-langfuse-proxy
+  secret_path: /etc/secrets/langfuse-proxy
+  public_key: ''
+  secret_key: ''
+a2a:
+  scanner_enable: true
+  scanner_interval: 60
+  scanner_namespaces: []
+a2a_gateway:
+  enable: false
+  image: a2a-gateway:latest
+  replicas: 1
+  cpu: 500m
+  memory: 512Mi
+  port: 8089
+  metrics_port: 9090
+llm_gateway:
+  enabled: true
+  secret_path: /etc/secrets/llm-gateway
+model_optimization:
+  claw_base_url: ''
+  claw_agent_id: agent_default
+  secret_path: ''
+  default_workspace: control-plane-sandbox
+  max_concurrent: 1024
+sandbox:
+  enable: true
+  namespace: agent-sandbox-system
+  secret: envd-router-identity
+mcp:
+  enabled: true
+  base_path: /api/v1/safe-mcp/mcp
+  instructions: SaFE API Server - GPU Cluster Management Tools via MCP
+  allowed_origins: []

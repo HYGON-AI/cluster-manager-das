@@ -1,0 +1,1851 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package dispatcher
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/apikey"
+	dbclient "github.com/HYGON-AI-DAS/SAFE/common/pkg/database/client"
+	commonfaults "github.com/HYGON-AI-DAS/SAFE/common/pkg/faults"
+	"github.com/agiledragon/gomonkey/v2"
+	"gotest.tools/assert"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+
+	v1 "github.com/HYGON-AI-DAS/SAFE/apis/pkg/apis/hygon/v1"
+	"github.com/HYGON-AI-DAS/SAFE/common/pkg/common"
+	commonconfig "github.com/HYGON-AI-DAS/SAFE/common/pkg/config"
+	commonworkload "github.com/HYGON-AI-DAS/SAFE/common/pkg/workload"
+	jobutils "github.com/HYGON-AI-DAS/SAFE/job-manager/pkg/utils"
+	"github.com/HYGON-AI-DAS/SAFE/utils/pkg/stringutil"
+)
+
+func checkResources(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, template *v1.ResourceSpec, replica, id int) {
+	path := append(template.PrePaths, template.ReplicasPaths...)
+	if replica > 0 && len(template.ReplicasPaths) > 0 {
+		objReplica, found, err := jobutils.NestedInt64(obj.Object, path)
+		assert.Equal(t, found, true)
+		assert.NilError(t, err)
+		assert.Equal(t, objReplica, int64(replica))
+		if workload.SpecKind() == common.JobKind {
+			path = append(template.PrePaths, template.MinReplicasPaths...)
+			objReplica, found, err = jobutils.NestedInt64(obj.Object, path)
+			assert.Equal(t, found, true)
+			assert.NilError(t, err)
+			assert.Equal(t, objReplica, int64(replica))
+		} else if commonworkload.IsRayJob(workload) {
+			path = append(template.PrePaths, template.MinReplicasPaths...)
+			objReplica, found, err = jobutils.NestedInt64(obj.Object, path)
+			assert.Equal(t, found, true)
+			assert.Equal(t, objReplica, int64(replica))
+
+			path = append(template.PrePaths, template.MaxReplicasPaths...)
+			objReplica, found, err = jobutils.NestedInt64(obj.Object, path)
+			assert.Equal(t, found, true)
+			assert.Equal(t, objReplica, int64(replica))
+		}
+	}
+
+	path = append(template.PrePaths, template.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	path = append(path, podSpec, "containers")
+	containers, found, err := jobutils.NestedSlice(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	container := containers[0].(map[string]interface{})
+	resources := container["resources"].(map[string]interface{})
+	limits, ok := resources["limits"].(map[string]interface{})
+	assert.Equal(t, ok, true)
+	assert.Equal(t, limits["cpu"], workload.Spec.Resources[id].CPU)
+	assert.Equal(t, limits["memory"], workload.Spec.Resources[id].Memory)
+	assert.Equal(t, limits["ephemeral-storage"], workload.Spec.Resources[id].EphemeralStorage)
+	if workload.Spec.Resources[id].GPU != "" {
+		assert.Equal(t, limits[workload.Spec.Resources[id].GPUName], workload.Spec.Resources[id].GPU)
+		for _, resourceName := range commonworkload.GetSelectedRdmaResourceNames(workload) {
+			assert.Equal(t, limits[resourceName], "1")
+		}
+	}
+}
+
+func TestGuidedPrimusBenchSecurity(t *testing.T) {
+	workload := &v1.Workload{}
+	v1.SetAnnotation(workload, v1.PrimusBenchGuidedAnnotation, v1.TrueStr)
+	v1.SetAnnotation(workload, v1.WorkloadPrivilegedAnnotation, v1.TrueStr)
+	container := map[string]interface{}{}
+	modifyPrivilegedSecurity(container, workload)
+	security := container["securityContext"].(map[string]interface{})
+	assert.Equal(t, security["privileged"], true)
+	assert.Equal(t, security["runAsNonRoot"], false)
+	assert.Equal(t, security["runAsUser"], int64(0))
+	assert.Equal(t, security["runAsGroup"], int64(0))
+	assert.Equal(t, security["allowPrivilegeEscalation"], true)
+	capabilities := security["capabilities"].(map[string]interface{})
+	assert.Assert(t, capabilities["drop"] == nil)
+	assert.DeepEqual(t, capabilities["add"], []interface{}{"IPC_LOCK", "SYS_PTRACE", "SYS_RESOURCE"})
+
+	podSecurityObj := &unstructured.Unstructured{Object: map[string]interface{}{"spec": map[string]interface{}{}}}
+	assert.NilError(t, modifyGuidedPrimusBenchPodSecurity(podSecurityObj, workload, []string{"spec", "securityContext"}))
+	podSecurity, found, err := jobutils.NestedMap(podSecurityObj.Object, []string{"spec", "securityContext"})
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, podSecurity["runAsUser"], int64(0))
+	assert.Equal(t, podSecurity["fsGroup"], int64(1056))
+	assert.DeepEqual(t, podSecurity["supplementalGroups"], []interface{}{int64(44), int64(1056)})
+	assert.Equal(t, podSecurity["supplementalGroupsPolicy"], "Strict")
+
+	obj := &unstructured.Unstructured{Object: map[string]interface{}{
+		"template": map[string]interface{}{"spec": map[string]interface{}{
+			"initContainers": []interface{}{map[string]interface{}{"name": "preprocess"}},
+			"volumes": []interface{}{
+				map[string]interface{}{"name": "shared-data"}, map[string]interface{}{"name": "varlog"}, map[string]interface{}{"name": "workspace-1"},
+			},
+			"containers": []interface{}{map[string]interface{}{
+				"name": "pytorch", "volumeMounts": []interface{}{
+					map[string]interface{}{"name": "shared-data"}, map[string]interface{}{"name": "varlog"}, map[string]interface{}{"name": "workspace-1"},
+				},
+			}},
+		}},
+	}}
+	assert.NilError(t, sanitizeGuidedPrimusBenchPod(obj, workload, []string{"template"}))
+	_, found, err = jobutils.NestedSlice(obj.Object, []string{"template", "spec", "initContainers"})
+	assert.NilError(t, err)
+	assert.Equal(t, found, false)
+	volumes, _, err := jobutils.NestedSlice(obj.Object, []string{"template", "spec", "volumes"})
+	assert.NilError(t, err)
+	volumeNames := map[string]bool{}
+	for _, raw := range volumes {
+		volumeNames[raw.(map[string]interface{})["name"].(string)] = true
+	}
+	assert.Equal(t, volumeNames["workspace-1"], true)
+	containers, _, err := jobutils.NestedSlice(obj.Object, []string{"template", "spec", "containers"})
+	assert.NilError(t, err)
+	mounts := containers[0].(map[string]interface{})["volumeMounts"].([]interface{})
+	mountNames := map[string]bool{}
+	for _, raw := range mounts {
+		mountNames[raw.(map[string]interface{})["name"].(string)] = true
+	}
+	assert.Equal(t, mountNames["workspace-1"], true)
+	envs := containers[0].(map[string]interface{})["env"].([]interface{})
+	seenEnv := map[string]string{}
+	for _, rawEnv := range envs {
+		env := rawEnv.(map[string]interface{})
+		seenEnv[env["name"].(string)] = env["value"].(string)
+	}
+	assert.Equal(t, seenEnv["NCCL_SOCKET_IFNAME"], "eth0")
+	assert.Equal(t, seenEnv["GLOO_SOCKET_IFNAME"], "eth0")
+	assert.Equal(t, seenEnv["NCCL_IB_HCA"], "shca_0,shca_1,shca_2,shca_3")
+	assert.Equal(t, seenEnv["NCCL_IB_GID_INDEX"], "0")
+	assert.Equal(t, seenEnv["IP_INTERFACE"], "eth0")
+}
+
+func TestGuidedPrimusBenchBypassesGenericLauncher(t *testing.T) {
+	workload := &v1.Workload{Spec: v1.WorkloadSpec{EntryPoints: []string{
+		stringutil.Base64Encode("/opt/primusbench/hcu/run.sh"),
+	}}}
+	v1.SetAnnotation(workload, v1.PrimusBenchGuidedAnnotation, v1.TrueStr)
+	assert.DeepEqual(t, buildCommands(workload, 0), []interface{}{
+		"/bin/sh", "-c", "exec /opt/primusbench/hcu/run.sh",
+	})
+}
+
+func TestRayJobMapsTotalRetryBudget(t *testing.T) {
+	for _, limit := range []int64{0, 1, 3, 7} {
+		obj := &unstructured.Unstructured{Object: map[string]interface{}{"spec": map[string]interface{}{"backoffLimit": int64(99)}}}
+		w := jobutils.TestRayWorkloadData.DeepCopy()
+		w.Spec.MaxRetry = int(limit)
+		delete(w.Labels, v1.WorkloadDispatchCntLabel)
+		assert.NilError(t, updateRayJob(obj, w))
+		backoff, found, err := unstructured.NestedInt64(obj.Object, "spec", "backoffLimit")
+		assert.NilError(t, err)
+		assert.Equal(t, found, true)
+		assert.Equal(t, backoff, limit)
+	}
+	obj := &unstructured.Unstructured{Object: map[string]interface{}{"spec": map[string]interface{}{}}}
+	assert.NilError(t, updateRayJob(obj, jobutils.TestRayWorkloadData.DeepCopy()))
+	_, found, err := unstructured.NestedInt64(obj.Object, "spec", "backoffLimit")
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+}
+
+func checkRaySubmitterPod(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload) {
+	podSpec := getPodSpec(workload)
+	val, found, err := jobutils.NestedString(obj.Object, []string{podSpec, "entrypoint"})
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, val, "exec "+Launcher+fmt.Sprintf(" '%s'", workload.GetEnv(common.RayJobEntrypoint)))
+
+	path := []string{podSpec, "submitterPodTemplate"}
+	path = append(path, podSpec, "containers")
+	containers, found, err := jobutils.NestedSlice(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(containers), 1)
+
+	container := containers[0].(map[string]interface{})
+	resources := container["resources"].(map[string]interface{})
+	limits, ok := resources["limits"].(map[string]interface{})
+	assert.Equal(t, ok, true)
+	assert.Equal(t, limits["cpu"].(string), common.RayJobSubmitterCpu)
+	assert.Equal(t, limits["memory"].(string), common.RayJobSubmitterMemory)
+}
+
+func checkPorts(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, template *v1.ResourceSpec, id int) {
+	containerPath := append(template.PrePaths, template.TemplatePaths...)
+	podPec := getPodSpec(workload)
+	containerPath = append(containerPath, podPec, "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(values) == 0, false)
+	mainContainer, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&values[0])
+	assert.NilError(t, err)
+	ports, found, err := jobutils.NestedSlice(mainContainer, []string{"ports"})
+	assert.NilError(t, err)
+
+	if workload.SpecKind() == common.PytorchJobKind {
+		assert.Equal(t, len(ports) >= 1, true)
+		portName := common.PytorchJobPortName
+		findPort(t, ports, portName, int64(workload.Spec.JobPort))
+	}
+
+	if commonworkload.IsRayJob(workload) && id == 1 {
+		assert.Equal(t, len(ports) >= 2, true)
+		findPort(t, ports, "gcs-server", 6379)
+		findPort(t, ports, "dashboard", 8265)
+	}
+	if commonworkload.IsMonarchMesh(workload) {
+		n, found, err := jobutils.NestedInt64(obj.Object, []string{"spec", "port"})
+		assert.NilError(t, err)
+		assert.Equal(t, found, true)
+		assert.Equal(t, n, int64(common.MonarchMeshPortNum))
+	}
+}
+
+func findPort(t *testing.T, ports []interface{}, portName string, portValue int64) {
+	hasFound := false
+	for _, p := range ports {
+		port := p.(map[string]interface{})
+		val, ok := port["containerPort"]
+		assert.Equal(t, ok, true)
+		if val == portValue {
+			hasFound = true
+			name, ok := port["name"]
+			if ok && portName != "" {
+				assert.Equal(t, name, portName)
+			}
+			break
+		}
+	}
+	assert.Equal(t, hasFound, true)
+}
+
+func checkEnvs(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec, id int) {
+	envs := getEnvs(t, obj, workload, resourceSpec)
+	for key, val := range workload.Spec.Env {
+		ok := findEnv(envs, key, val)
+		assert.Equal(t, ok, true)
+	}
+	gpu := workload.Spec.Resources[id].GPU
+	if gpu != "" {
+		ok := findEnv(envs, "GPUS_PER_NODE", gpu)
+		assert.Equal(t, ok, true)
+	}
+	ok := findEnv(envs, "HANG_CHECK_INTERVAL", "")
+	assert.Equal(t, ok, false)
+	ok = findEnv(envs, "WORKLOAD_ID", workload.Name)
+	assert.Equal(t, ok, true)
+}
+
+func findEnv(envs []interface{}, name, val string) bool {
+	for _, env := range envs {
+		obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&env)
+		if err != nil {
+			continue
+		}
+		name2, ok := obj["name"]
+		if !ok {
+			continue
+		}
+		if name != name2 {
+			continue
+		}
+		val2, ok := obj["value"]
+		if val != val2 {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func findEnvFieldRef(envs []interface{}, name, fieldPath string) bool {
+	for _, env := range envs {
+		obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&env)
+		if err != nil {
+			continue
+		}
+		name2, ok := obj["name"]
+		if !ok || name != name2 {
+			continue
+		}
+		fieldPath2, found, err := jobutils.NestedString(obj, []string{"valueFrom", "fieldRef", "fieldPath"})
+		if err != nil || !found {
+			continue
+		}
+		return fieldPath2 == fieldPath
+	}
+	return false
+}
+
+func checkVolumeMounts(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	templatePath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	containerPath := append(templatePath, podSpec, "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(values) == 0, false)
+	mainContainer, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&values[0])
+	assert.NilError(t, err)
+
+	volumeMounts, found, err := jobutils.NestedSlice(mainContainer, []string{"volumeMounts"})
+	assert.NilError(t, err)
+
+	if obj.GetKind() == common.PytorchJobKind {
+		volumeMount := findVolumeMount(volumeMounts, SharedMemoryVolume)
+		assert.Equal(t, volumeMount != nil, true)
+	}
+
+	volumeMount := findVolumeMount(volumeMounts, v1.GenFullVolumeId(v1.PFS, 1))
+	assert.Equal(t, volumeMount != nil, true)
+	path, ok := volumeMount["mountPath"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, path, "/ceph")
+	_, ok = volumeMount["subPath"]
+	assert.Equal(t, ok, false)
+
+	volumeMount = findVolumeMount(volumeMounts, v1.GenFullVolumeId(v1.HOSTPATH, 2))
+	assert.Equal(t, volumeMount != nil, true)
+	path, ok = volumeMount["mountPath"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, path, "/data")
+	_, ok = volumeMount["subPath"]
+	assert.Equal(t, ok, false)
+}
+
+func findVolumeMount(volumeMounts []interface{}, name string) map[string]interface{} {
+	for i := range volumeMounts {
+		volumeMount := volumeMounts[i].(map[string]interface{})
+		name2, ok := volumeMount["name"]
+		if !ok {
+			continue
+		}
+		if name == name2 {
+			return volumeMount
+		}
+	}
+	return nil
+}
+
+func checkVolumes(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec, id int) {
+	volumesPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	volumesPath = append(volumesPath, podSpec, "volumes")
+
+	volumes, found, err := jobutils.NestedSlice(obj.Object, volumesPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+
+	if workload.SpecKind() == common.PytorchJobKind {
+		volume := findVolume(volumes, SharedMemoryVolume)
+		assert.Equal(t, volume != nil, true)
+		emptyDir, ok := volume["emptyDir"]
+		assert.Equal(t, ok, true)
+		sizeLimit, ok := emptyDir.(map[string]interface{})["sizeLimit"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, sizeLimit.(string), workload.Spec.Resources[id].SharedMemory)
+	}
+
+	volumeName := v1.GenFullVolumeId(v1.PFS, 1)
+	volume := findVolume(volumes, volumeName)
+	assert.Equal(t, volume != nil, true)
+	persistentVolumeObj, ok := volume["persistentVolumeClaim"]
+	assert.Equal(t, ok, true)
+	claimName, ok := persistentVolumeObj.(map[string]interface{})["claimName"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, claimName.(string), volumeName)
+
+	volume = findVolume(volumes, v1.GenFullVolumeId(v1.HOSTPATH, 2))
+	assert.Equal(t, volume != nil, true)
+	hostPathObj, ok := volume["hostPath"]
+	assert.Equal(t, ok, true)
+	path, ok := hostPathObj.(map[string]interface{})["path"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, path.(string), "/apps")
+}
+
+func findVolume(volumes []interface{}, name string) map[string]interface{} {
+	for i := range volumes {
+		volume := volumes[i].(map[string]interface{})
+		name2, ok := volume["name"]
+		if !ok {
+			continue
+		}
+		if name == name2 {
+			return volume
+		}
+	}
+	return nil
+}
+
+// checkSandboxTemplateCleaned verifies that cleanSandboxPodTemplate correctly removed
+// hostPath, PVC, emptyDir(Memory) volumes and their mounts, as well as nodeSelector.
+func checkSandboxTemplateCleaned(t *testing.T, obj *unstructured.Unstructured, resourceSpec *v1.ResourceSpec) {
+	specPath := append(resourceSpec.TemplatePath(), "spec")
+	volumesPath := append(append([]string{}, specPath...), "volumes")
+	volumes, _, err := jobutils.NestedSlice(obj.Object, volumesPath)
+	assert.NilError(t, err)
+
+	// Template-origin volumes that should be removed
+	assert.Equal(t, findVolume(volumes, "dshm") == nil, true)
+	assert.Equal(t, findVolume(volumes, "shared-nfs") == nil, true)
+	assert.Equal(t, findVolume(volumes, "hyperloom") == nil, true)
+	// Retained: plain emptyDir and workload-constructed shared-memory
+	assert.Equal(t, findVolume(volumes, "envd-bin") != nil, true)
+	assert.Equal(t, findVolume(volumes, SharedMemoryVolume) != nil, true)
+
+	containersPath := append(append([]string{}, specPath...), "containers")
+	containers, _, err := jobutils.NestedSlice(obj.Object, containersPath)
+	assert.NilError(t, err)
+	assert.Equal(t, len(containers) > 0, true)
+	mounts := containers[0].(map[string]interface{})["volumeMounts"].([]interface{})
+
+	assert.Equal(t, findVolumeMount(mounts, "dshm") == nil, true)
+	assert.Equal(t, findVolumeMount(mounts, "shared-nfs") == nil, true)
+	assert.Equal(t, findVolumeMount(mounts, "hyperloom") == nil, true)
+	assert.Equal(t, findVolumeMount(mounts, "envd-bin") != nil, true)
+	assert.Equal(t, findVolumeMount(mounts, SharedMemoryVolume) != nil, true)
+
+	// nodeSelector should be removed
+	nodeSelectorPath := append(append([]string{}, specPath...), "nodeSelector")
+	_, found, _ := unstructured.NestedMap(obj.Object, nodeSelectorPath...)
+	assert.Equal(t, found, false)
+}
+
+func checkRequiredNodeSelectorTerms(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	nodeSelectorPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	nodeSelectorPath = append(nodeSelectorPath, podSpec, "affinity", "nodeAffinity",
+		"requiredDuringSchedulingIgnoredDuringExecution", "nodeSelectorTerms")
+
+	affinities, found, err := jobutils.NestedSlice(obj.Object, nodeSelectorPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(affinities), 1)
+	affinity := affinities[0].(map[string]interface{})
+	matchExpressionObj, ok := affinity["matchExpressions"]
+	assert.Equal(t, ok, true)
+	matchExpressionsSlice := matchExpressionObj.([]interface{})
+
+	id := 0
+	if workload.Spec.Workspace != "" && workload.Spec.Workspace != corev1.NamespaceDefault {
+		matchExpression := matchExpressionsSlice[0].(map[string]interface{})
+		key, ok := matchExpression["key"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, key, v1.WorkspaceIdLabel)
+		values, ok := matchExpression["values"]
+		assert.Equal(t, ok, true)
+		valuesSlice := values.([]interface{})
+		assert.Equal(t, len(valuesSlice), 1)
+		assert.Equal(t, valuesSlice[0].(string), workload.Spec.Workspace)
+		id++
+	}
+
+	for ; id < len(matchExpressionsSlice); id++ {
+		matchExpression := matchExpressionsSlice[id].(map[string]interface{})
+		key, ok := matchExpression["key"]
+		assert.Equal(t, ok, true)
+		val, ok := workload.Spec.CustomerLabels[key.(string)]
+		assert.Equal(t, ok, true)
+		values, ok := matchExpression["values"]
+		assert.Equal(t, ok, true)
+		valuesSlice := values.([]interface{})
+		assert.Equal(t, len(valuesSlice), 1)
+		assert.Equal(t, valuesSlice[0].(string) == val, true)
+	}
+}
+
+func checkPreferredNodeSelectorTerms(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	nodeSelectorPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	nodeSelectorPath = append(nodeSelectorPath, podSpec, "affinity", "nodeAffinity",
+		"preferredDuringSchedulingIgnoredDuringExecution")
+
+	preferenceSlice, found, err := jobutils.NestedSlice(obj.Object, nodeSelectorPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(preferenceSlice), 1)
+	preferenceMap := preferenceSlice[0].(map[string]interface{})
+	preference, ok := preferenceMap["preference"]
+	assert.Equal(t, ok, true)
+	matchExpressionObj, ok := preference.(map[string]interface{})["matchExpressions"]
+	assert.Equal(t, ok, true)
+	matchExpressionsSlice := matchExpressionObj.([]interface{})
+	count := v1.GetWorkloadDispatchCnt(workload)
+	assert.Equal(t, count > 0, true)
+	assert.Equal(t, len(matchExpressionsSlice), 1)
+
+	matchExpression := matchExpressionsSlice[0].(map[string]interface{})
+	key, ok := matchExpression["key"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, key, v1.K8sHostName)
+	values, ok := matchExpression["values"]
+	assert.Equal(t, ok, true)
+	valuesSlice := values.([]interface{})
+	assert.Equal(t, len(valuesSlice), len(workload.Status.Nodes[count-1]))
+	for i, val := range valuesSlice {
+		assert.Equal(t, val.(string) == workload.Status.Nodes[count-1][i], true)
+	}
+}
+
+func checkPodAntiAffinity(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	podAntiAffinityPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	podAntiAffinityPath = append(podAntiAffinityPath, podSpec, "affinity", "podAntiAffinity",
+		"requiredDuringSchedulingIgnoredDuringExecution")
+
+	antiAffinities, found, err := jobutils.NestedSlice(obj.Object, podAntiAffinityPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(antiAffinities), 1)
+
+	antiAffinity := antiAffinities[0].(map[string]interface{})
+	topologyKey, ok := antiAffinity["topologyKey"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, topologyKey, "kubernetes.io/hostname")
+
+	labelSelectorObj, ok := antiAffinity["labelSelector"]
+	assert.Equal(t, ok, true)
+	labelSelector, ok := labelSelectorObj.(map[string]interface{})
+	assert.Equal(t, ok, true)
+	matchLabelsObj, ok := labelSelector["matchLabels"]
+	assert.Equal(t, ok, true)
+	matchLabels, ok := matchLabelsObj.(map[string]interface{})
+	assert.Equal(t, ok, true)
+	assert.Equal(t, matchLabels[v1.WorkloadIdLabel], workload.Name)
+}
+
+func checkImage(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec, id int) {
+	containerPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	containerPath = append(containerPath, podSpec, "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(values) == 0, false)
+	mainContainer, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&values[0])
+	assert.NilError(t, err)
+
+	if id < len(workload.Spec.Images) {
+		image, found, err := jobutils.NestedString(mainContainer, []string{"image"})
+		assert.NilError(t, err)
+		assert.Equal(t, found, true)
+		assert.Equal(t, image, workload.Spec.Images[id])
+	}
+}
+
+func checkHostNetwork(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec, id int) {
+	path := resourceSpec.TemplatePath()
+	path = append(path, getPodSpec(workload), "hostNetwork")
+
+	isHostNetWork, found, err := jobutils.NestedBool(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, isHostNetWork, commonworkload.IsEnabledHostNetwork(workload, id))
+}
+
+func checkHostPid(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	path := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	path = append(path, getPodSpec(workload), "hostPID")
+
+	resp, found, err := jobutils.NestedBool(obj.Object, path)
+	assert.NilError(t, err)
+	if v1.GetOpsJobType(workload) == string(v1.OpsJobPreflightType) {
+		assert.Equal(t, found, true)
+		assert.Equal(t, resp, true)
+	} else {
+		assert.Equal(t, found, false)
+		assert.Equal(t, resp, false)
+	}
+}
+
+func checkLabels(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec, id int) {
+	rootPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	path := append(rootPath, "metadata", "labels")
+
+	labels, found, err := jobutils.NestedMap(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, labels[v1.K8sObjectIdLabel].(string), workload.Name)
+
+	path = append(rootPath, "metadata", "annotations")
+	annotations, found, err := jobutils.NestedMap(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, annotations[v1.UserNameAnnotation].(string), v1.GetUserName(workload))
+	assert.Equal(t, annotations["key"].(string), "val")
+	assert.Equal(t, annotations[v1.ResourceIdAnnotation].(string), strconv.Itoa(id))
+}
+
+func checkSelector(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload) {
+	path := []string{getPodSpec(workload), "selector", "matchLabels"}
+	labels, found, err := jobutils.NestedMap(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, labels[v1.K8sObjectIdLabel].(string), workload.Name)
+}
+
+func checkStrategy(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload) {
+	path := []string{getPodSpec(workload), "strategy", "rollingUpdate"}
+	labels, found, err := jobutils.NestedMap(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, labels["maxSurge"].(string), workload.Spec.Service.Extends["maxSurge"])
+	assert.Equal(t, labels["maxUnavailable"].(string), workload.Spec.Service.Extends["maxUnavailable"])
+}
+
+func checkTolerations(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	path := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	path = append(path, getPodSpec(workload), "tolerations")
+
+	tolerations, found, err := jobutils.NestedSlice(obj.Object, path)
+	assert.NilError(t, err)
+	if workload.Spec.IsTolerateAll {
+		assert.Equal(t, found, true)
+		assert.Equal(t, len(tolerations), 1)
+		toleration := tolerations[0].(map[string]interface{})
+		assert.Equal(t, len(toleration), 1)
+		op, ok := toleration["operator"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, op, "Exists")
+	} else if v1.IsRetryingOnOriginal(workload) {
+		assert.Equal(t, found, true)
+		assert.Equal(t, len(tolerations), 1)
+		toleration := tolerations[0].(map[string]interface{})
+		assert.Equal(t, len(toleration), 3)
+		key, ok := toleration["key"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, key, commonfaults.GenerateTaintKey(v1.StickyNodesMonitorId))
+		op, ok := toleration["operator"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, op, "Equal")
+		val, ok := toleration["value"]
+		assert.Equal(t, ok, true)
+		assert.Equal(t, val, workload.Name)
+	} else {
+		assert.Equal(t, found, false)
+	}
+}
+
+func checkPriorityClass(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	path := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	path = append(path, getPodSpec(workload), "priorityClassName")
+	priorityClassName, found, err := jobutils.NestedString(obj.Object, path)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, priorityClassName, commonworkload.GeneratePriorityClass(workload))
+}
+
+func checkSecurityContext(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, template *v1.ResourceSpec) {
+	containerPath := append(template.PrePaths, template.TemplatePaths...)
+	containerPath = append(containerPath, getPodSpec(workload), "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(values) == 0, false)
+	mainContainer, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&values[0])
+	assert.NilError(t, err)
+
+	securityContext, found, err := jobutils.NestedMap(mainContainer, []string{"securityContext"})
+	assert.NilError(t, err)
+	privileged, ok := securityContext["privileged"]
+	if v1.GetOpsJobType(workload) == string(v1.OpsJobPreflightType) || commonworkload.IsCICD(workload) {
+		assert.Equal(t, ok, true)
+		assert.Equal(t, privileged.(bool), true)
+		_, ok := securityContext["capabilities"]
+		assert.Equal(t, ok, false)
+	} else {
+		assert.Equal(t, ok, false)
+		obj2, ok := securityContext["capabilities"]
+		assert.Equal(t, ok, true)
+		capabilities, ok := obj2.(map[string]interface{})
+		assert.Equal(t, ok, true)
+		obj2, ok = capabilities["add"]
+		assert.Equal(t, ok, true)
+		add, ok := obj2.([]interface{})
+		assert.Equal(t, len(add) > 0, true)
+	}
+}
+
+func checkImageSecrets(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) {
+	secretPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	secretPath = append(secretPath, getPodSpec(workload), "imagePullSecrets")
+
+	secrets, found, err := jobutils.NestedSlice(obj.Object, secretPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(secrets), 1)
+
+	secret := secrets[0]
+	assert.Equal(t, secret != nil, true)
+	name, ok := secret.(map[string]interface{})["name"]
+	assert.Equal(t, ok, true)
+	assert.Equal(t, name, "test-image")
+}
+
+func getEnvs(t *testing.T, obj *unstructured.Unstructured, workload *v1.Workload, resourceSpec *v1.ResourceSpec) []interface{} {
+	containerPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	podSpec := getPodSpec(workload)
+	containerPath = append(containerPath, podSpec, "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	assert.Equal(t, len(values) == 0, false)
+
+	mainContainer, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&values[0])
+	assert.NilError(t, err)
+	envs, found, err := jobutils.NestedSlice(mainContainer, []string{"env"})
+	assert.NilError(t, err)
+	assert.Equal(t, found, true)
+	return envs
+}
+
+func getContainer(obj *unstructured.Unstructured, name string, workload *v1.Workload, resourceSpec *v1.ResourceSpec) map[string]interface{} {
+	containerPath := append(resourceSpec.PrePaths, resourceSpec.TemplatePaths...)
+	containerPath = append(containerPath, getPodSpec(workload), "containers")
+
+	values, found, err := jobutils.NestedSlice(obj.Object, containerPath)
+	if err != nil || !found {
+		return nil
+	}
+
+	for _, val := range values {
+		container, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&val)
+		if err != nil {
+			return nil
+		}
+		_, ok := container["name"]
+		if ok {
+			if container["name"] == name {
+				return container
+			}
+		}
+	}
+	return nil
+}
+
+func TestModifyPodAntiAffinity(t *testing.T) {
+	tests := []struct {
+		name           string
+		existingTerms  []interface{}
+		workloadName   string
+		expectedCount  int
+		expectedLabels map[string]interface{}
+	}{
+		{
+			name:          "add anti-affinity to empty object",
+			existingTerms: nil,
+			workloadName:  "test-workload",
+			expectedCount: 1,
+			expectedLabels: map[string]interface{}{
+				v1.WorkloadIdLabel: "test-workload",
+			},
+		},
+		{
+			name: "append anti-affinity to existing terms",
+			existingTerms: []interface{}{
+				map[string]interface{}{
+					"labelSelector": map[string]interface{}{
+						"matchLabels": map[string]interface{}{
+							"existing-label": "existing-value",
+						},
+					},
+					"topologyKey": "kubernetes.io/hostname",
+				},
+			},
+			workloadName:  "new-workload",
+			expectedCount: 2,
+			expectedLabels: map[string]interface{}{
+				v1.WorkloadIdLabel: "new-workload",
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{
+				Object: map[string]interface{}{},
+			}
+			path := []string{"spec", "affinity", "podAntiAffinity", "requiredDuringSchedulingIgnoredDuringExecution"}
+
+			if tt.existingTerms != nil {
+				err := unstructured.SetNestedSlice(obj.Object, tt.existingTerms, path...)
+				assert.NilError(t, err)
+			}
+
+			workload := &v1.Workload{}
+			workload.Name = tt.workloadName
+
+			err := modifyPodAntiAffinity(obj, workload, path)
+			assert.NilError(t, err)
+
+			terms, found, err := jobutils.NestedSlice(obj.Object, path)
+			assert.NilError(t, err)
+			assert.Equal(t, found, true)
+			assert.Equal(t, len(terms), tt.expectedCount)
+
+			// Check the last term (newly added)
+			lastTerm := terms[len(terms)-1].(map[string]interface{})
+			topologyKey, ok := lastTerm["topologyKey"]
+			assert.Equal(t, ok, true)
+			assert.Equal(t, topologyKey, "kubernetes.io/hostname")
+
+			labelSelector, ok := lastTerm["labelSelector"].(map[string]interface{})
+			assert.Equal(t, ok, true)
+			matchLabels, ok := labelSelector["matchLabels"].(map[string]interface{})
+			assert.Equal(t, ok, true)
+			assert.Equal(t, matchLabels[v1.WorkloadIdLabel], tt.expectedLabels[v1.WorkloadIdLabel])
+		})
+	}
+}
+
+func TestModifyServiceAccountName(t *testing.T) {
+	tests := []struct {
+		name        string
+		opsJobType  string
+		expectedSA  string
+		shouldBeSet bool
+	}{
+		{
+			name:        "CD job should set primus-safe service account",
+			opsJobType:  string(v1.OpsJobCDType),
+			expectedSA:  common.PrimusSafeName,
+			shouldBeSet: true,
+		},
+		{
+			name:        "Preflight job should not set service account",
+			opsJobType:  string(v1.OpsJobPreflightType),
+			shouldBeSet: false,
+		},
+		{
+			name:        "Empty ops job type should not set service account",
+			opsJobType:  "",
+			shouldBeSet: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"spec": map[string]interface{}{
+						"template": map[string]interface{}{
+							"spec": map[string]interface{}{},
+						},
+					},
+				},
+			}
+
+			workload := &v1.Workload{}
+			if tt.opsJobType != "" {
+				workload.Labels = map[string]string{
+					v1.OpsJobTypeLabel: tt.opsJobType,
+				}
+			}
+
+			path := []string{"spec", "template", "spec", "serviceAccountName"}
+			err := modifyServiceAccountName(obj, workload, path)
+			assert.NilError(t, err)
+
+			sa, found, err := unstructured.NestedString(obj.Object, path...)
+			assert.NilError(t, err)
+
+			if tt.shouldBeSet {
+				assert.Equal(t, found, true)
+				assert.Equal(t, sa, tt.expectedSA)
+			} else {
+				assert.Equal(t, found, false)
+			}
+		})
+	}
+}
+
+func TestModifyHostPid(t *testing.T) {
+	tests := []struct {
+		name          string
+		opsJobType    string
+		expectHostPID bool
+		expectHostIPC bool
+	}{
+		{
+			name:          "Privileged job should set hostPID and hostIPC",
+			opsJobType:    string(v1.OpsJobPreflightType),
+			expectHostPID: true,
+			expectHostIPC: true,
+		},
+		{
+			name:          "None-Privileged job type should not set hostPID and hostIPC",
+			opsJobType:    "",
+			expectHostPID: false,
+			expectHostIPC: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			obj := &unstructured.Unstructured{
+				Object: map[string]interface{}{
+					"spec": map[string]interface{}{
+						"template": map[string]interface{}{
+							"spec": map[string]interface{}{},
+						},
+					},
+				},
+			}
+
+			workload := &v1.Workload{}
+			if tt.opsJobType != "" {
+				workload.Labels = map[string]string{
+					v1.OpsJobTypeLabel: tt.opsJobType,
+				}
+				if tt.opsJobType == string(v1.OpsJobPreflightType) {
+					v1.SetAnnotation(workload, v1.WorkloadPrivilegedAnnotation, v1.TrueStr)
+				}
+			}
+
+			templatePath := []string{"spec", "template"}
+			err := modifyHostPid(obj, workload, templatePath)
+			assert.NilError(t, err)
+
+			hostPID, foundPID, _ := jobutils.NestedBool(obj.Object, []string{"spec", "template", "spec", "hostPID"})
+			hostIPC, foundIPC, _ := jobutils.NestedBool(obj.Object, []string{"spec", "template", "spec", "hostIPC"})
+			if tt.expectHostPID {
+				assert.Equal(t, foundPID, true)
+				assert.Equal(t, hostPID, true)
+			} else {
+				assert.Equal(t, foundPID, false)
+			}
+
+			if tt.expectHostIPC {
+				assert.Equal(t, foundIPC, true)
+				assert.Equal(t, hostIPC, true)
+			} else {
+				assert.Equal(t, foundIPC, false)
+			}
+		})
+	}
+}
+
+// buildFakeDGD constructs the unstructured DGD object the dispatcher's generic
+// flow would produce: spec.services holds numRoles role-agnostic slots
+// (role0..role(numRoles-1)), each carrying a placeholder pod template with a
+// container named "main" containing one preexisting NCCL env var and a
+// launcher-style command mimicking what buildCommands produces in production
+// (`/bin/sh -c "exec /bin/sh /shared-data/launcher.sh <base64>"`). Real
+// dispatcher runs would also leave a placeholder componentType=worker; tests
+// rely on normalizeDynamoDGD to overwrite it per role.
+func buildFakeDGD(numRoles int) *unstructured.Unstructured {
+	services := map[string]interface{}{}
+	for i := 0; i < numRoles; i++ {
+		services["role"+strconv.Itoa(i)] = map[string]interface{}{
+			"componentType":    "worker",
+			"subComponentType": nil,
+			"replicas":         int64(1),
+			"extraPodSpec": map[string]interface{}{
+				"containers": []interface{}{
+					map[string]interface{}{
+						"name":    "main",
+						"image":   "test-image:latest",
+						"command": buildLauncherCommand(defaultRoleEntry(i)),
+						"env": []interface{}{
+							map[string]interface{}{
+								"name":  "NCCL_SOCKET_IFNAME",
+								"value": "eno0",
+							},
+						},
+					},
+				},
+			},
+		}
+	}
+	return &unstructured.Unstructured{
+		Object: map[string]interface{}{
+			"apiVersion": "nvidia.com/v1alpha1",
+			"kind":       "DynamoGraphDeployment",
+			"metadata":   map[string]interface{}{"name": "test-dgd"},
+			"spec": map[string]interface{}{
+				"backendFramework": "sglang",
+				"services":         services,
+			},
+		},
+	}
+}
+
+// defaultRoleEntry returns the placeholder sglang entry script used by
+// buildFakeDGD for slot index `i`. role0 mirrors the dynamo frontend and the
+// remaining roles mirror dynamo.sglang worker entries. The strings are only
+// used to verify the dispatcher's launcher-payload rewrite leaves user args
+// intact while appending disaggregation flags where appropriate.
+func defaultRoleEntry(i int) string {
+	if i == 0 {
+		return "python3 -m dynamo.frontend --http-port 8000"
+	}
+	return "python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1"
+}
+
+// buildLauncherCommand wraps `entry` exactly like dispatcher.buildCommands +
+// buildEntryPoint produce for non-CICD launcher workloads:
+// ["/bin/sh","-c","exec /bin/sh /shared-data/launcher.sh <base64(entry)>"].
+func buildLauncherCommand(entry string) []interface{} {
+	payload := stringutil.Base64Encode(entry)
+	return []interface{}{
+		"/bin/sh",
+		"-c",
+		"exec " + Launcher + " " + payload,
+	}
+}
+
+// decodeLauncherEntry decodes the base64 launcher payload from a container's
+// command slice and returns the original sglang entry string. Returns an
+// empty string if cmd is not launcher-shaped.
+func decodeLauncherEntry(cmd []interface{}) string {
+	if len(cmd) < 3 {
+		return ""
+	}
+	s, _ := cmd[2].(string)
+	const marker = "/shared-data/launcher.sh"
+	idx := strings.Index(s, marker)
+	if idx < 0 {
+		return ""
+	}
+	return stringutil.Base64Decode(strings.TrimSpace(s[idx+len(marker):]))
+}
+
+// mainContainerCommand pulls the command slice from the rewritten
+// extraPodSpec.mainContainer at the given service key.
+func mainContainerCommand(t *testing.T, obj *unstructured.Unstructured, svcKey string) []interface{} {
+	t.Helper()
+	main := getDynamoMainContainer(t, obj, svcKey)
+	cmd, _ := main["command"].([]interface{})
+	return cmd
+}
+
+// setFakeDGDCommand replaces the launcher payload on the "main" container of
+// the given slot. Mutates obj.Object directly because the test fixture
+// pre-conversion still keeps "main" inside extraPodSpec.containers and
+// jobutils.NestedMap returns deep copies that would not propagate back.
+func setFakeDGDCommand(t *testing.T, obj *unstructured.Unstructured, svcKey, entry string) {
+	t.Helper()
+	spec, ok := obj.Object["spec"].(map[string]interface{})
+	assert.Equal(t, ok, true, "spec must be a map")
+	services, ok := spec["services"].(map[string]interface{})
+	assert.Equal(t, ok, true, "spec.services must be a map")
+	slot, ok := services[svcKey].(map[string]interface{})
+	assert.Equal(t, ok, true, "service %s must be a map", svcKey)
+	extra, ok := slot["extraPodSpec"].(map[string]interface{})
+	assert.Equal(t, ok, true, "extraPodSpec must be a map")
+	containers, ok := extra["containers"].([]interface{})
+	assert.Equal(t, ok, true, "extraPodSpec.containers must be a slice")
+	for _, c := range containers {
+		m, ok := c.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, _ := m["name"].(string); name == "main" {
+			m["command"] = buildLauncherCommand(entry)
+			return
+		}
+	}
+	t.Fatalf("main container not found in slot %s", svcKey)
+}
+
+// buildDynamoTestWorkload constructs a minimal SaFE Workload typed as
+// DynamoDeployment with the given comma-separated service-roles. extra
+// annotations (e.g. multinode-roles=worker) are merged in. Callers that need a
+// non-default node/replica count set Resources[i].Replica after construction.
+func buildDynamoTestWorkload(roles string, extraAnnotations map[string]string) *v1.Workload {
+	annotations := map[string]string{
+		v1.DynamoServiceRolesAnnotation: roles,
+	}
+	for k, v := range extraAnnotations {
+		annotations[k] = v
+	}
+	// Resources count must equal the number of roles; values are placeholders
+	// since normalizeDynamoDGD only reads annotation and len(Resources).
+	roleList := []string{}
+	for _, r := range splitNonEmpty(roles, ",") {
+		roleList = append(roleList, r)
+	}
+	resources := make([]v1.WorkloadResource, len(roleList))
+	for i := range resources {
+		resources[i] = v1.WorkloadResource{Replica: 1, CPU: "1", Memory: "1Gi"}
+	}
+	return &v1.Workload{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "test-dgd",
+			Annotations: annotations,
+		},
+		Spec: v1.WorkloadSpec{
+			GroupVersionKind: v1.GroupVersionKind{
+				Kind:    common.DynamoDeploymentKind,
+				Version: common.DefaultVersion,
+			},
+			Resources: resources,
+		},
+	}
+}
+
+// splitNonEmpty splits sep-delimited strings and drops empty fragments.
+func splitNonEmpty(s, sep string) []string {
+	out := []string{}
+	for _, p := range splitS(s, sep) {
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func splitS(s, sep string) []string {
+	if s == "" {
+		return nil
+	}
+	parts := []string{}
+	cur := ""
+	for _, c := range s {
+		if string(c) == sep {
+			parts = append(parts, cur)
+			cur = ""
+			continue
+		}
+		cur += string(c)
+	}
+	parts = append(parts, cur)
+	return parts
+}
+
+// getDynamoService retrieves the rewritten DGD service map at
+// spec.services[key]; fails the test if the key is missing.
+func getDynamoService(t *testing.T, obj *unstructured.Unstructured, key string) map[string]interface{} {
+	t.Helper()
+	svc, found, err := jobutils.NestedMap(obj.Object, []string{"spec", "services", key})
+	assert.NilError(t, err)
+	assert.Equal(t, found, true, "service %s should be present", key)
+	return svc
+}
+
+// getDynamoMainContainer returns the rewritten extraPodSpec.mainContainer for
+// the given service key. Verifies the conversion from containers[0] also
+// removed the original containers entry (or kept only sidecars).
+func getDynamoMainContainer(t *testing.T, obj *unstructured.Unstructured, svcKey string) map[string]interface{} {
+	t.Helper()
+	main, found, err := jobutils.NestedMap(obj.Object,
+		[]string{"spec", "services", svcKey, "extraPodSpec", "mainContainer"})
+	assert.NilError(t, err)
+	assert.Equal(t, found, true, "service %s mainContainer should exist", svcKey)
+	return main
+}
+
+// TestNormalizeDynamoDGD_AggregatedMinimal covers the 2-resource shape
+// `[Frontend, Worker]` produced by the default annotation inference. Asserts
+// slot keys remain role0/role1 (NOT renamed — dispatcher reconcile relies
+// on stable map keys), serviceName field tags the role, componentType is
+// set, mainContainer conversion happens.
+func TestNormalizeDynamoDGD_AggregatedMinimal(t *testing.T) {
+	obj := buildFakeDGD(2)
+	workload := buildDynamoTestWorkload("frontend,worker", nil)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	services, _, err := jobutils.NestedMap(obj.Object, []string{"spec", "services"})
+	assert.NilError(t, err)
+	assert.Equal(t, len(services), 2, "should have exactly role0 + role1")
+	_, hasRole0 := services["role0"]
+	assert.Equal(t, hasRole0, true, "role0 slot key must be preserved")
+	_, hasRole1 := services["role1"]
+	assert.Equal(t, hasRole1, true, "role1 slot key must be preserved")
+
+	fe := getDynamoService(t, obj, "role0")
+	assert.Equal(t, fe["componentType"], "Frontend")
+	assert.Equal(t, fe["serviceName"], "Frontend")
+	_, hasSubComp := fe["subComponentType"]
+	assert.Equal(t, hasSubComp, false, "Frontend must not have subComponentType")
+
+	feMain := getDynamoMainContainer(t, obj, "role0")
+	assert.Equal(t, feMain["name"], "main")
+	feExtra := fe["extraPodSpec"].(map[string]interface{})
+	_, hasContainers := feExtra["containers"]
+	assert.Equal(t, hasContainers, false, "containers should be removed after mainContainer conversion")
+
+	wk := getDynamoService(t, obj, "role1")
+	assert.Equal(t, wk["componentType"], "Main")
+	assert.Equal(t, wk["serviceName"], "Worker")
+	_, hasSubCompWk := wk["subComponentType"]
+	assert.Equal(t, hasSubCompWk, false, "Worker must not have subComponentType")
+
+	// Aggregated worker keeps its user-supplied entry verbatim; the
+	// dispatcher must NOT inject sglang disaggregation flags here.
+	wkEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, strings.Contains(wkEntry, "--disaggregation-mode"), false,
+		"aggregated worker entry must not carry --disaggregation-mode")
+	assert.Equal(t, strings.Contains(wkEntry, "--disaggregation-transfer-backend"), false,
+		"aggregated worker entry must not carry --disaggregation-transfer-backend")
+}
+
+// TestNormalizeDynamoDGD_DisaggMinimal covers `[Frontend, PrefillWorker,
+// DecodeWorker]` and verifies subComponentType + sglang disagg envs land on
+// the right services with the right bootstrap port and transfer backend.
+func TestNormalizeDynamoDGD_DisaggMinimal(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode", nil)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	pf := getDynamoService(t, obj, "role1")
+	assert.Equal(t, pf["componentType"], "Main")
+	assert.Equal(t, pf["subComponentType"], "prefill")
+	assert.Equal(t, pf["serviceName"], "PrefillWorker")
+
+	// Prefill entry gets sglang disaggregation flags appended after the
+	// user-supplied entry. dynamo.sglang parses argparse, not env vars, so
+	// flags must reach the command line.
+	pfEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, strings.HasPrefix(pfEntry,
+		"python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1"), true,
+		"user entry must be preserved at the head of the command")
+	assert.Equal(t, strings.Contains(pfEntry, "--disaggregation-mode prefill"), true)
+	assert.Equal(t, strings.Contains(pfEntry,
+		"--disaggregation-transfer-backend "+common.DynamoKVBackendNixl), true)
+	assert.Equal(t, strings.Contains(pfEntry,
+		"--disaggregation-bootstrap-port "+strconv.Itoa(common.DynamoBootstrapPort)), true)
+
+	dec := getDynamoService(t, obj, "role2")
+	assert.Equal(t, dec["componentType"], "Main")
+	assert.Equal(t, dec["subComponentType"], "decode")
+	assert.Equal(t, dec["serviceName"], "DecodeWorker")
+
+	decEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role2"))
+	assert.Equal(t, strings.Contains(decEntry, "--disaggregation-mode decode"), true)
+	assert.Equal(t, strings.Contains(decEntry,
+		"--disaggregation-transfer-backend "+common.DynamoKVBackendNixl), true)
+
+	// Frontend in disagg mode is still a normal Frontend (no disagg flags).
+	feEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role0"))
+	assert.Equal(t, strings.Contains(feEntry, "--disaggregation-mode"), false)
+}
+
+// TestNormalizeDynamoDGD_DisaggIdempotent verifies per-flag dedup: the user
+// declared --disaggregation-mode and --disaggregation-bootstrap-port but left
+// --disaggregation-transfer-backend out. The normalizer must keep the two
+// user values verbatim and inject only the missing transfer-backend flag.
+// dynamo.sglang's argparse rejects duplicated --disaggregation-* args, so
+// duplication would crash the worker on startup.
+func TestNormalizeDynamoDGD_DisaggIdempotent(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode", nil)
+
+	userEntry := "python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1 " +
+		"--disaggregation-mode prefill --disaggregation-bootstrap-port 9999"
+	setFakeDGDCommand(t, obj, "role1", userEntry)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	pfEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, strings.Contains(pfEntry, "--disaggregation-mode prefill"), true,
+		"user-supplied --disaggregation-mode value must be preserved")
+	assert.Equal(t, strings.Contains(pfEntry, "--disaggregation-bootstrap-port 9999"), true,
+		"user-supplied --disaggregation-bootstrap-port value must be preserved")
+	assert.Equal(t, strings.Contains(pfEntry,
+		"--disaggregation-transfer-backend "+common.DynamoKVBackendNixl), true,
+		"missing --disaggregation-transfer-backend must be injected with the default backend")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-mode"), 1,
+		"dispatcher must not append a second --disaggregation-mode flag")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-bootstrap-port"), 1,
+		"dispatcher must not append a second --disaggregation-bootstrap-port flag")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-transfer-backend"), 1,
+		"dispatcher must not append a second --disaggregation-transfer-backend flag")
+}
+
+// TestNormalizeDynamoDGD_DisaggDedupeOnlyTransferBackend verifies that if the
+// user supplied only --disaggregation-transfer-backend (non-default value),
+// the dispatcher keeps that value verbatim and injects only the missing
+// --disaggregation-mode and --disaggregation-bootstrap-port. Without per-flag
+// dedup, the dispatcher would re-append --disaggregation-transfer-backend
+// nixl, producing a duplicate that crashes dynamo.sglang's argparse.
+func TestNormalizeDynamoDGD_DisaggDedupeOnlyTransferBackend(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode", nil)
+
+	userEntry := "python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1 " +
+		"--disaggregation-transfer-backend " + common.DynamoKVBackendMooncake
+	setFakeDGDCommand(t, obj, "role1", userEntry)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	pfEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-transfer-backend"), 1,
+		"dispatcher must not append a second --disaggregation-transfer-backend flag")
+	assert.Equal(t, strings.Contains(pfEntry,
+		"--disaggregation-transfer-backend "+common.DynamoKVBackendMooncake), true,
+		"user-supplied --disaggregation-transfer-backend value must be preserved")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-mode"), 1,
+		"missing --disaggregation-mode must be injected exactly once")
+	assert.Equal(t, strings.Contains(pfEntry, "--disaggregation-mode prefill"), true,
+		"injected --disaggregation-mode must match the role (prefill)")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-bootstrap-port"), 1,
+		"missing --disaggregation-bootstrap-port must be injected exactly once")
+}
+
+// TestNormalizeDynamoDGD_DisaggDedupeOnlyBootstrapPort verifies that if the
+// user supplied only --disaggregation-bootstrap-port (non-default value),
+// the dispatcher keeps that value verbatim and injects only the missing
+// --disaggregation-mode and --disaggregation-transfer-backend. Without
+// per-flag dedup the dispatcher would re-append --disaggregation-bootstrap-port
+// with the SaFE convention port and crash dynamo.sglang's argparse.
+func TestNormalizeDynamoDGD_DisaggDedupeOnlyBootstrapPort(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode", nil)
+
+	const userPort = "7777"
+	userEntry := "python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1 " +
+		"--disaggregation-bootstrap-port " + userPort
+	setFakeDGDCommand(t, obj, "role2", userEntry)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	decEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role2"))
+	assert.Equal(t, strings.Count(decEntry, "--disaggregation-bootstrap-port"), 1,
+		"dispatcher must not append a second --disaggregation-bootstrap-port flag")
+	assert.Equal(t, strings.Contains(decEntry, "--disaggregation-bootstrap-port "+userPort), true,
+		"user-supplied --disaggregation-bootstrap-port value must be preserved")
+	assert.Equal(t, strings.Count(decEntry, "--disaggregation-mode"), 1,
+		"missing --disaggregation-mode must be injected exactly once")
+	assert.Equal(t, strings.Contains(decEntry, "--disaggregation-mode decode"), true,
+		"injected --disaggregation-mode must match the role (decode)")
+	assert.Equal(t, strings.Count(decEntry, "--disaggregation-transfer-backend"), 1,
+		"missing --disaggregation-transfer-backend must be injected exactly once")
+}
+
+// TestNormalizeDynamoDGD_DisaggDedupeAllUserProvided verifies the fully-
+// overridden case: the user declared all three disagg flags. The dispatcher
+// must not append anything (every flag count stays at 1, every user value
+// is preserved verbatim).
+func TestNormalizeDynamoDGD_DisaggDedupeAllUserProvided(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode", nil)
+
+	userEntry := "python3 -m dynamo.sglang --model-path /tmp/m --tp-size 1 " +
+		"--disaggregation-mode prefill " +
+		"--disaggregation-transfer-backend " + common.DynamoKVBackendMooncake + " " +
+		"--disaggregation-bootstrap-port 5555"
+	setFakeDGDCommand(t, obj, "role1", userEntry)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	pfEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, pfEntry, userEntry,
+		"every disagg flag is user-supplied; dispatcher must not append anything")
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-mode"), 1)
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-transfer-backend"), 1)
+	assert.Equal(t, strings.Count(pfEntry, "--disaggregation-bootstrap-port"), 1)
+}
+
+// TestNormalizeDynamoDGD_DisaggWithPlanner verifies the 4-resource shape
+// `[Frontend, PrefillWorker, DecodeWorker, Planner]` and asserts the planner
+// service gets componentType=Planner without disagg env contamination.
+func TestNormalizeDynamoDGD_DisaggWithPlanner(t *testing.T) {
+	obj := buildFakeDGD(4)
+	workload := buildDynamoTestWorkload("frontend,prefill,decode,planner", nil)
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	services, _, err := jobutils.NestedMap(obj.Object, []string{"spec", "services"})
+	assert.NilError(t, err)
+	assert.Equal(t, len(services), 4)
+
+	plan := getDynamoService(t, obj, "role3")
+	assert.Equal(t, plan["componentType"], "Planner")
+	assert.Equal(t, plan["serviceName"], "Planner")
+	_, hasSubComp := plan["subComponentType"]
+	assert.Equal(t, hasSubComp, false)
+
+	planEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role3"))
+	assert.Equal(t, strings.Contains(planEntry, "--disaggregation-mode"), false,
+		"planner entry must not carry --disaggregation-mode")
+
+	// Disagg pair still in place.
+	pf := getDynamoService(t, obj, "role1")
+	assert.Equal(t, pf["subComponentType"], "prefill")
+	assert.Equal(t, pf["serviceName"], "PrefillWorker")
+	dec := getDynamoService(t, obj, "role2")
+	assert.Equal(t, dec["subComponentType"], "decode")
+	assert.Equal(t, dec["serviceName"], "DecodeWorker")
+}
+
+// TestNormalizeDynamoDGD_MultiNodeTP verifies that a role listed in
+// multinode-roles is lifted to LeaderWorkerSet topology: node count comes from
+// Resources[i].Replica (numberOfNodes), replicas is forced to 1, and the
+// sglang multi-node flags are injected. Roles not listed stay single-node.
+func TestNormalizeDynamoDGD_MultiNodeTP(t *testing.T) {
+	obj := buildFakeDGD(3)
+	workload := buildDynamoTestWorkload(
+		"frontend,prefill,decode",
+		map[string]string{
+			v1.DynamoMultinodeRolesAnnotation: "prefill",
+		},
+	)
+	// prefill (index 1) is multinode: its Replica is the node count.
+	workload.Spec.Resources[1].Replica = 2
+
+	err := normalizeDynamoDGD(obj, workload)
+	assert.NilError(t, err)
+
+	pf := getDynamoService(t, obj, "role1")
+	assert.Equal(t, pf["serviceName"], "PrefillWorker")
+	mn, ok := pf["multinode"].(map[string]interface{})
+	assert.Equal(t, ok, true, "PrefillWorker should have multinode block")
+	assert.Equal(t, mn["numberOfNodes"], int64(2))
+	assert.Equal(t, pf["replicas"], int64(1),
+		"multinode role must force replicas=1 (one LWS group; node count in multinode)")
+	pfEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role1"))
+	assert.Equal(t, strings.Contains(pfEntry, "--nnodes 2"), true,
+		"prefill multinode entry must carry --nnodes 2")
+	assert.Equal(t, strings.Contains(pfEntry, "--node-rank $LWS_WORKER_INDEX"), true,
+		"prefill multinode entry must carry --node-rank $LWS_WORKER_INDEX")
+	assert.Equal(t, strings.Contains(pfEntry, "--dist-init-addr $LWS_LEADER_ADDRESS:5000"), true,
+		"prefill multinode entry must carry --dist-init-addr $LWS_LEADER_ADDRESS:5000")
+
+	dec := getDynamoService(t, obj, "role2")
+	assert.Equal(t, dec["serviceName"], "DecodeWorker")
+	_, hasMn := dec["multinode"]
+	assert.Equal(t, hasMn, false, "DecodeWorker must remain single-node (not in multinode-roles)")
+	decEntry := decodeLauncherEntry(mainContainerCommand(t, obj, "role2"))
+	assert.Equal(t, strings.Contains(decEntry, "--nnodes"), false,
+		"decode must not get multinode flags")
+
+	fe := getDynamoService(t, obj, "role0")
+	assert.Equal(t, fe["serviceName"], "Frontend")
+	_, hasMnFe := fe["multinode"]
+	assert.Equal(t, hasMnFe, false, "Frontend must remain single-node")
+}
+
+// TestBuildServiceSelector_DynamoUsesOperatorLabels verifies the dynamo
+// special-case: K8s Service for a DynamoDeployment workload must select
+// pods via nvidia.com/dynamo-graph-deployment-name (set by the Dynamo
+// Operator) plus dynamo-component-type=Frontend to avoid routing user HTTP
+// traffic to Worker / Planner pods.
+func TestBuildServiceSelector_DynamoUsesOperatorLabels(t *testing.T) {
+	workload := buildDynamoTestWorkload("frontend,worker", nil)
+	specService := &v1.Service{Port: 8000}
+
+	selector := buildServiceSelector(workload, specService)
+
+	assert.Equal(t, selector[common.DynamoOperatorGraphDeploymentNameLabel], "test-dgd",
+		"DGD pods select by nvidia.com/dynamo-graph-deployment-name=<workload name>")
+	assert.Equal(t, selector[common.DynamoOperatorComponentTypeLabel], "Frontend",
+		"only Frontend exposes the user HTTP port; other components must not be matched")
+	_, hasK8sObjectId := selector[v1.K8sObjectIdLabel]
+	assert.Equal(t, hasK8sObjectId, false,
+		"primus-safe.k8s.object.id is on the DGD CR, not the pods — must not be in the selector")
+}
+
+// TestBuildServiceSelector_NonDynamoKeepsK8sObjectIdLabel verifies the
+// non-dynamo path is unchanged: pods inherit primus-safe.k8s.object.id from
+// the dispatcher-managed template and the Service targets them by name.
+func TestBuildServiceSelector_NonDynamoKeepsK8sObjectIdLabel(t *testing.T) {
+	workload := &v1.Workload{
+		ObjectMeta: metav1.ObjectMeta{Name: "pyt-job-1"},
+		Spec: v1.WorkloadSpec{
+			GroupVersionKind: v1.GroupVersionKind{Kind: common.PytorchJobKind, Version: common.DefaultVersion},
+		},
+	}
+	specService := &v1.Service{
+		Port: 8000,
+		ExtraSelectors: map[string]string{
+			"example.org/pytorch-role": "master",
+		},
+	}
+
+	selector := buildServiceSelector(workload, specService)
+
+	assert.Equal(t, selector[v1.K8sObjectIdLabel], "pyt-job-1",
+		"non-dynamo path keeps the SaFE-managed K8sObjectIdLabel selector")
+	assert.Equal(t, selector["example.org/pytorch-role"], "master",
+		"ExtraSelectors merge through to the final selector")
+	_, hasDgdLabel := selector[common.DynamoOperatorGraphDeploymentNameLabel]
+	assert.Equal(t, hasDgdLabel, false,
+		"non-dynamo workloads must not get the dynamo-operator selector")
+}
+
+// --- merged from dispatcher_help_build_test.go ---
+
+func TestEntrypointsEqual(t *testing.T) {
+	assert.Equal(t, entrypointsEqual("same", "same"), true)
+	assert.Equal(t, entrypointsEqual("a", "b"), false)
+}
+
+func TestBuildObjectLabels(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{
+		Name:   "w",
+		Labels: map[string]string{"team": "x", v1.PrimusSafePrefix + "internal": "skip"},
+	}}
+	labels := buildObjectLabels(w)
+	// User labels are carried, SaFE-internal labels are filtered out.
+	assert.Equal(t, labels["team"], "x")
+	_, hasInternal := labels[v1.PrimusSafePrefix+"internal"]
+	assert.Equal(t, hasInternal, false)
+}
+
+func TestBuildObjectLabelsCarriesWorkloadUIDForAllJobKinds(t *testing.T) {
+	pyTorch := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "train", UID: types.UID("safe-workload-uid")}}
+	pyTorch.Spec.GroupVersionKind.Kind = common.PytorchJobKind
+	labels := buildObjectLabels(pyTorch)
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
+	assert.Equal(t, labels[v1.WorkloadIdLabel], "train")
+	assert.Equal(t, labels[v1.WorkloadDispatchCntLabel], "1")
+
+	deployment := pyTorch.DeepCopy()
+	deployment.Spec.GroupVersionKind.Kind = common.DeploymentKind
+	labels = buildObjectLabels(deployment)
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
+}
+
+func TestBuildPodLabelsCarriesPyTorchIdentity(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "train", UID: types.UID("safe-workload-uid")}}
+	w.Spec.GroupVersionKind.Kind = common.PytorchJobKind
+	labels := buildPodLabels(w)
+	assert.Equal(t, labels[v1.WorkloadIdLabel], "train")
+	assert.Equal(t, labels["primus-safe.workload.uid"], "safe-workload-uid")
+	assert.Equal(t, labels[v1.WorkloadDispatchCntLabel], "1")
+}
+
+func TestBuildObjectAnnotations(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{
+		Name:        "w",
+		Annotations: map[string]string{"note": "hello", v1.PrimusSafePrefix + "x": "skip"},
+	}}
+	ann := buildObjectAnnotations(w)
+	assert.Equal(t, ann["note"], "hello")
+	_, hasInternal := ann[v1.PrimusSafePrefix+"x"]
+	assert.Equal(t, hasInternal, false)
+}
+
+func TestBuildPodLabels(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	labels := buildPodLabels(w)
+	assert.Equal(t, labels[v1.K8sObjectIdLabel], "w")
+}
+
+func TestBuildPodAnnotations(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	ann := buildPodAnnotations(w, 0)
+	assert.Equal(t, ann[v1.ResourceIdAnnotation], "0")
+}
+
+func TestBuildEnvironmentBasic(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	w.Spec.Workspace = "ws"
+	envs := buildEnvironment(w, nil, -1)
+	// Core env vars are always present (WORKLOAD_ID, WORKSPACE, etc).
+	assert.Assert(t, len(envs) > 0)
+}
+
+func TestBuildEnvironmentGpuAndSupervised(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	w.Spec.Workspace = "ws"
+	w.Spec.IsSupervised = true
+	w.Spec.Resources = []v1.WorkloadResource{{Replica: 1, GPU: "8", GPUName: "hygon.com/hcu"}}
+	envs := buildEnvironment(w, nil, 0)
+	// GPU + supervised paths add more env vars than the basic case.
+	assert.Assert(t, len(envs) > 5)
+}
+
+// --- merged from dispatcher_help_platform_key_test.go ---
+
+func TestPlatformKeyForUser(t *testing.T) {
+	workload := &v1.Workload{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "test-workload",
+			Labels: map[string]string{
+				v1.UserIdLabel: "user-1",
+			},
+			Annotations: map[string]string{
+				v1.UserNameAnnotation: "alice",
+			},
+		},
+	}
+
+	t.Run("db disabled", func(t *testing.T) {
+		patches := gomonkey.NewPatches()
+		defer patches.Reset()
+		patches.ApplyFunc(commonconfig.IsDBEnable, func() bool { return false })
+
+		assert.Equal(t, "", platformKeyForUser(workload))
+	})
+
+	t.Run("empty user id", func(t *testing.T) {
+		patches := gomonkey.NewPatches()
+		defer patches.Reset()
+		patches.ApplyFunc(commonconfig.IsDBEnable, func() bool { return true })
+
+		assert.Equal(t, "", platformKeyForUser(&v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}))
+	})
+
+	t.Run("db client unavailable", func(t *testing.T) {
+		patches := gomonkey.NewPatches()
+		defer patches.Reset()
+		patches.ApplyFunc(commonconfig.IsDBEnable, func() bool { return true })
+		patches.ApplyFunc(dbclient.NewClient, func() *dbclient.Client { return nil })
+
+		assert.Equal(t, "", platformKeyForUser(workload))
+	})
+
+	t.Run("lookup error", func(t *testing.T) {
+		patches := gomonkey.NewPatches()
+		defer patches.Reset()
+		patches.ApplyFunc(commonconfig.IsDBEnable, func() bool { return true })
+		patches.ApplyFunc(dbclient.NewClient, func() *dbclient.Client { return &dbclient.Client{} })
+		patches.ApplyFunc(apikey.GetOrCreatePlatformKey, func(context.Context, dbclient.Interface, string, string) (string, error) {
+			return "", fmt.Errorf("lookup failed")
+		})
+
+		assert.Equal(t, "", platformKeyForUser(workload))
+	})
+
+	t.Run("success", func(t *testing.T) {
+		patches := gomonkey.NewPatches()
+		defer patches.Reset()
+		patches.ApplyFunc(commonconfig.IsDBEnable, func() bool { return true })
+		patches.ApplyFunc(dbclient.NewClient, func() *dbclient.Client { return &dbclient.Client{} })
+		patches.ApplyFunc(apikey.GetOrCreatePlatformKey, func(_ context.Context, _ dbclient.Interface, userId, userName string) (string, error) {
+			assert.Equal(t, "user-1", userId)
+			assert.Equal(t, "alice", userName)
+			return "platform-token-for-user", nil
+		})
+
+		assert.Equal(t, "platform-token-for-user", platformKeyForUser(workload))
+	})
+}
+
+// stubPlatformKey overrides the platformKeyForUserFn seam for a test and
+// restores it on cleanup. Assigning the package var is deterministic, unlike
+// gomonkey patching of the cross-package apikey/db chain, which proved flaky
+// when many tests patch it in a single package run.
+func stubPlatformKey(t *testing.T, key string) {
+	t.Helper()
+	orig := platformKeyForUserFn
+	platformKeyForUserFn = func(*v1.Workload) string { return key }
+	t.Cleanup(func() { platformKeyForUserFn = orig })
+}
+
+func TestBuildEnvironment_InjectsUserIdAndApiKey(t *testing.T) {
+	stubPlatformKey(t, "injected-user-api-key")
+
+	// UnifiedJob workload satisfies the buildEnvironment gate
+	// (IsCICD || UnifiedJobKind); it must get USER_ID + USER_APIKEY.
+	workload := &v1.Workload{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:   "utd-multi-node-test",
+			Labels: map[string]string{v1.UserIdLabel: "user-1"},
+		},
+	}
+	workload.Spec.GroupVersionKind.Kind = common.UnifiedJobKind
+	workload.Spec.Workspace = "ws"
+
+	envs := buildEnvironment(workload, nil, -1)
+	assert.Equal(t, true, findEnv(envs, jobutils.UserIdEnv, "user-1"))
+	assert.Equal(t, true, findEnv(envs, jobutils.UserApiKeyEnv, "injected-user-api-key"))
+}
+
+func TestUpdateCICDScaleSetEnvs_InjectsUserApiKey(t *testing.T) {
+	stubPlatformKey(t, "injected-user-api-key")
+
+	workspace := jobutils.TestWorkspaceData.DeepCopy()
+	workload := jobutils.TestWorkloadData.DeepCopy()
+	workload.Labels[v1.UserIdLabel] = "user-cicd"
+	workload.Spec.Env[common.GithubConfigUrl] = "https://github.com/test/repo"
+	v1.SetAnnotation(workload, v1.GithubSecretIdAnnotation, "test-github-secret")
+	v1.SetAnnotation(workload, v1.AdminControlPlaneAnnotation, "10.0.0.1")
+	v1.SetAnnotation(workload, v1.MainContainerAnnotation, "runner")
+	workload.Spec.Workspace = workspace.Name
+
+	obj := &unstructured.Unstructured{Object: map[string]interface{}{
+		"spec": map[string]interface{}{
+			"template": map[string]interface{}{
+				"spec": map[string]interface{}{
+					"containers": []interface{}{
+						map[string]interface{}{
+							"name": "runner",
+							"env":  []interface{}{},
+						},
+					},
+				},
+			},
+		},
+	}}
+
+	resourceSpec := jobutils.TestCICDScaleSetResourceTemplate.Spec.ResourceSpecs[0]
+	err := updateCICDScaleSetEnvs(obj, workload, workspace, resourceSpec)
+	assert.NilError(t, err)
+
+	envs := getEnvs(t, obj, workload, &resourceSpec)
+	assert.Equal(t, true, findEnv(envs, jobutils.UserApiKeyEnv, "injected-user-api-key"))
+}
+
+// --- merged from dispatcher_help_pure_test.go ---
+
+func TestBuildSecretVolume(t *testing.T) {
+	vol := buildSecretVolume("my-secret").(map[string]interface{})
+	assert.Equal(t, vol["name"], "my-secret")
+	secret := vol["secret"].(map[string]interface{})
+	assert.Equal(t, secret["secretName"], "my-secret")
+}
+
+func TestApplyInferaRoleFields(t *testing.T) {
+	// Frontend -> server component, role removed.
+	frontend := map[string]interface{}{"role": "old"}
+	applyInferaRoleFields(frontend, common.DynamoRoleFrontend, "nixl")
+	assert.Equal(t, frontend["componentType"], "server")
+	_, hasRole := frontend["role"]
+	assert.Equal(t, hasRole, false)
+
+	// Worker -> worker component with mixed role.
+	worker := map[string]interface{}{}
+	applyInferaRoleFields(worker, common.DynamoRoleWorker, "nixl")
+	assert.Equal(t, worker["componentType"], "worker")
+	assert.Equal(t, worker["role"], "mixed")
+}
+
+func TestBuildRequiredMatchExpression(t *testing.T) {
+	// Non-default workspace contributes a workspace match expression.
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	w.Spec.Workspace = "ws-1"
+	exprs := buildRequiredMatchExpression(w)
+	assert.Assert(t, len(exprs) >= 1)
+
+	// Default-namespace workspace with no customer labels -> no expressions.
+	w2 := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w2"}}
+	w2.Spec.Workspace = corev1.NamespaceDefault
+	exprs2 := buildRequiredMatchExpression(w2)
+	assert.Equal(t, len(exprs2), 0)
+}
+
+func TestModifyInitContainerVolumeMounts(t *testing.T) {
+	path := []string{"spec", "spec", "initContainers"}
+	existingMount := map[string]interface{}{"mountPath": "/pre-existing", "name": "pre-existing"}
+	obj := &unstructured.Unstructured{Object: map[string]interface{}{
+		"spec": map[string]interface{}{
+			"spec": map[string]interface{}{
+				"initContainers": []interface{}{
+					map[string]interface{}{
+						"name":         "an-init-container",
+						"volumeMounts": []interface{}{existingMount},
+					},
+				},
+			},
+		},
+	}}
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "runner"}}
+	// Two arbitrary persistent host paths; the test does not assume any
+	// particular volume name or mount path, only that whatever
+	// buildPersistentVolumeMounts produces is appended to the init container.
+	w.Spec.Hostpath = []string{"/data-a", "/data-b"}
+
+	err := modifyInitContainerVolumeMounts(obj, w, nil, path)
+	assert.NilError(t, err)
+
+	// The init container's mounts must be its original mounts followed by
+	// exactly the workload's persistent mounts (nothing dropped, nothing extra).
+	expected := append([]interface{}{existingMount}, buildPersistentVolumeMounts(w, nil)...)
+	initContainers, _, err := jobutils.NestedSlice(obj.Object, path)
+	assert.NilError(t, err)
+	got := initContainers[0].(map[string]interface{})["volumeMounts"].([]interface{})
+	assert.DeepEqual(t, got, expected)
+}
+
+func TestBuildRequiredMatchExpressionExcludedNodes(t *testing.T) {
+	w := &v1.Workload{ObjectMeta: metav1.ObjectMeta{Name: "w"}}
+	w.Spec.Workspace = corev1.NamespaceDefault
+	w.Spec.CustomerLabels = map[string]string{common.ExcludedNodes: "node-a node-b"}
+	exprs := buildRequiredMatchExpression(w)
+	// Excluded nodes produce a NotIn host-name expression.
+	assert.Assert(t, len(exprs) >= 1)
+	m := exprs[0].(map[string]interface{})
+	assert.Equal(t, m["operator"], "NotIn")
+}
+
+func TestPrimusBenchNHCAllowsWorkspaceProjectionFingerprint(t *testing.T) {
+	if _, ok := primusBenchNHCAllowedOwnerEnv["PRIMUSBENCH_WORKSPACE_PROJECTION_SHA256"]; !ok {
+		t.Fatal("workspace projection fingerprint must be accepted for guided PrimusBench owners")
+	}
+}
+
+func TestPrimusBenchModelProcessCountUsesReplicaAllocation(t *testing.T) {
+	for _, mode := range []string{"auto", "manual"} {
+		t.Run(mode, func(t *testing.T) {
+			workload := jobutils.TestWorkloadData.DeepCopy()
+			v1.SetAnnotation(workload, v1.PrimusBenchGuidedAnnotation, v1.TrueStr)
+			workload.Labels["primus-safe.io/primusbench-role"] = "model"
+			workload.Spec.Env["PRIMUSBENCH_NODE_GROUP_MODE"] = mode
+			workload.Spec.Env["NPROC_PER_NODE"] = "99"
+			workload.Spec.Resources = append(workload.Spec.Resources[:1], workload.Spec.Resources[0])
+			workload.Spec.Resources[0].GPU = "2"
+			workload.Spec.Resources[1].GPU = "4"
+			for role, count := range []string{"2", "4"} {
+				container := map[string]interface{}{"env": []interface{}{
+					map[string]interface{}{"name": "NPROC_PER_NODE", "value": "99"},
+				}}
+				obj := &unstructured.Unstructured{Object: map[string]interface{}{"containers": []interface{}{container}}}
+				assert.NilError(t, modifyContainers(obj, workload, nil, []string{"containers"}, role))
+				updated, found, err := unstructured.NestedSlice(obj.Object, "containers")
+				assert.NilError(t, err)
+				assert.Equal(t, found, true)
+				container = updated[0].(map[string]interface{})
+				seen := 0
+				for _, raw := range container["env"].([]interface{}) {
+					env := raw.(map[string]interface{})
+					if env["name"] == "NPROC_PER_NODE" {
+						seen++
+						assert.Equal(t, env["value"], count)
+					}
+				}
+				assert.Equal(t, seen, 1)
+			}
+		})
+	}
+}

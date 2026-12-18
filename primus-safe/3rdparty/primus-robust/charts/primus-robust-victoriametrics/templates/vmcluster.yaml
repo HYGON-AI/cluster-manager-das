@@ -1,0 +1,51 @@
+{{- if .Values.victoriametrics.enabled }}
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMCluster
+metadata:
+  name: {{ .Values.victoriametrics.name }}
+  namespace: {{ .Values.global.namespace }}
+spec:
+  retentionPeriod: {{ .Values.victoriametrics.retentionPeriod | quote }}
+  replicationFactor: 1
+
+  vmstorage:
+    image:
+      repository: victoriametrics/vmstorage
+      tag: v1.103.0-cluster
+    replicaCount: {{ .Values.victoriametrics.vmstorage.replicas }}
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: {{ .Values.victoriametrics.vmstorage.size }}
+          storageClassName: {{ .Values.global.storageClass }}
+    resources:
+      {{- toYaml .Values.victoriametrics.vmstorage.resources | nindent 6 }}
+
+  vmselect:
+    image:
+      repository: victoriametrics/vmselect
+      tag: v1.103.0-cluster
+    replicaCount: {{ .Values.victoriametrics.vmselect.replicas }}
+    cacheMountPath: /cache
+    storage:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: {{ .Values.victoriametrics.vmselect.cacheSize }}
+          storageClassName: {{ .Values.global.storageClass }}
+    resources:
+      {{- toYaml .Values.victoriametrics.vmselect.resources | nindent 6 }}
+
+  vminsert:
+    image:
+      repository: victoriametrics/vminsert
+      tag: v1.103.0-cluster
+    replicaCount: {{ .Values.victoriametrics.vminsert.replicas }}
+    resources:
+      {{- toYaml .Values.victoriametrics.vminsert.resources | nindent 6 }}
+{{- end }}
