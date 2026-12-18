@@ -144,7 +144,7 @@ func TestBundleRejectsExplicitInvalidDefaultsAndMissingSensitivity(t *testing.T)
 
 func TestHotChangeRejectsChipMutation(t *testing.T) {
 	oldBundle := &Bundle{
-		Monitors: map[string]MonitorConfig{"gpu_check": {ID: "001", Script: "gpu_hy_smi_001.sh", Chip: "dcu", Toggle: "on"}},
+		Monitors: map[string]MonitorConfig{"gpu_check": {ID: "001", Script: "gpu_hy_smi_001.sh", Chip: "hcu", Toggle: "on"}},
 		Policies: map[string]Policy{"gpu_check": {ID: "001", Toggle: "on"}},
 	}
 	newBundle := &Bundle{

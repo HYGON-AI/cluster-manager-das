@@ -24,18 +24,34 @@ class NHCResultTests(unittest.TestCase):
 
     def test_filter_keeps_other_devices_and_preserves_original_findings(self):
         original = nhc.parse_findings(FAULT.decode())
-        with patch.object(nhc, "IGNORE_CODES", {"dcu_vbios_version_error"}), patch.object(
+        with patch.object(nhc, "IGNORE_CODES", {"hcu_vbios_version_error"}), patch.object(
             nhc, "IGNORE_DEVICES", {"ib_firmware_version_error": {"HCA0"}}
         ):
             kept = nhc.filter_findings(original)
             code, message = nhc.report_result(FAULT)
         self.assertEqual(code, 1)
         self.assertEqual(kept[1]["devices"], ["HCA1"])
+        self.assertEqual(original[0]["code"], "dcu_vbios_version_error")
+        self.assertEqual(original[0]["devices"], ["DCU0"])
         self.assertEqual(original[2]["devices"], ["HCA0", "HCA1"])
-        self.assertNotIn("dcu_vbios_version_error", message)
+        self.assertNotIn("hcu_vbios_version_error", message)
         self.assertNotIn("HCA0", message)
         self.assertNotIn("board details", message)
-        self.assertIn("dcu_xid_81[DCU0]", message)
+        self.assertIn("hcu_xid_81[HCU0]", message)
+        self.assertNotIn("[DCU0]", message)
+
+    def test_default_filters_legacy_and_current_hcu_error_codes(self):
+        for prefix, device in [("dcu", "DCU0"), ("hcu", "HCU0")]:
+            with self.subTest(prefix=prefix):
+                raw = f"[CHECK RESULT]: {prefix}_driver_version_error[{device}]\n".encode()
+                self.assertEqual(nhc.report_result(raw), (3, nhc.FILTERED_MESSAGE))
+
+    def test_legacy_rules_still_apply_to_current_hcu_results(self):
+        raw = b"[CHECK RESULT]: hcu_xid_81[HCU0][HCU1],some_other_fault[GPU0]\n"
+        with patch.object(nhc, "KEEP_CODES", {"dcu_xid_81"}), patch.object(
+            nhc, "IGNORE_CODES", set()
+        ), patch.object(nhc, "IGNORE_DEVICES", {"dcu_xid_81": {"DCU0"}}):
+            self.assertEqual(nhc.report_result(raw), (1, "1，检查失败，具体原因：run_nhc hcu_xid_81[HCU1]"))
 
     def test_allowlist_can_filter_everything_without_reported_recovery(self):
         with patch.object(nhc, "KEEP_CODES", {"other_fault"}):

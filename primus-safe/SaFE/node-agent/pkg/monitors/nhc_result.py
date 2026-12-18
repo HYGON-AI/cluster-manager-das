@@ -12,14 +12,14 @@ import tempfile
 
 
 # Change these rules, or edit filter_findings(), to select what to report.
-# None keeps all codes. Example: {"dcu_xid_81"} reports only XID 81.
+# None keeps all codes. Example: {"hcu_xid_81"} reports only XID 81.
 KEEP_CODES = None
-# Example: {"dcu_vbios_version_error"} ignores that code on all devices.
+# Example: {"hcu_vbios_version_error"} ignores that code on all devices.
 # IGNORE_CODES = set()
 IGNORE_CODES = {
-    "dcu_vbios_version_error",
-    "dcu_driver_version_error",
-    "dcu_xid_81",
+    "hcu_vbios_version_error",
+    "hcu_driver_version_error",
+    "hcu_xid_81",
     "ib_firmware_version_error",
     "bmc_network_unavailable"
 }
@@ -37,21 +37,38 @@ RESULT_LINE = re.compile(r"^[ \t]*\[CHECK RESULT\]:[ \t]*(.*)$")
 FINDING = re.compile(r"(?P<code>[A-Za-z0-9_][A-Za-z0-9_.-]*)(?P<devices>(?:\[[A-Za-z0-9_.:-]+\])*)")
 
 
+def _hcu_code(code):
+    # Older run_nhc releases use this prefix for HCU findings.
+    return "hcu_" + code[4:] if code.startswith("dcu_") else code
+
+
+def _hcu_device(device):
+    if re.fullmatch(r"DCU[0-9]+", device):
+        return "HCU" + device[3:]
+    return device
+
+
 def filter_findings(findings):
-    """Return the findings to report. Keep the original findings for audit."""
+    """Apply HCU filters and preserve original findings for audit."""
+    keep_codes = None if KEEP_CODES is None else {_hcu_code(code) for code in KEEP_CODES}
+    ignore_codes = {_hcu_code(code) for code in IGNORE_CODES}
+    ignore_devices = {}
+    for code, devices in IGNORE_DEVICES.items():
+        ignore_devices.setdefault(_hcu_code(code), set()).update(map(_hcu_device, devices))
+
     kept = []
     for finding in findings:
-        code = finding["code"]
-        if KEEP_CODES is not None and code not in KEEP_CODES:
+        code = _hcu_code(finding["code"])
+        if keep_codes is not None and code not in keep_codes:
             continue
-        if code in IGNORE_CODES:
+        if code in ignore_codes:
             continue
         devices = finding["devices"]
-        ignored = IGNORE_DEVICES.get(code, set())
-        remaining = [device for device in devices if device not in ignored]
+        ignored = ignore_devices.get(code, set())
+        remaining = [device for device in map(_hcu_device, devices) if device not in ignored]
         if devices and not remaining:
             continue
-        kept.append({**finding, "devices": remaining})
+        kept.append({**finding, "code": code, "devices": remaining})
     return kept
 
 

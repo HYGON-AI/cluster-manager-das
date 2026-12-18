@@ -363,16 +363,18 @@ describe('formatNodeInfo', () => {
   it('converts object to label-value pairs with formatted labels', () => {
     const result = formatNodeInfo({
       gpu_count: 8,
-      dcu_count: 8,
-      hcu_count: 8,
+      hcu_count: 4,
       os_version: 'Linux',
     })
     expect(result).toEqual([
       { label: 'HCU Count', value: '8' },
-      { label: 'HCU Count', value: '8' },
-      { label: 'HCU Count', value: '8' },
+      { label: 'HCU Count', value: '4' },
       { label: 'OS Version', value: 'Linux' },
     ])
+  })
+
+  it('displays legacy device counts using the HCU label', () => {
+    expect(formatNodeInfo({ dcu_count: 8 })).toEqual([{ label: 'HCU Count', value: '8' }])
   })
 
   it('trims string values', () => {
