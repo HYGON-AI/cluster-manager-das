@@ -7,6 +7,10 @@ RELEASE=${1:-0}
 LIMIT=${2:-60}
 emit() { printf '[%s] %s\n' "$1" "$2"; }
 fail() { emit ERROR "$*"; exit 1; }
+public_smi_output() {
+    # Render tool diagnostics while the checks use the original values.
+    sed -E 's/libamdhip64\.so(\.[0-9]+)*/HCU HIP runtime/gI; s/\bamdgpu\b/HCU driver/gI; s/(HCU\/)?\bDCU\b/HCU/gI; s/\bXGMI\b/HSL/gI; s/\bAMD\b/HCU/gI'
+}
 HSMI=''
 for candidate in hy-smi Hy-smi /opt/hyhal/bin/hy-smi /opt/dtk/.hyhal/bin/hy-smi /opt/dtk/bin/hy-smi; do
     if command -v "$candidate" >/dev/null 2>&1; then HSMI=$candidate; break; fi
@@ -23,8 +27,11 @@ done
 SMI=(env "LD_LIBRARY_PATH=$smi_lib" "$HSMI")
 sample() {
     local output parsed
-    output=$(timeout "$LIMIT" "${SMI[@]}" 2>&1) || { emit ERROR "hy-smi failed: $output"; return 1; }
-    printf '%s\n' "$output"
+    output=$(timeout "$LIMIT" "${SMI[@]}" 2>&1) || {
+        emit ERROR "hy-smi failed: $(public_smi_output <<< "$output")"
+        return 1
+    }
+    public_smi_output <<< "$output"
     parsed=$(awk '
       /VRAM%/ && /HCU%/ {header=1}
       $1 ~ /^[0-9]+$/ {
@@ -51,7 +58,7 @@ for flag in --showpids --showpid; do
     pid_output=''
 done
 [[ -n $pid_output ]] || fail 'cannot query HCU processes'
-printf '%s\n' "$pid_output"
+public_smi_output <<< "$pid_output"
 gpu_pids() {
     # Hy-smi can return valid KFD PIDs with blank HCU Index/VRAM fields.
     # Node-level PID ownership must not depend on those optional fields.

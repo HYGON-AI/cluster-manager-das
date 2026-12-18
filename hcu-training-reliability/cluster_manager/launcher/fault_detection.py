@@ -44,7 +44,7 @@ class FaultDetection:
             包含以下字段的字典：
                 fault_type:   故障类型
                 description:  故障描述
-                error_code:   错误码（NVIDIA Xid 号 或 AMD 错误码）
+                error_code:   HCU 错误码
                 gpu_id:       具体哪张 GPU（仅数字，None = 节点级）
                 micro_step:   训练步数（用于 INF 精准判定）
         """

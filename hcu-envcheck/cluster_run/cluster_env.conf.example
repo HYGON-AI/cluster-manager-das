@@ -39,7 +39,7 @@
 # 单机最大卡数（校验上限用的"事实"；16 卡机型改这里）
 : "${DEFAULTS_MAX_SLOTS:=8}"
 # HCU 容器预设运行参数（--no-preset 关闭）
-: "${DEFAULTS_DCU_PRESET_ARGS:=--shm-size=400G --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --ulimit memlock=-1:-1 --ipc=host --network=host --group-add video --privileged -v /opt/hyhal:/opt/hyhal:ro}"
+: "${DEFAULTS_HCU_PRESET_ARGS:=--shm-size=400G --device=/dev/kfd --device=/dev/mkfd --device=/dev/dri --cap-add=SYS_PTRACE --security-opt seccomp=unconfined --ulimit memlock=-1:-1 --ipc=host --network=host --group-add video --privileged -v /opt/hyhal:/opt/hyhal:ro}"
 
 # ============ 卡空闲检查阈值 ============
 : "${DEFAULTS_VRAM_MAX:=5}"

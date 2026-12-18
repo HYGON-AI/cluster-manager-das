@@ -102,7 +102,9 @@ class ContainerPreflightTests(unittest.TestCase):
                         return SimpleNamespace(nodes={"node01": SimpleNamespace(success=True, stdout=IMAGE_ID + "\n")})
                     if _name == "active-environment-check":
                         return SimpleNamespace(nodes={"node01": SimpleNamespace(success=True, stderr="")})
-                    return SimpleNamespace(nodes={"node01": SimpleNamespace(stderr="cp: cannot stat /missing.py\n")})
+                    return SimpleNamespace(nodes={"node01": SimpleNamespace(
+                        stderr="cp: cannot stat /lib/libamdhip64.so.6 (DCU XGMI probe)\n",
+                    )})
                 executor.return_value.execute.side_effect = execute
                 with patch("cluster_run.preflight.evaluate_node_result", return_value={
                     "status": "BLOCKED", "reachable": True, "device_count": 1,
@@ -117,8 +119,12 @@ class ContainerPreflightTests(unittest.TestCase):
                             transport="ssh", concurrency=1, run_dir=root,
                         )
             self.assertEqual(report["status"], "FAIL")
-            self.assertIn("DCU_BUSY", {issue["code"] for issue in report["issues"]})
+            issues = {issue["code"]: issue["message"] for issue in report["issues"]}
+            self.assertIn("HCU_BUSY", issues)
+            self.assertIn("HCU devices 0", issues["HCU_BUSY"])
             self.assertIn("ENV_SCRIPT_ERROR", {issue["code"] for issue in report["issues"]})
+            self.assertIn("/lib/HCU HIP runtime (HCU HSL probe)", issues["ENV_SCRIPT_ERROR"])
+            self.assertIn("/lib/HCU HIP runtime (HCU HSL probe)", report["nodes"]["node01"]["resource_probe_stderr_excerpt"])
             self.assertFalse((root / "preflight.json").exists())
             self.assertNotIn("-J", report["recreate_command_template"])
 

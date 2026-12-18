@@ -15,7 +15,7 @@ import subprocess
 PCI_DEVICES = Path("/sys/bus/pci/devices")
 HY_SMI_PATH = "/opt/dtk/.hyhal/bin:/opt/hyhal/bin:/opt/dtk/bin:/opt/rocm/bin"
 BUS_LINE = re.compile(
-    r"\b(?:HCU|DCU|GPU)\s*\[\s*(\d+)\s*\].*?\b"
+    r"\bHCU\s*\[\s*(\d+)\s*\].*?\b"
     r"((?:[0-9a-f]{4}:)?[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])\b",
     re.IGNORECASE,
 )
