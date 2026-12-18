@@ -567,7 +567,7 @@ func (n *Node) IsMatchGpuChip(chip string) bool {
 		return false
 	}
 	switch strings.ToLower(chip) {
-	case "", "hygon", "hcu", "dcu":
+	case "", "hygon", "hcu", "dcu": // Older monitor configurations may use the last alias.
 		return chip == "" || n.isHygonHCU(current)
 	case "rocm", "amd":
 		return !n.isHygonHCU(current) && current.Labels[types.LegacyGpuIdentification] == "true"

@@ -134,6 +134,7 @@ function formatLabel(key: string): string {
     .split('_')
     .map((word) => {
       const upper = word.toUpperCase()
+      // Normalize older API keys at the display boundary.
       if (upper === 'GPU' || upper === 'DCU') return 'HCU'
       if (upper === 'XGMI') return 'HSL'
       if (ACRONYM_MAP.has(upper)) return upper

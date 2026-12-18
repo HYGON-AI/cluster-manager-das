@@ -1333,6 +1333,7 @@ mkdir -p "$UPGRADE_BACKUP"
 
 ```bash
 "${K[@]}" get pods -A -o json | python3 -c 'import json,sys; d=json.load(sys.stdin); found=[p["metadata"]["namespace"]+"/"+p["metadata"]["name"] for p in d["items"] if p.get("status",{}).get("phase") not in ("Succeeded","Failed") and any("hygon.com/dcu" in str(c.get("resources",{})) for c in p["spec"].get("containers",[])+p["spec"].get("initContainers",[]))]; print("\n".join(found) if found else "No active HCU resource requests"); sys.exit(bool(found))'
+# 保留这里的旧资源名，确保升级时能定位旧组件并释放 exporter 的主机端口。
 "${K[@]}" delete daemonset dcu-device-plugin dcu-exporter dcu-label-node -n kube-system --ignore-not-found --wait=true
 "${K[@]}" apply -f "$ROBUST_SRC/deploy/hygon-devices.yaml"
 "${K[@]}" rollout status daemonset/hcu-device-plugin -n kube-system --timeout=10m

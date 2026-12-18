@@ -113,6 +113,7 @@ load_recent_kernel_logs() {
 
 load_recent_kernel_logs || command_failed "$KERNEL_LOG_ERROR"
 core_faults="$(grep -Ei '(Kernel panic|kernel BUG at|(^|[^[:alnum:]_])BUG:|Oops:|general protection fault|MCE:.*(hardware error|uncorrected|fatal)|machine check.*(exception|error)|watchdog:.*(hard LOCKUP|soft lockup)|CPU.*(hard lockup|soft lockup)|INFO: task .* blocked for more than|hung task|Out of memory:|oom-kill)' <<< "$KERNEL_LOGS" || true)"
+# Exclude current and legacy accelerator messages handled by dedicated monitors.
 other_fatal="$(grep -Ei 'fatal hardware error' <<< "$KERNEL_LOGS" | grep -Eiv '(PCIe|AER|GPU|amdgpu|DCU|HCU|XGMI|IPC handle|mlx|shca|RDMA|NVMe|Weka|NFS|Ceph|Lustre|EDAC)' || true)"
 combined_faults="${core_faults}${core_faults:+$'\n'}${other_fatal}"
 faults="$(awk 'NF && !seen[$0]++' <<< "$combined_faults")"

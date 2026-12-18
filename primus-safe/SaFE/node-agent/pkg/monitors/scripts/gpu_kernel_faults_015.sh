@@ -112,6 +112,7 @@ load_recent_kernel_logs() {
 }
 
 load_recent_kernel_logs || command_failed "$KERNEL_LOG_ERROR"
+# Match current and legacy accelerator messages from the host kernel.
 faults="$(grep -Ei '(amdgpu|dcu|hcu|hy[-_]?smi|hyhal).*(fatal|hang|hung|reset.*fail|gpu[[:space:]_-]*fault|hardware[[:space:]]+(error|fault)|uncorrectable|fallen[[:space:]]+off)' <<< "$KERNEL_LOGS" | grep -Eiv '(IPC[[:space:]_-]*handle|XGMI.*link[[:space:]_-]*error|link[[:space:]_-]*error.*XGMI)' || true)"
 [ -z "$faults" ] || fail "最近 1800 秒发现 HCU 内核故障：$(single_line "$faults")"
 ok "最近 1800 秒未发现 HCU fatal、hang、reset failed 或 GPU fault"
