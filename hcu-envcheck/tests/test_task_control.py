@@ -3,7 +3,7 @@
 """Cancellation regressions.
 
 Linux integration: python3 -B -m unittest discover -s tests -p test_task_control.py -v
-Real guard tests need Bash, setsid, flock and Linux /proc; no MPI/DCU/Docker/SSH.
+The guard tests run on a CPU-only host with Bash, setsid, flock and Linux /proc.
 The different-UID case additionally runs when the test process is root.
 """
 

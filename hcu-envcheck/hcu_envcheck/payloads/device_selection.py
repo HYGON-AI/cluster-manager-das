@@ -35,12 +35,19 @@ def probe() -> list[str]:
             except OSError:
                 pass
     if runtime is None:
-        raise ValueError("HIP runtime libamdhip64.so is unavailable in the selected environment")
-    runtime.hipInit.argtypes = [ctypes.c_uint]
-    runtime.hipGetDeviceCount.argtypes = [ctypes.POINTER(ctypes.c_int)]
-    runtime.hipSetDevice.argtypes = [ctypes.c_int]
-    runtime.hipDeviceGetPCIBusId.argtypes = [ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
-    for function in (runtime.hipInit, runtime.hipGetDeviceCount, runtime.hipSetDevice, runtime.hipDeviceGetPCIBusId):
+        raise ValueError("HCU HIP runtime is unavailable in the selected environment")
+    signatures = {
+        "hipInit": [ctypes.c_uint],
+        "hipGetDeviceCount": [ctypes.POINTER(ctypes.c_int)],
+        "hipSetDevice": [ctypes.c_int],
+        "hipDeviceGetPCIBusId": [ctypes.c_char_p, ctypes.c_int, ctypes.c_int],
+    }
+    for symbol, argtypes in signatures.items():
+        try:
+            function = getattr(runtime, symbol)
+        except AttributeError:
+            raise ValueError(f"HCU HIP runtime is missing required symbol {symbol}") from None
+        function.argtypes = argtypes
         function.restype = ctypes.c_int
     def check(code: int, operation: str):
         if code:

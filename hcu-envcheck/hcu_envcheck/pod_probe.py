@@ -18,6 +18,22 @@ import time
 from typing import Any
 
 
+def public_hcu_diagnostics(text: str) -> str:
+    """Use the public names for HCU driver, runtime and interconnect diagnostics."""
+    text = re.sub(r"libamdhip64\.so(?:\.\d+)*", "HCU HIP runtime", text, flags=re.I)
+    text = re.sub(r"(?<![-\w])amdgpu(?![-\w])", "HCU driver", text, flags=re.I)
+    text = re.sub(r"(?<![a-z0-9])(?:HCU/)?DCU(?![a-z0-9])", "HCU", text, flags=re.I)
+    text = re.sub(r"(?<![a-z0-9])XGMI(?![a-z0-9])", "HSL", text, flags=re.I)
+    return re.sub(r"(?<!amdgcn-)\bAMD\b(?!-amdhsa\b|[-\s]+(?:clang|backend|buffer\s+ops)\b)", "HCU", text, flags=re.I)
+
+
+def public_hcu_tool_output(result: dict[str, Any]) -> dict[str, Any]:
+    return {
+        key: public_hcu_diagnostics(value) if key in {"stdout", "stderr", "error"} else value
+        for key, value in result.items()
+    }
+
+
 def read(path: str | pathlib.Path, limit: int = 8192) -> str | None:
     try:
         return pathlib.Path(path).read_text(errors="replace")[:limit].strip()
@@ -290,7 +306,7 @@ def collect_driver() -> dict[str, Any]:
     for line in (read("/proc/modules", 1024 * 1024) or "").splitlines():
         name = line.split()[0] if line.split() else ""
         if re.search(r"hycu|hyhcu|amdgpu|hsa|ib_|rdma|mlx|shca|bnxt|hns", name, re.I):
-            modules.append(line)
+            modules.append(public_hcu_diagnostics(line))
     device_nodes = sorted(
         path
         for pattern in (
@@ -1639,8 +1655,8 @@ def collect_resource_metrics(samples: int = 3, interval: float = 1.0) -> dict[st
         "interval_seconds": interval,
         # rocminfo prints ~90KB for 8 agents; a small cap truncates the agent
         # list and fabricates device-count mismatches.
-        "rocminfo": run([rocminfo], limit=1048576) if rocminfo else dict(missing),
-        "bus": run([hy_smi, "--showbus", "--json"], limit=20480) if hy_smi else dict(missing),
+        "rocminfo": public_hcu_tool_output(run([rocminfo], limit=1048576)) if rocminfo else dict(missing),
+        "bus": public_hcu_tool_output(run([hy_smi, "--showbus", "--json"], limit=20480)) if hy_smi else dict(missing),
         "memory": [], "available": [], "memory_percent": [], "utilization": [],
     }
     commands = (
@@ -1651,7 +1667,8 @@ def collect_resource_metrics(samples: int = 3, interval: float = 1.0) -> dict[st
     )
     for index in range(max(samples, 1)):
         for key, args in commands:
-            metrics[key].append(run([hy_smi, *args], limit=20480) if hy_smi else dict(missing))
+            capture = public_hcu_tool_output(run([hy_smi, *args], limit=20480)) if hy_smi else dict(missing)
+            metrics[key].append(capture)
         if index + 1 < samples:
             time.sleep(interval)
     return metrics

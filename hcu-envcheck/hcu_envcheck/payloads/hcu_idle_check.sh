@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: Apache-2.0
-# dcu_idle_check.sh —— DCU 计算卡空闲检查（公共前置脚本）
+# hcu_idle_check.sh —— HCU 计算卡空闲检查（公共前置脚本）
 #
 # 职责：hy-smi 检查本机计算卡是否空闲。VRAM% / HCU% 超过阈值即视为被占用（默认 5%）。
 #
 # 用途：
-#   - 独立运行:  ./dcu_idle_check.sh  （在有 hy-smi 的宿主机/容器里）
+#   - 独立运行:  ./hcu_idle_check.sh  （在有 hy-smi 的宿主机/容器里）
 #   - 由 hcu-cluster-run 主动测试预检逐节点调用（"计算卡占用检查"阶段）
 #   - 被其他 -s 载荷脚本 source 或调用（rccl_perf_test.sh 默认开跑前调用）
 #
 # 用法:
-#   ./dcu_idle_check.sh [options]
+#   ./hcu_idle_check.sh [options]
 # options:
 #   --vram-max <pct>   VRAM% 阈值，默认 5（超过算占用）
 #   --util-max <pct>   HCU% 阈值，默认 5
@@ -91,7 +91,6 @@ else
     if [[ "$QUIET" == "1" ]]; then echo "BUSY:${reasons}"
     else
         echo "${C_RED}[BUSY]${C_RST} ${host}: 计算卡被占用 -- ${reasons}"
-        [[ "$QUIET" == "0" ]] && "$HSMI" 2>/dev/null | head -14
     fi
     exit 2
 fi

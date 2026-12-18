@@ -15,9 +15,11 @@ from hcu_envcheck.pod_probe import (
     _collect_ib_counter_windows,
     _local_link_status,
     _rdma_counter_sampling_configuration,
+    collect_driver,
     collect_libraries,
     collect_ip_address_evidence,
     collect_ip_link_evidence,
+    collect_resource_metrics,
     parse_ip_address_payload,
     parse_ip_link_payload,
     parse_lspci_device_names,
@@ -26,6 +28,29 @@ from hcu_envcheck.pod_probe import (
 
 
 class NetworkInventoryTests(unittest.TestCase):
+    def test_driver_inventory_uses_public_driver_name(self):
+        with patch("hcu_envcheck.pod_probe.read", return_value=(
+            "amdgpu 123 0 - Live 0x0\n"
+            "mlx5_core 456 1 amdgpu Live 0x0\n"
+        )):
+            modules = collect_driver()["modules"]
+        self.assertEqual(modules, ["HCU driver 123 0 - Live 0x0", "mlx5_core 456 1 HCU driver Live 0x0"])
+
+    def test_resource_capture_hides_runtime_labels_and_keeps_compiler_targets(self):
+        capture = {
+            "rc": 1,
+            "stdout": "DCU XGMI status, target amdgcn-amd-amdhsa, flag -amdgpu-target",
+            "stderr": "AMD: could not load libamdhip64.so.6",
+        }
+        with patch("hcu_envcheck.pod_probe.collect_tools", return_value={"rocminfo": {"path": "rocminfo"}}), \
+                patch("hcu_envcheck.pod_probe.run", return_value=capture):
+            result = collect_resource_metrics(samples=1)
+        self.assertEqual(result["rocminfo"], {
+            "rc": 1,
+            "stdout": "HCU HSL status, target amdgcn-amd-amdhsa, flag -amdgpu-target",
+            "stderr": "HCU: could not load HCU HIP runtime",
+        })
+
     @patch("hcu_envcheck.pod_probe.os.path.realpath", side_effect=lambda path: path)
     @patch("hcu_envcheck.pod_probe.glob.glob")
     def test_library_inventory_hides_hcu_runtime_implementation_path(
