@@ -169,7 +169,9 @@ def prepare(site, dependencies=DEFAULT_CONFIG, deps_root=None, *, evidence_dir=N
         actual = git("rev-parse", "HEAD", cwd=checkout)
         if actual != spec["commit"]:
             raise DependencyError("fetched Bridge HEAD does not equal the configured commit")
-        git("submodule", "update", "--init", "--recursive", cwd=checkout)
+        update_submodules = ("-c", "http.version=HTTP/1.1", "submodule", "update",
+                             "--init", "--recursive", "--depth=1")
+        git(*update_submodules, cwd=checkout)
         # Keep leading status characters: '+'/'-'/'U' are not a pinned, initialized checkout.
         statuses = git("submodule", "status", "--recursive", cwd=checkout)
         submodules = []
@@ -193,7 +195,7 @@ def prepare(site, dependencies=DEFAULT_CONFIG, deps_root=None, *, evidence_dir=N
             git("checkout", "--detach", dev, cwd=mcore)
             if git("rev-parse", "HEAD", cwd=mcore) != dev:
                 raise DependencyError("MCore checkout does not equal upstream .dev.commit")
-            git("submodule", "update", "--init", "--recursive", cwd=mcore)
+            git(*update_submodules, cwd=mcore)
             submodules = []
             for row in git("submodule", "status", "--recursive", cwd=checkout).splitlines():
                 path = row[42:].split(" (", 1)[0]
