@@ -19,6 +19,7 @@ from hcu_envcheck.baremetal_cluster import (
     build_remote_probe_command,
     evaluate_node_result,
 )
+from hcu_envcheck.pod_probe import public_hcu_diagnostics
 
 
 class ContainerPreflightError(RuntimeError):
@@ -252,7 +253,7 @@ def run_container_preflight(
     execution_config=None,
     run_token: str | None = None,
 ) -> dict[str, Any]:
-    """Inspect containers, then sample HCU/DCU state on available nodes."""
+    """Inspect containers, then sample HCU state on available nodes."""
 
     report = run_container_status(
         nodes=nodes, container_name=container_name, expected_image=expected_image,
@@ -268,7 +269,7 @@ def run_container_preflight(
                 })
     ready_nodes = list(report["ready_nodes"])
     if ready_nodes:
-        # Validate env.sh independently of DCU sampling so an arbitrary
+        # Validate env.sh independently of HCU sampling so an arbitrary
         # module/DTK/Conda error has an explicit reason even with no stderr.
         from .env import bootstrap_command
         from .task_control import managed_command
@@ -296,7 +297,7 @@ def run_container_preflight(
                 failed_environment.add(node)
                 report["issues"].append({
                     "node": node, "code": "ENV_SCRIPT_ERROR",
-                    "message": (result.stderr or "environment setup failed")[:500] if result else "no environment result",
+                    "message": public_hcu_diagnostics(result.stderr or "environment setup failed")[:500] if result else "no environment result",
                 })
         ready_nodes = [node for node in ready_nodes if node not in failed_environment]
         report["ready_nodes"] = ready_nodes
@@ -330,7 +331,8 @@ def run_container_preflight(
             item = report["nodes"][node]
             remote_stderr = (probe.nodes[node].stderr or "").strip()
             if remote_stderr:
-                item["resource_probe_stderr_excerpt"] = remote_stderr[:600]
+                public_stderr = public_hcu_diagnostics(remote_stderr)
+                item["resource_probe_stderr_excerpt"] = public_stderr[:600]
                 if any(marker in remote_stderr for marker in (
                     "cp: cannot stat", "conda: command not found",
                     "module: command not found",
@@ -342,7 +344,7 @@ def run_container_preflight(
                 ):
                     report["issues"].append({
                         "node": node, "code": "ENV_SCRIPT_ERROR",
-                        "message": f"environment setup emitted an error: {remote_stderr.splitlines()[0][:240]}",
+                        "message": f"environment setup emitted an error: {public_stderr.splitlines()[0][:240]}",
                     })
             devices = record.get("devices") or []
             item["resource"] = {
@@ -361,7 +363,7 @@ def run_container_preflight(
             }
             if not record.get("reachable") or not devices:
                 first = (record.get("findings") or [{}])[0]
-                report["issues"].append({"node": node, "code": "RESOURCE_EVIDENCE_INCOMPLETE", "message": f"cannot confirm HCU/DCU idle state: {first.get('reason_code') or 'no devices'} {str(first.get('message') or '')[:200]}; see resource evidence"})
+                report["issues"].append({"node": node, "code": "RESOURCE_EVIDENCE_INCOMPLETE", "message": f"cannot confirm HCU idle state: {first.get('reason_code') or 'no devices'} {str(first.get('message') or '')[:200]}; see resource evidence"})
                 continue
             non_idle = [device for device in devices if device.get("status") == "FAIL"]
             uncertain = [device for device in devices if device.get("status") not in {"PASS", "FAIL"}]
@@ -369,10 +371,10 @@ def run_container_preflight(
                 ids = ",".join(str(device.get("device_id")) for device in non_idle)
                 reasons = sorted({str(code) for device in non_idle for code in device.get("reason_codes") or []})
                 used = [float(device["used_mib"]) for device in non_idle if device.get("used_mib") is not None]
-                report["issues"].append({"node": node, "code": "DCU_BUSY", "message": f"HCU/DCU devices {ids} failed idle checks; reasons={','.join(reasons) or '-'} max_used_mib={max(used) if used else '-'}; see resource evidence"})
+                report["issues"].append({"node": node, "code": "HCU_BUSY", "message": f"HCU devices {ids} failed idle checks; reasons={','.join(reasons) or '-'} max_used_mib={max(used) if used else '-'}; see resource evidence"})
             if uncertain:
                 ids = ",".join(str(device.get("device_id")) for device in uncertain)
-                report["issues"].append({"node": node, "code": "DCU_IDLE_UNCERTAIN", "message": f"HCU/DCU devices {ids} have WARN/UNKNOWN idle status; confirm before active tests"})
+                report["issues"].append({"node": node, "code": "HCU_IDLE_UNCERTAIN", "message": f"HCU devices {ids} have WARN/UNKNOWN idle status; confirm before active tests"})
 
     if mpi_groups and not report["issues"]:
         report["issues"].extend(verify_container_mpi_peers(

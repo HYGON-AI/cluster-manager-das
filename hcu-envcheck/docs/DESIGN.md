@@ -596,7 +596,7 @@ C 对每个组串行发布元数据，组测试和节点 SSH 仍按既有并发�
 |---|---|---|
 | Linux 登录节点 | Bash、SSH 客户端、GNU 常用工具；分阶段运行需要 `setsid`，SSH 限流需要 `flock` | `--help-full` 需要 Python ≥3.10；当前 `--rerun-plan` 也需要登录节点 `python3` |
 | 计算节点宿主机 | SSH 可达、目标目录可访问、用户有相应权限 | 容器场景需要 Docker，容器管理需要拉取/加载镜像及 Docker 管理权限 |
-| 被测容器或 Conda 环境 | Bash、`timeout`、`setsid`、`flock`、共享工程/结果目录 | 平台/资源探针使用 `python3`；资源采集需要 `hy-smi`、`rocminfo`；RCCL/DeepEP 各参与环境还需 Python 和可加载的 `libamdhip64.so` 进行设备复核；RCCL 需要测试二进制，多机需要 MPI/SSH；DeepEP/byte-flux 需要匹配的 PyTorch/HIP 与已安装扩展 |
+| 被测容器或 Conda 环境 | Bash、`timeout`、`setsid`、`flock`、共享工程/结果目录 | 平台/资源探针使用 `python3`，资源采集需要 `hy-smi` 和 `rocminfo`。RCCL/DeepEP 各参与环境还需 Python 和可加载的 HCU HIP 运行库进行设备复核。RCCL 需要测试二进制，多机需要 MPI/SSH。DeepEP/byte-flux 需要匹配的 PyTorch/HIP 和已安装扩展 |
 | 报告节点的目标环境 | Python ≥3.10 标准库、工程可导入、可读取并写入结果目录 | 默认第一个 hostfile 节点；可用 `--report-host` 单独选择，不加入被测节点列表 |
 
 核心 Bash 调度和容器管理不要求登录节点有 Python；这不代表计算节点或报告节点不需要 Python。推荐使用 Bash ≥5.1 以启用滚动补位；较老 Bash 的部分等待路径按批运行，应在目标发行版验证兼容性。

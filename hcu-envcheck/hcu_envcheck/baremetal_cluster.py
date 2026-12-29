@@ -34,6 +34,7 @@ from .environment import (
 from .models import Finding
 from .output import atomic_write_text_exclusive, claim_labeled_run_directory
 from .parsers import ParseError, parse_hy_smi_samples, parse_rocminfo
+from .pod_probe import public_hcu_diagnostics
 from .preflight import evaluate_metrics
 from .roce_health import normalize_roce_policy
 
@@ -682,21 +683,27 @@ _environment["software_target"] = _software_target
 _tools = _environment.get("dtk", {{}}).get("tools", {{}})
 _hy_smi = _tools.get("hy-smi", {{}}).get("path") or (resolve_tool("hy-smi") or {{}}).get("path")
 _rocminfo = _tools.get("rocminfo", {{}}).get("path") or (resolve_tool("rocminfo") or {{}}).get("path")
+
+
+def _capture_hcu_tool(argv, timeout):
+    return public_hcu_tool_output(_capture(argv, timeout))
+
+
 _metrics = {{
     "hy_smi_path": _hy_smi,
     "rocminfo_path": _rocminfo,
-    "rocminfo": _capture([_rocminfo] if _rocminfo else [], 60),
-    "bus": _capture([_hy_smi, "--showbus", "--json"] if _hy_smi else [], 20),
+    "rocminfo": _capture_hcu_tool([_rocminfo] if _rocminfo else [], 60),
+    "bus": _capture_hcu_tool([_hy_smi, "--showbus", "--json"] if _hy_smi else [], 20),
     "memory": [],
     "available": [],
     "memory_percent": [],
     "utilization": [],
 }}
 for _sample_index in range({policy.samples if 'resource' in policy.check_categories else 1}):
-    _metrics["memory"].append(_capture([_hy_smi, "--showmeminfo", "vram", "--json"] if _hy_smi else [], 20))
-    _metrics["available"].append(_capture([_hy_smi, "--showmemavailable", "--json"] if _hy_smi else [], 20))
-    _metrics["memory_percent"].append(_capture([_hy_smi, "--showmemuse", "--json"] if _hy_smi else [], 20))
-    _metrics["utilization"].append(_capture([_hy_smi, "--showuse", "--json"] if _hy_smi else [], 20))
+    _metrics["memory"].append(_capture_hcu_tool([_hy_smi, "--showmeminfo", "vram", "--json"] if _hy_smi else [], 20))
+    _metrics["available"].append(_capture_hcu_tool([_hy_smi, "--showmemavailable", "--json"] if _hy_smi else [], 20))
+    _metrics["memory_percent"].append(_capture_hcu_tool([_hy_smi, "--showmemuse", "--json"] if _hy_smi else [], 20))
+    _metrics["utilization"].append(_capture_hcu_tool([_hy_smi, "--showuse", "--json"] if _hy_smi else [], 20))
     if _sample_index + 1 < {policy.samples if 'resource' in policy.check_categories else 1}:
         _time.sleep({policy.sample_interval_seconds!r})
 
@@ -837,7 +844,7 @@ def evaluate_baremetal_environment(
 
 
 def _result_finding(severity: str, reason_code: str, message: str) -> dict[str, Any]:
-    return asdict(Finding(severity, reason_code, message))
+    return asdict(Finding(severity, reason_code, public_hcu_diagnostics(message)))
 
 
 def _transport_incomplete(node: str, result: BaremetalNodeResult) -> dict[str, Any]:
@@ -989,7 +996,7 @@ def evaluate_node_result(
             "max_vram_used_percent": max(memory_values) if memory_values else None,
             "max_hcu_util_percent": max(utilization_values) if utilization_values else None,
         },
-        "findings": [asdict(item) for item in findings],
+        "findings": [asdict(replace(item, message=public_hcu_diagnostics(item.message))) for item in findings],
         "checks": checks if "platform" in policy.check_categories else [],
         "environment": summary,
         "software_environment": software,
@@ -1337,7 +1344,7 @@ def render_baremetal_markdown(report: dict[str, Any]) -> str:
             "## 容器状态预检",
             "",
             f"- 状态：`{container_status.get('status', '-')}`；可检测节点={len(container_status.get('ready_nodes') or [])}/{summary.get('node_count', len(records))}；目标镜像={container_status.get('image_reference') or '未指定'}。",
-            "- 容器异常节点未执行环境探针；其余节点继续检测。容器状态不代表 DCU 空闲或 env.sh 正常。",
+            "- 容器异常节点未执行环境探针；其余节点继续检测。容器状态不代表 HCU 空闲或 env.sh 正常。",
             *[
                 f"- `{issue.get('node', '-')}`：`{issue.get('code', '-')}`；{issue.get('message', '')}"
                 for issue in container_status.get("issues") or []

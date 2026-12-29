@@ -139,7 +139,7 @@ hcu-envcheck/
 |---|---|
 | `__init__.py` | Python 包标记，便于分发载荷资源 |
 | `task_guard.sh` | 按本次 token 管理进程组、取消与清理；不使用宽泛进程名清理 |
-| `dcu_idle_check.sh` | 主动载荷前的卡资源空闲检查；文件名是现有兼容路径 |
+| `hcu_idle_check.sh` | 主动载荷前的卡资源空闲检查 |
 | `check_deepep_env.sh` | ACS、XDP、RDMA 等前置检查 |
 | `test_rccl.sh` | RCCL 单机/多机启动器；单机 -g C，多机核对并直接使用组 slotsfile（每行 node slots=C），派发 rank 脚本 |
 | `rccl_perf_test.sh` | RCCL 参数/站点配置、基准、计划及单机/多机测试驱动 |

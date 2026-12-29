@@ -235,7 +235,7 @@ class AcceptanceContractTests(unittest.TestCase):
     def test_precheck_is_blocked_not_executed_and_never_accepted_in_dryrun(self):
         case=dict(self.case('per-node-container-rccl-tests'),mode='real')
         (self.root/'logs'/ (case['case']+'.log')).write_text(
-            '[ERROR] nodes=n[01-02] code=DCU_BUSY reason=in use\nRESULT        PRECHECK_FAILED\n',encoding='utf-8')
+            '[ERROR] nodes=n[01-02] code=HCU_BUSY reason=in use\nRESULT        PRECHECK_FAILED\n',encoding='utf-8')
         receipt=dict(returncode='3',log_returncode='0')
         result=self.contract['verify_case'](self.root,case,receipt,self.meta)
         self.assertEqual(result['execution_state'],'BLOCKED_NOT_EXECUTED')
