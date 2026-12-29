@@ -1,0 +1,42 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: AddonTemplate
+metadata:
+  labels:
+    primus-safe.display.name: "kuberay-operator.1.4.2"
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.addon.default: ""
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+  name: kuberay-operator.1.4.2
+spec:
+  category: plugin
+  description: KubeRay is a Kubernetes operator that simplifies the deployment and management of Ray applications on Kubernetes.
+  url: oci://{{ .Values.global.helm_registry }}/primussafe/kuberay-operator
+  version: 1.4.2
+  type: helm
+  helmDefaultNamespace: ray-system
+  helmDefaultValues: |
+    # Disable KubeRay's default wait-gcs-ready init container injection on workers.
+    # Background: that init runs `ray health-check`, which on sglang images carrying
+    # click==8.3.x is incompatible with ray==2.44.1 (add_command_alias deepcopy
+    # triggers a Sentinel exception) and loops forever. We inject our own
+    # wait-gcs-ready (using bash /dev/tcp probe) in the RayJob template instead.
+    env:
+      - name: ENABLE_INIT_CONTAINER_INJECTION
+        value: "false"
+    # Override the operator's default resources (chart default: 512Mi / 100m).
+    # Bumped to 4Gi / 1000m for both requests and limits to avoid the operator
+    # being throttled/OOM-killed under heavy RayJob/RayCluster reconcile load.
+    resources:
+      requests:
+        cpu: "1000m"
+        memory: "4Gi"
+      limits:
+        cpu: "1000m"
+        memory: "4Gi"

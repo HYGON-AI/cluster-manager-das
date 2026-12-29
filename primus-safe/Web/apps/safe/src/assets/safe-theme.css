@@ -1,0 +1,440 @@
+/* ---------- 主题主色（青色） ---------- */
+:root {
+  --safe-primary: #0d9488; /* 主色：深青绿色（Light模式友好） */
+  --safe-primary-contrast: #ffffff; /* 主色前景（白色文字） */
+  --safe-menu-hover-bg: color-mix(in oklab, var(--safe-card) 86%, var(--safe-primary) 14%);
+
+  /* 亮色模式（Light） */
+  --safe-bg: #f6f8fb; /* 页面背景 */
+  --safe-card: #ffffff; /* 卡片背景 */
+  --safe-card-2: #f1f4f9; /* 次级卡片 / 表头 */
+  --safe-border: #e5e7eb; /* 分隔/边框 */
+  --safe-muted: #6b7280; /* 次要文字 */
+  --safe-text: #0f172a; /* 正文文字 */
+  --safe-green: #22c55e;
+  --safe-red: #ef4444;
+
+  --safe-radius-xl: 16px;
+
+  /* Uniform card body padding across the app (Element Plus default is 20px). */
+  --el-card-padding: 16px;
+
+  /* ---------- Type scale (the ONLY font sizes to use) ----------
+     Scale-aware via --scale. In templates prefer the UnoCSS shortcuts
+     fs-caption / fs-body / fs-label / fs-subtitle / fs-title / fs-display;
+     use these vars only inside scoped <style> blocks. Do NOT introduce
+     ad-hoc px font sizes. */
+  --fs-caption: calc(12px * var(--scale, 1)); /* meta, secondary, tags */
+  --fs-body: calc(13px * var(--scale, 1)); /* default body / table cells */
+  --fs-label: calc(14px * var(--scale, 1)); /* form labels, menu, buttons */
+  --fs-subtitle: calc(16px * var(--scale, 1)); /* card / section titles */
+  --fs-title: calc(18px * var(--scale, 1)); /* page titles */
+  --fs-display: calc(22px * var(--scale, 1)); /* detail hero (rare) */
+
+  --log-time-color: #666; /* log-time-默认浅灰 */
+  --log-message-color: #333; /* log-默认深灰，light 模式 */
+
+  --button-bg-color: rgba(255, 255, 255, 0.65);
+  --safe-button-hover-bg: color-mix(in oklab, var(--safe-card) 76%, var(--safe-primary) 24%);
+  --safe-button-hover-border: color-mix(in oklab, var(--safe-border) 55%, var(--safe-primary) 45%);
+  --safe-button-hover-text: color-mix(in oklab, var(--safe-text) 82%, var(--safe-primary) 18%);
+
+  /* Element Plus 主色同步（用 color-mix 自动生成阶梯色） */
+  --el-color-primary: var(--safe-primary);
+  --el-color-primary-dark-2: color-mix(in oklab, var(--safe-primary) 80%, black);
+  --el-color-primary-light-3: color-mix(in oklab, var(--safe-primary) 70%, white);
+  --el-color-primary-light-5: color-mix(in oklab, var(--safe-primary) 50%, white);
+  --el-color-primary-light-7: color-mix(in oklab, var(--safe-primary) 30%, white);
+  --el-color-primary-light-8: color-mix(in oklab, var(--safe-primary) 20%, white);
+  --el-color-primary-light-9: color-mix(in oklab, var(--safe-primary) 10%, white);
+
+  /* ---- Control surface system (ported from Pulse) ---- */
+  --safe-primary-hover: #0b7e74;
+  --safe-primary-active: #096960;
+  --safe-border-light: #f0f1f3;
+  --safe-text-secondary: #374151;
+  --safe-warning: #f59e0b;
+  --safe-surface: var(--safe-card-2);
+
+  /* 供按钮 plain 专用的颜色变量（不影响其他组件） */
+  --safe-primary-plain-bg: color-mix(in oklab, var(--safe-card) 84%, var(--safe-primary) 16%);
+  --safe-primary-plain-bg-hover: color-mix(in oklab, var(--safe-card) 78%, var(--safe-primary) 22%);
+  --safe-primary-plain-bg-active: color-mix(
+    in oklab,
+    var(--safe-card) 72%,
+    var(--safe-primary) 28%
+  );
+  --safe-primary-plain-border: color-mix(in oklab, var(--safe-card) 64%, var(--safe-primary) 36%);
+  --safe-primary-plain-text: color-mix(in oklab, var(--safe-primary) 55%, var(--safe-text) 45%);
+  /* —— 新增禁用态变量 —— */
+  --safe-primary-plain-bg-disabled: color-mix(
+    in oklab,
+    var(--safe-card) 94%,
+    var(--safe-primary) 6%
+  );
+  --safe-primary-plain-border-disabled: color-mix(
+    in oklab,
+    var(--safe-card) 86%,
+    var(--safe-primary) 14%
+  );
+  --safe-primary-plain-text-disabled: color-mix(
+    in oklab,
+    var(--safe-muted) 80%,
+    var(--safe-primary) 20%
+  );
+}
+
+/* ---------- 暗色模式（Dark） ---------- */
+html.dark {
+  --safe-primary: #00e5e5; /* Dark模式用更浅的青绿色（teal-400） */
+  --safe-menu-hover-bg: color-mix(in oklab, var(--safe-card) 84%, var(--safe-primary) 16%);
+
+  --safe-bg: #0b0f14;
+  --safe-card: #161a20;
+  --safe-card-2: #1c222b;
+  --safe-border: #2a323d;
+  --safe-muted: #9aa7bd;
+  --safe-text: #e7e7e7;
+
+  --log-time-color: #888;
+  --log-message-color: #ddd;
+
+  --button-bg-color: rgba(255, 255, 255, 0.06);
+  --safe-button-hover-bg: color-mix(in oklab, var(--safe-card-2) 72%, var(--safe-primary) 28%);
+  --safe-button-hover-border: color-mix(in oklab, var(--safe-border) 45%, var(--safe-primary) 55%);
+  --safe-button-hover-text: var(--safe-text);
+
+  /* 暗色下 EL 主色阶梯也做一版，避免太亮/太灰 */
+  --el-color-primary: var(--safe-primary);
+  --el-color-primary-dark-2: color-mix(in oklab, var(--safe-primary) 85%, black);
+  --el-color-primary-light-3: color-mix(in oklab, var(--safe-primary) 75%, white);
+  --el-color-primary-light-5: color-mix(in oklab, var(--safe-primary) 60%, white);
+  --el-color-primary-light-7: color-mix(in oklab, var(--safe-primary) 45%, white);
+  --el-color-primary-light-8: color-mix(in oklab, var(--safe-primary) 35%, white);
+  --el-color-primary-light-9: color-mix(in oklab, var(--safe-primary) 25%, white);
+
+  /* ---- Control surface system (dark, ported from Pulse) ---- */
+  --safe-primary-hover: #00cccc;
+  --safe-primary-active: #00b3b3;
+  --safe-primary-contrast: #0c0e14;
+  --safe-border-light: #232830;
+  --safe-text-secondary: #cbd5e1;
+  --safe-warning: #fbbf24;
+
+  --safe-primary-plain-bg: color-mix(in oklab, var(--safe-card) 90%, var(--safe-primary) 10%);
+  --safe-primary-plain-bg-hover: color-mix(in oklab, var(--safe-card) 86%, var(--safe-primary) 14%);
+  --safe-primary-plain-bg-active: color-mix(
+    in oklab,
+    var(--safe-card) 82%,
+    var(--safe-primary) 18%
+  );
+  --safe-primary-plain-border: color-mix(in oklab, var(--safe-card) 74%, var(--safe-primary) 26%);
+  --safe-primary-plain-text: color-mix(in oklab, var(--safe-primary) 65%, var(--safe-text) 35%);
+
+  --safe-primary-plain-bg-disabled: color-mix(
+    in oklab,
+    var(--safe-card) 96%,
+    var(--safe-primary) 4%
+  );
+  --safe-primary-plain-border-disabled: color-mix(
+    in oklab,
+    var(--safe-card) 90%,
+    var(--safe-primary) 10%
+  );
+  --safe-primary-plain-text-disabled: color-mix(
+    in oklab,
+    var(--safe-muted) 85%,
+    var(--safe-primary) 15%
+  );
+}
+
+/* ---------- 基础：让所有“用色场景”自适应明暗 ---------- */
+body {
+  background: var(--safe-bg);
+  color: var(--safe-text);
+  font-size: var(--fs-body);
+}
+
+/* 链接/可点击文本：跟随主色，悬停稍亮 */
+a {
+  color: var(--safe-primary);
+}
+a:hover {
+  color: var(--el-color-primary-light-3);
+}
+
+/* 卡片质感 - 透玻璃效果（性能优化版） */
+.safe-card.el-card {
+  background: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: var(--safe-radius-xl);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.06),
+    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+  /* backdrop-filter 本身会创建层叠上下文，但不设置 z-index，避免困住子元素 */
+  /* 子元素（如下拉框）的 z-index 可以正常工作 */
+}
+.safe-card.el-card:hover {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.1),
+    0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  transform: translateY(-2px);
+}
+.dark .safe-card.el-card {
+  background: rgba(22, 26, 32, 0.4);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.05) inset;
+}
+.dark .safe-card.el-card:hover {
+  box-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+  transform: translateY(-2px);
+}
+.safe-card .el-card__header {
+  background: rgba(255, 255, 255, 0.4);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 12px 16px;
+}
+.dark .safe-card .el-card__header {
+  background: rgba(28, 34, 43, 0.6);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- Segmented control (native el-segmented, flat text tabs) ----------
+   Element Plus default fills the selected item with a bright primary pill, which
+   clashes with the UI. Render it as plain text tabs instead: no track, no pill —
+   just muted text with a teal selected label. (.ghost-seg keeps its own look.) */
+.el-segmented:not(.ghost-seg):not(.form-seg) {
+  --el-segmented-bg-color: transparent;
+  --el-segmented-color: var(--safe-muted);
+  --el-segmented-item-selected-bg-color: transparent;
+  --el-segmented-item-selected-color: var(--safe-primary);
+  --el-segmented-item-hover-bg-color: transparent;
+  --el-segmented-item-hover-color: var(--safe-text-secondary);
+  padding: 0;
+  font-weight: 600;
+  background-color: transparent !important;
+}
+.el-segmented:not(.ghost-seg):not(.form-seg) .el-segmented__item {
+  padding: 0 12px;
+  transition: color 0.16s ease;
+}
+.el-segmented:not(.ghost-seg):not(.form-seg) .el-segmented__item-selected {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+.el-segmented:not(.ghost-seg):not(.form-seg) .el-segmented__item.is-selected {
+  color: var(--safe-primary) !important;
+}
+.el-segmented:not(.ghost-seg):not(.form-seg) .el-segmented__item:not(.is-selected):hover {
+  color: var(--safe-text-secondary) !important;
+}
+.el-segmented.is-disabled {
+  opacity: 0.6;
+}
+
+/* ---------- Segmented control (form variant, .form-seg) ----------
+   For use inside forms/dialogs where a choice needs to stand out. Renders a
+   filled track with a subtle primary "plain" pill on the selected item,
+   matching the ImageInput select/custom toggle look. */
+.el-segmented.form-seg {
+  --el-segmented-bg-color: var(--safe-surface);
+  --el-segmented-color: var(--safe-muted);
+  --el-segmented-item-selected-bg-color: var(--safe-primary-plain-bg);
+  --el-segmented-item-selected-color: var(--safe-primary-plain-text);
+  --el-segmented-item-hover-bg-color: var(--safe-primary-plain-bg-hover);
+  --el-segmented-item-hover-color: var(--safe-text-secondary);
+  padding: 3px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.el-segmented.form-seg .el-segmented__item {
+  padding: 0 16px;
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+.el-segmented.form-seg .el-segmented__item-selected {
+  box-shadow: inset 0 0 0 1px var(--safe-primary-plain-border);
+  border-radius: 6px;
+}
+
+/* 原生 el-table 透玻璃效果（性能优化版） */
+.el-table__inner-wrapper::before {
+  display: none;
+}
+.el-table {
+  background: transparent !important;
+  --el-table-bg-color: transparent;
+  --el-table-tr-bg-color: transparent;
+}
+.el-table__header-wrapper th.el-table__cell {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: var(--safe-muted);
+  font-weight: 600;
+  border-left: none !important;
+  border-right: none !important;
+  border-top: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.3) !important;
+}
+.el-table__row > td.el-table__cell {
+  background: rgba(255, 255, 255, 0.82) !important;
+  border-left: none !important;
+  border-right: none !important;
+  border-top: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2) !important;
+  transition: background 0.15s ease;
+}
+.el-table__row:hover > td.el-table__cell {
+  background: rgba(255, 255, 255, 0.95) !important;
+}
+.dark .el-table__header-wrapper th.el-table__cell {
+  background: rgba(28, 34, 43, 0.95) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+.dark .el-table__row > td.el-table__cell {
+  background: rgba(22, 26, 32, 0.88) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+.dark .el-table__row:hover > td.el-table__cell {
+  background: rgba(28, 34, 43, 0.98) !important;
+}
+
+/* 次要文字/计数胶囊 */
+.safe-muted {
+  color: var(--safe-muted);
+}
+.safe-count {
+  font-size: 12px;
+  line-height: 1;
+  background: var(--safe-card-2);
+  border: 1px solid var(--safe-border);
+  border-radius: 999px;
+  padding: 6px 8px;
+  color: var(--safe-muted);
+}
+
+/* primary button */
+.el-menu {
+  --el-menu-hover-bg-color: var(--safe-menu-hover-bg);
+  --el-menu-active-color: var(--safe-primary);
+  --el-menu-text-color: var(--safe-text);
+  --el-menu-bg-color: transparent;
+}
+
+/* Solid primary buttons: use the theme's contrast token for the label so text
+   stays legible against the primary fill in each theme (white in light,
+   near-black in dark). Plain/link/text primary buttons keep their own rules. */
+.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+  --el-button-text-color: var(--safe-primary-contrast);
+  --el-button-hover-text-color: var(--safe-primary-contrast);
+  --el-button-active-text-color: var(--safe-primary-contrast);
+  color: var(--safe-primary-contrast);
+}
+
+.el-button--primary.is-plain {
+  background-color: var(--safe-primary-plain-bg) !important;
+  border-color: var(--safe-primary-plain-border) !important;
+  color: var(--safe-primary-plain-text) !important;
+  box-shadow: none;
+}
+
+.el-button--primary.is-plain:hover,
+.el-button--primary.is-plain:focus {
+  background-color: var(--safe-primary-plain-bg-hover) !important;
+  border-color: color-mix(
+    in oklab,
+    var(--safe-primary-plain-border) 70%,
+    var(--safe-primary) 30%
+  ) !important;
+  color: var(--safe-primary) !important;
+}
+
+.el-button--primary.is-plain:active {
+  background-color: var(--safe-primary-plain-bg-active) !important;
+  border-color: color-mix(
+    in oklab,
+    var(--safe-primary-plain-border) 50%,
+    var(--safe-primary) 50%
+  ) !important;
+  color: var(--safe-primary-contrast) !important;
+}
+.el-button--primary.is-plain.is-disabled,
+.el-button--primary.is-plain.is-disabled:hover,
+.el-button--primary.is-plain.is-disabled:focus,
+.el-button--primary.is-plain.is-disabled:active {
+  background-color: var(--safe-primary-plain-bg-disabled) !important;
+  border-color: var(--safe-primary-plain-border-disabled) !important;
+  color: var(--safe-primary-plain-text-disabled) !important;
+  box-shadow: none !important;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):not(.btn-primary-plain):not(.btn-danger-plain):not(.btn-success-plain):not(.btn-neutral-plain):not(.is-disabled):hover,
+.el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(.el-button--danger):not(.el-button--info):not(.btn-primary-plain):not(.btn-danger-plain):not(.btn-success-plain):not(.btn-neutral-plain):not(.is-disabled):focus {
+  background-color: var(--safe-button-hover-bg) !important;
+  border-color: var(--safe-button-hover-border) !important;
+  color: var(--safe-button-hover-text) !important;
+}
+
+/* 原生 el-descriptions 透玻璃效果 */
+.el-descriptions {
+  --el-descriptions-table-border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.el-descriptions__header {
+  background: rgba(255, 255, 255, 0.5) !important;
+}
+.el-descriptions__label {
+  background: rgba(255, 255, 255, 0.5) !important;
+  color: var(--safe-muted);
+  font-weight: 600;
+}
+.el-descriptions__content {
+  background: rgba(255, 255, 255, 0.35) !important;
+}
+.dark .el-descriptions {
+  --el-descriptions-table-border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.dark .el-descriptions__header {
+  background: rgba(28, 34, 43, 0.6) !important;
+}
+.dark .el-descriptions__label {
+  background: rgba(28, 34, 43, 0.6) !important;
+}
+.dark .el-descriptions__content {
+  background: rgba(22, 26, 32, 0.4) !important;
+}
+
+/* ─── Global el-tag overrides (dark-mode friendly) ─── */
+html.dark .el-tag--primary.el-tag--light {
+  --el-tag-bg-color: rgba(0, 229, 229, 0.12);
+  --el-tag-border-color: rgba(0, 229, 229, 0.28);
+  --el-tag-text-color: #00c5c5;
+}
+html.dark .el-tag--success.el-tag--light {
+  --el-tag-bg-color: rgba(34, 197, 94, 0.12);
+  --el-tag-border-color: rgba(34, 197, 94, 0.28);
+  --el-tag-text-color: #4ade80;
+}
+html.dark .el-tag--warning.el-tag--light {
+  --el-tag-bg-color: rgba(234, 179, 8, 0.12);
+  --el-tag-border-color: rgba(234, 179, 8, 0.28);
+  --el-tag-text-color: #facc15;
+}
+html.dark .el-tag--danger.el-tag--light {
+  --el-tag-bg-color: rgba(239, 68, 68, 0.12);
+  --el-tag-border-color: rgba(239, 68, 68, 0.28);
+  --el-tag-text-color: #f87171;
+}
+html.dark .el-tag--info.el-tag--light {
+  --el-tag-bg-color: rgba(148, 163, 184, 0.12);
+  --el-tag-border-color: rgba(148, 163, 184, 0.28);
+  --el-tag-text-color: #94a3b8;
+}

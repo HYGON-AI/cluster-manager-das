@@ -1,0 +1,57 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+{{- if eq .Values.net.ingress "higress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    higress.io/resource-definer: higress
+    higress.io/domain_{{ .Values.global.sub_domain }}.{{ .Values.global.domain }}: "true"
+  annotations:
+    higress.io/destination: {{ .Release.Name }}-web.{{ .Release.Namespace }}.svc.cluster.local:80
+    higress.io/ignore-path-case: "false"
+    higress.io/proxy-body-size: "0"
+    higress.io/proxy-read-timeout: "3600"
+    higress.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+    higress.io/proxy-http-version: "1.1"
+    # DO NOT unconditionally inject Upgrade / Connection: upgrade here.
+    # Higress already auto-detects websocket handshakes via
+    # higress.io/websocket-enable below; hard-coding the headers on every
+    # request caused non-websocket upstreams (notably Grafana) to wait
+    # indefinitely for a ws handshake that never arrives, surfacing as a
+    # user-visible 504 on /lens/grafana/.
+    higress.io/request-set-header: |
+      X-Forwarded-For $proxy_add_x_forwarded_for
+      X-Forwarded-Proto $scheme
+    higress.io/timeout: "3600"
+    higress.io/upstream-keepalive-time: 1h
+    higress.io/upstream-keepalive-timeout: "3600"
+    higress.io/websocket-enable: "true"
+spec:
+  ingressClassName: higress
+  rules:
+    - host: {{ .Values.global.sub_domain }}.{{ .Values.global.domain }}
+      http:
+        paths:
+          - backend:
+              resource:
+                apiGroup: networking.higress.io
+                kind: McpBridge
+                name: default
+            path: /
+            pathType: Prefix
+  tls:
+    - hosts:
+        - {{ .Values.global.sub_domain }}.{{ .Values.global.domain }}
+      secretName: {{ .Values.global.tls_secret }}
+{{- end }}

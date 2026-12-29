@@ -1,0 +1,18 @@
+{
+  "schemaVersion": "primus-safe.node-agent.integration-contract/v1",
+  "faultCondition": {
+    "type": "primus-safe.003",
+    "status": "True",
+    "reason": "PrimusNodeAgentCheckFailed",
+    "message": "HCU driver version check failed"
+  },
+  "recovery": {
+    "conditionPresent": false
+  },
+  "expected": {
+    "monitorId": "003",
+    "policyAction": "taint",
+    "resourceManagerIgnoresReason": true,
+    "conditionRemovalRecoversFault": true
+  }
+}

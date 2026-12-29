@@ -1,0 +1,717 @@
+#
+# Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: pytorch-job
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "PyTorchJob,UnifiedJob"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: kubeflow.org
+    version: v1
+    kind: PyTorchJob
+  resourceSpecs:
+    - prePaths:
+        - spec
+        - pytorchReplicaSpecs
+        - Master
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - pytorchReplicaSpecs
+        - Worker
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'True'
+          type: Succeeded
+        phase: K8sSucceeded
+      - matchExpressions:
+          status: 'True'
+          type: Failed
+        phase: K8sFailed
+      - matchExpressions:
+          status: 'True'
+          type: FailedValidation
+        phase: K8sFailed
+      - matchExpressions:
+          status: 'True'
+          type: Running
+        phase: K8sRunning
+  activeReplica:
+    prePaths:
+      - status
+      - replicaStatuses
+    replicaPath: active
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: monarch-mesh
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "MonarchMesh"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: monarch.pytorch.org
+    version: v1alpha1
+    kind: MonarchMesh
+  resourceSpecs:
+    - prePaths:
+        - spec
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'True'
+          type: Ready
+        phase: K8sSucceeded
+      - matchExpressions:
+          status: 'True'
+          type: Failed
+        phase: K8sFailed
+      - matchExpressions:
+          status: 'True'
+          type: FailedValidation
+        phase: K8sFailed
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: readyReplicas
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: pod
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: ""
+    version: v1
+    kind: Pod
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: authoring
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: Authoring
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: kubeflow.org
+    version: v1
+    kind: PyTorchJob
+  resourceSpecs:
+    # The master configuration must come before the worker configuration
+    - prePaths:
+        - spec
+        - pytorchReplicaSpecs
+        - Master
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'True'
+          type: Succeeded
+        phase: K8sSucceeded
+      - matchExpressions:
+          status: 'True'
+          type: Failed
+        phase: K8sFailed
+      - matchExpressions:
+          status: 'True'
+          type: FailedValidation
+        phase: K8sFailed
+      - matchExpressions:
+          status: 'True'
+          type: Running
+        phase: K8sRunning
+  activeReplica:
+    prePaths:
+      - status
+      - replicaStatuses
+    replicaPath: active
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: event
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: ""
+    version: v1
+    kind: Event
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: deployment
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: Deployment
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: apps
+    version: v1
+    kind: Deployment
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'False'
+          type: Available
+        phase: K8sNotReady
+      - matchExpressions:
+          reason: ReplicaSetUpdated
+          status: 'True'
+          type: Progressing
+        phase: K8sUpdating
+      - matchExpressions:
+          status: 'True'
+          type: Available
+        phase: K8sRunning
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: availableReplicas
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: stateful-set
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: StatefulSet
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: apps
+    version: v1
+    kind: StatefulSet
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: availableReplicas
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: job
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "Job,MonarchClient"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: batch
+    version: v1
+    kind: Job
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - template
+      replicasPaths:
+        - parallelism
+      minReplicasPaths:
+        - completions
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'True'
+          type: Complete
+        phase: K8sSucceeded
+      - matchExpressions:
+          status: 'True'
+          type: Failed
+        phase: K8sFailed
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: active
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: cicd-autoscaling-set
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: AutoscalingRunnerSet
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: actions.github.com
+    version: v1alpha1
+    kind: AutoscalingRunnerSet
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - template
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: ephemeral-runner
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "EphemeralRunner"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: actions.github.com
+    version: v1alpha1
+    kind: EphemeralRunner
+  resourceSpecs:
+    - prePaths:
+        - spec
+  resourceStatus:
+    prePaths:
+      - status
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          phase: 'Succeeded'
+        phase: K8sSucceeded
+      - matchExpressions:
+          phase: 'Failed'
+        phase: K8sFailed
+      - matchExpressions:
+          phase: 'Pending'
+        phase: K8sPending
+      - matchExpressions:
+          phase: 'Running'
+        phase: K8sRunning
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: ray-job
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "RayJob"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: ray.io
+    version: v1
+    kind: RayJob
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - submitterPodTemplate
+    - prePaths:
+        - spec
+        - rayClusterSpec
+        - headGroupSpec
+      defaultReplica: 1
+      templatePaths:
+        - template
+    - prePaths:
+        - spec
+        - rayClusterSpec
+        - workerGroupSpecs
+        - "0"
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+      maxReplicasPaths:
+        - maxReplicas
+      minReplicasPaths:
+        - minReplicas
+    - prePaths:
+        - spec
+        - rayClusterSpec
+        - workerGroupSpecs
+        - "1"
+      templatePaths:
+        - template
+      replicasPaths:
+        - replicas
+      maxReplicasPaths:
+        - maxReplicas
+      minReplicasPaths:
+        - minReplicas
+  resourceStatus:
+    prePaths:
+      - status
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          jobStatus: 'SUCCEEDED'
+          jobDeploymentStatus: 'Complete'
+        phase: K8sSucceeded
+      - matchExpressions:
+          jobStatus: 'FAILED'
+        phase: K8sFailed
+      - matchExpressions:
+          jobDeploymentStatus: 'Failed'
+        phase: K8sFailed
+      - matchExpressions:
+          jobDeploymentStatus: 'ValidationFailed'
+        phase: K8sFailed
+      - matchExpressions:
+          jobStatus: 'RUNNING'
+          jobDeploymentStatus: 'Running'
+        phase: K8sRunning
+      - matchExpressions:
+          jobStatus: 'STOPPED'
+        phase: AdminStopped
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: succeeded
+---
+# DynamoDeployment — wraps the upstream nvidia.com/v1alpha1 DynamoGraphDeployment
+# (DGD) CR. The dispatcher's generic flow renders the user's Workload.Spec.Resources
+# into the five role-agnostic service slots (role0..role4) declared by the
+# matching ConfigMap template (charts/primus-safe/templates/configmap/
+# dynamo_deployment_template.yaml). After the generic flow, dispatcher_help.go::
+# normalizeDynamoDGD() rewrites each slot's key (role<i> -> Frontend / Worker /
+# PrefillWorker / DecodeWorker / Planner / Epp) based on the user's
+# `primus-safe.dynamo.service-roles` annotation and injects role-specific
+# componentType / subComponentType / ports / env / disagg args.
+#
+# Phase matching uses the top-level `status.state` enum (initializing | pending |
+# successful | failed) exposed by the DGD controller — this is the most stable
+# DGD-wide signal. The per-condition `Ready` and detailed reason strings vary
+# across DGD operator versions and are dynamic, so they are intentionally not
+# consumed here. activeReplica is left unset because DGD does not expose a
+# top-level numeric aggregate; SaFE upstream layers aggregate per-service replica
+# counts from `status.services[*]` when needed.
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: dynamo-deployment
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "DynamoDeployment"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: nvidia.com
+    version: v1alpha1
+    kind: DynamoGraphDeployment
+  # Five role-agnostic slots. The dispatcher's generic flow maps user Resources[i]
+  # to slot[i] strictly by index. ResourceSpecs with index >= len(Resources) are
+  # auto-removed by the dispatcher (RemoveNestedField). normalizeDynamoDGD then
+  # renames the surviving role<i> keys to the user-requested service roles.
+  resourceSpecs:
+    - prePaths:
+        - spec
+        - services
+        - role0
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role1
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role2
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role3
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role4
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    # Match the top-level DGD status object (single map, not an array).
+    # The matcher walks `phases` top-down and picks the first match.
+    prePaths:
+      - status
+    messagePaths:
+      - state
+    reasonPaths:
+      - state
+    phases:
+      - matchExpressions:
+          state: 'successful'
+        phase: K8sRunning
+      - matchExpressions:
+          state: 'failed'
+        phase: K8sFailed
+      - matchExpressions:
+          state: 'pending'
+        phase: K8sPending
+      - matchExpressions:
+          state: 'initializing'
+        phase: K8sPending
+---
+# InferaDeployment — Infera analogue of the DynamoDeployment ResourceTemplate
+# above. Wraps the the Infera operator API InferaDeployment (IDEP) CR
+# reconciled by the standalone Infera operator. The dispatcher's generic flow
+# renders Workload.Spec.Resources into the five role slots (role0..role4) of the
+# matching ConfigMap template (charts/primus-safe/templates/configmap/
+# infera_deployment_template.yaml), injecting image/entrypoint/resources into
+# spec.services.role<i>.extraPodSpec.containers[main]. dispatcher_help.go::
+# normalizeInferaIDEP() then rewrites each slot's componentType (server|worker)
+# and role (mixed|prefill|decode) from the primus-safe.infera.service-roles
+# annotation. Phase matching uses the IDEP top-level status.state enum
+# (initializing | pending | ready | failed) exposed by the Infera operator.
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: infera-deployment
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "InferaDeployment"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: infera.amd.com
+    version: v1alpha1
+    kind: InferaDeployment
+  resourceSpecs:
+    - prePaths:
+        - spec
+        - services
+        - role0
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role1
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role2
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role3
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+    - prePaths:
+        - spec
+        - services
+        - role4
+      templatePaths:
+        - extraPodSpec
+      replicasPaths:
+        - replicas
+  resourceStatus:
+    prePaths:
+      - status
+    messagePaths:
+      - state
+    reasonPaths:
+      - state
+    phases:
+      - matchExpressions:
+          state: 'ready'
+        phase: K8sRunning
+      - matchExpressions:
+          state: 'failed'
+        phase: K8sFailed
+      - matchExpressions:
+          state: 'pending'
+        phase: K8sPending
+      - matchExpressions:
+          state: 'initializing'
+        phase: K8sPending
+---
+apiVersion: hygon.com/v1
+kind: ResourceTemplate
+metadata:
+  name: sandbox
+  labels:
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.workload.version: v1
+  annotations:
+    primus-safe.workload.kind: "Sandbox"
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  groupVersionKind:
+    group: agents.x-k8s.io
+    version: v1alpha1
+    kind: Sandbox
+  resourceSpecs:
+    - prePaths:
+        - spec
+      templatePaths:
+        - podTemplate
+  resourceStatus:
+    prePaths:
+      - status
+      - conditions
+    messagePaths:
+      - message
+    reasonPaths:
+      - reason
+    phases:
+      - matchExpressions:
+          status: 'True'
+          type: Ready
+        phase: K8sRunning
+      - matchExpressions:
+          status: 'False'
+          type: Ready
+        phase: K8sNotReady
+  activeReplica:
+    prePaths:
+      - status
+    replicaPath: replicas

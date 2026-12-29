@@ -1,0 +1,5 @@
+# Only the Python rule module changes; reuse the existing controller/runtime.
+ARG BASE_IMAGE=primus-safe-training-analysis:hang-loglinks-20261119-v1
+FROM ${BASE_IMAGE}
+COPY --chown=65532:65532 parser/rules.py /app/parser/rules.py
+RUN python3 -c 'from pathlib import Path; b=Path("/app/training-analysis").read_bytes(); assert b"ray-submitter-log-hang" in b and b"raySubmitterHang" in b, "Parser-only base image lacks RayJob Hang support"'

@@ -1,0 +1,32 @@
+global:
+  namespace: "primus-robust"
+
+opensearch:
+  host: "primus-robust-logs-nodes.primus-robust.svc.cluster.local"
+  port: 9200
+  adminSecretName: "primus-robust-logs-admin-password"
+  tls:
+    verify: false
+
+telemetryProcessor:
+  host: "primus-robust-telemetry-processor.primus-robust.svc.cluster.local"
+  port: 8989
+
+inputs:
+  containerLogs:
+    enabled: true
+    path: "/var/log/containers/*.log"
+    excludePath: "/var/log/containers/fluent-bit*"
+    memBufLimit: "50MB"
+    refreshIntervalSeconds: 3
+
+  dmesg:
+    enabled: true
+    journalPath: "/var/log/journal"
+
+  systemd:
+    enabled: true
+    journalPath: "/var/log/journal"
+    units:
+      - "containerd.service"
+      - "kubelet.service"

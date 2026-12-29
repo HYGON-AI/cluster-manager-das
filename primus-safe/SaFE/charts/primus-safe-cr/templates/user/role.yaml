@@ -1,0 +1,202 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: Role
+metadata:
+  name: system-admin
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+rules:
+- resources:
+    - "*"
+  grantedUsers:
+    - "*"
+  verbs:
+    - "*"
+---
+apiVersion: hygon.com/v1
+kind: Role
+metadata:
+  name: system-admin-readonly
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+rules:
+  - resources:
+      - "*"
+    grantedUsers:
+      - "*"
+    verbs:
+      - get
+      - list
+---
+apiVersion: hygon.com/v1
+kind: Role
+metadata:
+  name: default
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+rules:
+- resources:
+    - workload
+    - workload/low-priority
+    - workload/med-priority
+    - user
+    - secret
+    - opsjob
+    - opsjob/preflight
+    - opsjob/primusbench
+    - opsjob/download
+    - opsjob/dumplog
+  grantedUsers:
+    - owner
+  verbs:
+    - get
+    - list
+    - update
+    - delete
+    - resume
+- resources:
+    - workload
+    - workload/low-priority
+    - workload/med-priority
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - create
+    - get
+    - list
+- resources:
+    - node
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - update
+- resources:
+    - node
+    - workspace
+    - user
+    - opsjob/preflight
+    - opsjob/primusbench
+    - opsjob/download
+    - opsjob/dumplog
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - get
+    - list
+- resources:
+    - cluster
+    - nodeflavor
+    - nodetemplate
+    - imageregister
+  grantedUsers:
+    - "*"
+  verbs:
+    - get
+    - list
+# A2A service registry is read-only for all users; create/update/delete are
+# restricted to system administrators (see the system-admin role above).
+- resources:
+    - a2a
+  grantedUsers:
+    - "*"
+  verbs:
+    - get
+    - list
+# Playground models: owners manage their own models; workspace members can
+# create models in their workspace. Creating a public model (empty workspace)
+# is not granted here, so it falls to system administrators only.
+- resources:
+    - model
+  grantedUsers:
+    - owner
+  verbs:
+    - get
+    - list
+    - update
+    - delete
+- resources:
+    - model
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - create
+    - get
+    - list
+- resources:
+    - publickey
+    - imageimport
+  grantedUsers:
+    - "*"
+  verbs:
+    - "*"
+- resources:
+    - apikeys
+  grantedUsers:
+    - owner
+  verbs:
+    - create
+    - list
+    - delete
+- resources:
+    - secret
+    - opsjob/primusbench
+    - opsjob/download
+    - opsjob/dumplog
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - create
+---
+apiVersion: hygon.com/v1
+kind: Role
+metadata:
+  name: workspace-admin
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+rules:
+- resources:
+    - workload
+    - workspace
+    - workload/high-priority
+    - workload/med-priority
+    - workload/low-priority
+    - workload/privileged
+    - addontemplate
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - "*"
+- resources:
+    - user/workspace
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - update
+- resources:
+    - user
+  grantedUsers:
+    - "*"
+  verbs:
+    - list
+- resources:
+    - secret
+  grantedUsers:
+    - workspace-user
+  verbs:
+    - list

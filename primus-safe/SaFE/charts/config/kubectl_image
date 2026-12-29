@@ -1,0 +1,16 @@
+FROM bitnami/kubectl:latest
+
+USER root
+
+RUN mkdir -p /var/lib/apt/lists/partial
+
+RUN apt-get update && \
+    apt-get install -y wget curl gnupg2 software-properties-common
+
+RUN arch="$(dpkg --print-architecture)" && \
+    wget "https://github.com/mikefarah/yq/releases/download/v4.44.1/yq_linux_${arch}.tar.gz" -O /tmp/yq.tar.gz && \
+    tar xzf /tmp/yq.tar.gz && \
+    mv "yq_linux_${arch}" /usr/bin/yq && \
+    chmod +x /usr/bin/yq
+
+USER 1001

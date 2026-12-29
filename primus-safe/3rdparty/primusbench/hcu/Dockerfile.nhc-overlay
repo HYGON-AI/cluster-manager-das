@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1.7
+
+# Offline overlay: build from the already verified deployed PrimusBench image.
+# It intentionally installs no packages and never refreshes an Ubuntu index.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+COPY hcu/runner.py hcu/entrypoint.py /opt/primusbench/hcu/
+RUN chmod 0644 /opt/primusbench/hcu/runner.py /opt/primusbench/hcu/entrypoint.py \
+    && python3 -m py_compile /opt/primusbench/hcu/runner.py /opt/primusbench/hcu/entrypoint.py \
+    && rm -rf /opt/primusbench/hcu/__pycache__
+
+USER 10001:10001
+ENTRYPOINT ["/opt/primusbench/hcu/run.sh"]

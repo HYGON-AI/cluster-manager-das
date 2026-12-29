@@ -1,0 +1,52 @@
+exec bash -s -- '/path/to/train_gpt_567B_nnodes_torchrun.sh' '/path/to/train-logs' <<'PRIMUS_SAFE_TRAINING_WRAPPER'
+set -euo pipefail
+SCRIPT_PATH="$1"
+LOG_ROOT="$2"
+
+source /opt/dtk/env.sh
+: "${NNODES:?SaFE did not inject NNODES}"
+: "${NODE_RANK:?SaFE did not inject NODE_RANK}"
+: "${MASTER_ADDR:?SaFE did not inject MASTER_ADDR}"
+: "${MASTER_PORT:?SaFE did not inject MASTER_PORT}"
+: "${GPUS_PER_NODE:?SaFE did not inject GPUS_PER_NODE}"
+: "${POD_NAME:?SaFE did not inject POD_NAME}"
+export NPROC_PER_NODE="${GPUS_PER_NODE}"
+DISPATCH_COUNT="${DISPATCH_COUNT:-1}"
+case "${DISPATCH_COUNT}" in
+  ''|*[!0-9]*|0) DISPATCH_COUNT=1 ;;
+esac
+
+run_training() {
+  exec bash -- "${SCRIPT_PATH}"
+}
+
+if [ -z "${LOG_ROOT}" ]; then
+  run_training
+fi
+
+TRAINING_NAME="${POD_NAME%-master-*}"
+if [ "${TRAINING_NAME}" = "${POD_NAME}" ]; then
+  TRAINING_NAME="${POD_NAME%-worker-*}"
+fi
+if [ "${TRAINING_NAME}" = "${POD_NAME}" ]; then
+  TRAINING_NAME="${POD_NAME}"
+fi
+
+DISPATCH_DIR="dispatch-${DISPATCH_COUNT}"
+LOG_DIR="${LOG_ROOT%/}/${TRAINING_NAME}/${DISPATCH_DIR}"
+if ! mkdir -p -- "${LOG_DIR}" 2>/dev/null; then
+  printf 'SaFE: log directory %s is not writable; continuing without file logging\n' "${LOG_DIR}" >&2
+  run_training
+fi
+LOG_FILE="${LOG_DIR}/${POD_NAME}.log"
+if ! : > "${LOG_FILE}" 2>/dev/null; then
+  printf 'SaFE: log file %s is not writable; continuing without file logging\n' "${LOG_FILE}" >&2
+  run_training
+fi
+if ! command -v tee >/dev/null 2>&1; then
+  printf 'SaFE: tee is unavailable; continuing without file logging\n' >&2
+  run_training
+fi
+exec > >(tee -- "${LOG_FILE}") 2>&1
+exec bash -- "${SCRIPT_PATH}"
+PRIMUS_SAFE_TRAINING_WRAPPER

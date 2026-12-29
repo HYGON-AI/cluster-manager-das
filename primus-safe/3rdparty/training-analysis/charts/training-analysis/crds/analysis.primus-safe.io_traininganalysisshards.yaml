@@ -1,0 +1,72 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: traininganalysisshards.analysis.primus-safe.io
+spec:
+  group: analysis.primus-safe.io
+  scope: Namespaced
+  names:
+    plural: traininganalysisshards
+    singular: traininganalysisshard
+    kind: TrainingAnalysisShard
+    shortNames: [tash]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Session
+          type: string
+          jsonPath: .spec.sessionRef
+        - name: Dispatch
+          type: string
+          jsonPath: .spec.dispatch
+        - name: Index
+          type: integer
+          jsonPath: .spec.shardIndex
+        - name: Pods
+          type: integer
+          jsonPath: .status.versions.currentCommitted.mappingGeneration
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [sessionRef, workloadUID, dispatch, shardIndex, mappingUID]
+              properties:
+                sessionRef:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "sessionRef is immutable"}]
+                workloadUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "workloadUID is immutable"}]
+                dispatch:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "dispatch is immutable"}]
+                shardIndex:
+                  type: integer
+                  format: int64
+                  minimum: 0
+                  maximum: 1000
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "shardIndex is immutable"}]
+                mappingUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "mappingUID is immutable"}]
+            status:
+              type: object
+              properties:
+                versions:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true

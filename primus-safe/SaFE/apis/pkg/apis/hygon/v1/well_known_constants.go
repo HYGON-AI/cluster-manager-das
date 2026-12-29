@@ -1,0 +1,239 @@
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * See LICENSE for license information.
+ */
+
+package v1
+
+import (
+	"k8s.io/client-go/util/workqueue"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+type RequestWorkQueue = workqueue.TypedRateLimitingInterface[reconcile.Request]
+
+const (
+	PrimusSafePrefix = "primus-safe."
+	PrimusSafeDomain = "primus-safe/"
+
+	// general
+	DisplayNameLabel = PrimusSafePrefix + "display.name"
+	// HygonHcuResourceName is the preferred Kubernetes extended-resource key for Hygon HCU devices.
+	HygonHcuResourceName = "hygon.com/hcu"
+	// LegacyGpuResourceName remains available for existing legacy GPU clusters and manifests.
+	LegacyGpuResourceName = "amd.com/gpu"
+	// Corresponding accelerator resource name in Kubernetes ResourceList, e.g. hygon.com/hcu,
+	// other device-plugin resource keys. The annotation and API field keep their gpu names for compatibility.
+	GpuResourceNameAnnotation = PrimusSafePrefix + "gpu.resource.name"
+	GpuProductAnnotation      = PrimusSafePrefix + "gpu.product"
+	// the label for Control-plane node
+	KubernetesControlPlane = "node-role.kubernetes.io/control-plane"
+	// total retry count
+	RetryCountAnnotation        = PrimusSafePrefix + "retry.count"
+	DescriptionAnnotation       = PrimusSafePrefix + "description"
+	ProtectLabel                = PrimusSafePrefix + "protect"
+	MainContainerAnnotation     = PrimusSafePrefix + "main.container"
+	OwnerLabel                  = PrimusSafePrefix + "owner"
+	RequireNodeSpreadAnnotation = PrimusSafePrefix + "require.node.spread"
+
+	// cicd
+	CICDScaleSetIdAnnotation = "runner-scale-set-id"
+	CICDScaleRunnerIdLabel   = PrimusSafePrefix + "scale.runner.id"
+	GithubSecretIdAnnotation = PrimusSafePrefix + "github.secret.id"
+
+	// node
+	NodePrefix    = PrimusSafePrefix + "node."
+	NodeFinalizer = PrimusSafeDomain + "node.finalizer"
+	// The expected GPU count for the node, it should be annotated as a label
+	NodeGpuCountLabel = NodePrefix + "gpu.count"
+	// The node's last startup time
+	NodeStartupTimeLabel            = NodePrefix + "startup.time"
+	NodeHostnameLabel               = NodePrefix + "hostname"
+	NodeLabelAction                 = NodePrefix + "label.action"
+	NodeAnnotationAction            = NodePrefix + "annotation.action"
+	NodeTemplateInstalledAnnotation = NodePrefix + "template.installed"
+	// NodeImportedAnnotation marks inventory records discovered from an existing
+	// Kubernetes cluster. It is a durable deletion safety guard.
+	NodeImportedAnnotation = NodePrefix + "imported"
+	NodeSubnetAnnotation   = NodePrefix + "subnet"
+	// disk.info: specifies the storage requirement with disk type (e.g., nvme) and expected block count.
+	// node-agent will validate that available blocks meet or exceed this expectation.
+	NodeDiskAnnotation        = NodePrefix + "disk.info"
+	NodeIdLabel               = NodePrefix + "id"
+	NodeManageRebootLabel     = "manage.reboot"
+	NodeUnmanageNoRebootLabel = "unmanage.noreboot"
+	NodeActionAdd             = "add"
+	NodeActionRemove          = "remove"
+
+	// cluster
+	ClusterPrefix                          = PrimusSafePrefix + "cluster."
+	ClusterFinalizer                       = PrimusSafeDomain + "cluster.finalizer"
+	ClusterManagePrefix                    = ClusterPrefix + "manage."
+	ClusterManageActionLabel               = ClusterManagePrefix + "action"
+	ClusterManageClusterLabel              = ClusterManagePrefix + "cluster"
+	ClusterManageNodeLabel                 = ClusterManagePrefix + "node"
+	ClusterManageNodeClusterLabel          = ClusterManagePrefix + "node.cluster"
+	ClusterManageScaleDownLabel            = ClusterManagePrefix + "scale.down"
+	ClusterIdLabel                         = ClusterPrefix + "id"
+	ClusterControlPlaneLabel               = ClusterPrefix + "control-plane"
+	ClusterKubeconfigFingerprintAnnotation = ClusterPrefix + "kubeconfig.sha256"
+
+	// storage
+	StoragePrefix              = PrimusSafePrefix + "storage."
+	StorageFinalizer           = PrimusSafeDomain + "storage.finalizer"
+	StorageDefaultClusterLabel = StoragePrefix + "default.cluster"
+	StorageClusterNameLabel    = StoragePrefix + "cluster.name"
+
+	// nodeflavor
+	NodeFlavorPrefix  = PrimusSafePrefix + "nodeflavor."
+	NodeFlavorIdLabel = NodeFlavorPrefix + "id"
+
+	// workspace
+	WorkspacePrefix        = PrimusSafePrefix + "workspace."
+	WorkspaceFinalizer     = PrimusSafeDomain + "workspace.finalizer"
+	WorkspaceIdLabel       = WorkspacePrefix + "id"
+	WorkspaceNodesAction   = WorkspacePrefix + "nodes.action"
+	WorkspaceForcedAction  = WorkspacePrefix + "forced.action"
+	WorkspaceIdsAnnotation = WorkspacePrefix + "ids"
+	SourceWorkloadIdLabel  = "source.workload.id"
+
+	// fault
+	FaultPrefix    = PrimusSafePrefix + "fault."
+	FaultFinalizer = PrimusSafeDomain + "fault.finalizer"
+	FaultMonitorId = FaultPrefix + "monitor.id"
+
+	// workload
+	WorkloadPrefix                    = PrimusSafePrefix + "workload."
+	WorkloadFinalizer                 = PrimusSafeDomain + "workload.finalizer"
+	TensorBoardSessionFinalizer       = PrimusSafeDomain + "tensorboard-session.finalizer"
+	WorkloadIdLabel                   = WorkloadPrefix + "id"
+	WorkloadDispatchedAnnotation      = WorkloadPrefix + "dispatched"
+	WorkloadScheduledAnnotation       = WorkloadPrefix + "scheduled"
+	WorkloadPreemptedAnnotation       = WorkloadPrefix + "preempted"
+	WorkloadKindLabel                 = WorkloadPrefix + "kind"
+	WorkloadVersionLabel              = WorkloadPrefix + "version"
+	WorkloadDispatchCntLabel          = WorkloadPrefix + "dispatch.count"
+	WorkloadReScheduledAnnotation     = WorkloadPrefix + "rescheduled"
+	WorkloadDisableFailoverAnnotation = WorkloadPrefix + "disable.failover"
+	WorkloadEnablePreemptAnnotation   = WorkloadPrefix + "enable.preempt"
+	WorkloadPrivilegedAnnotation      = WorkloadPrefix + "privileged"
+	WorkloadStatusOffloadAnnotation   = WorkloadPrefix + "status.offload"
+	// WorkloadTensorBoardSessionPendingAnnotation gates scheduling until the
+	// corresponding durable TensorBoardSession has been created.
+	WorkloadTensorBoardSessionPendingAnnotation = WorkloadPrefix + "tensorboard.session.pending"
+	CronJobTimestampAnnotation                  = WorkloadPrefix + "cronjob"
+	EnvToBeRemovedAnnotation                    = WorkloadPrefix + "env.to.remove"
+	AdminControlPlaneAnnotation                 = WorkloadPrefix + "admin.control.plane"
+	ResourceIdAnnotation                        = WorkloadPrefix + "resource.id"
+	GroupIdLabel                                = WorkloadPrefix + "group.id"
+	RootWorkloadIdLabel                         = WorkloadPrefix + "root.id"
+	K8sObjectIdLabel                            = PrimusSafePrefix + "k8s.object.id"
+	UseWorkspaceStorageAnnotation               = WorkloadPrefix + "use.workspace.storage"
+	ForceHostNetworkAnnotation                  = WorkloadPrefix + "force.host.network"
+	// For full-GPU jobs with required affinity, the system reserves a node during retries to ensure reuse.
+	// Note: This feature is disabled when preemption is enabled
+	RetryOnOriginalNodesAnnotation = PrimusSafePrefix + "retry.on.original.nodes"
+	NodesAffinityAnnotation        = PrimusSafePrefix + "nodes.affinity"
+
+	// user
+	UserPrefix                       = PrimusSafePrefix + "user."
+	UserIdLabel                      = UserPrefix + "id"
+	UserNameAnnotation               = UserPrefix + "name"
+	UserNameMd5Label                 = UserPrefix + "name.md5"
+	UserEmailAnnotation              = UserPrefix + "email"
+	UserEmailMd5Label                = UserPrefix + "email.md5"
+	UserAvatarUrlAnnotation          = UserPrefix + "avatar.url"
+	UserTypeLabel                    = UserPrefix + "type"
+	UserPreferredNameAnnotation      = UserPrefix + "preferred.name"
+	UserEnableNotificationAnnotation = UserPrefix + "enable.notification"
+
+	// secret
+	SecretPrefix    = PrimusSafePrefix + "secret."
+	SecretFinalizer = PrimusSafeDomain + "secret.finalizer"
+	SecretTypeLabel = SecretPrefix + "type"
+
+	// exporter
+	ExporterFinalizer = PrimusSafeDomain + "exporter.finalizer"
+
+	// job
+	OpsJobPrefix                      = PrimusSafePrefix + "ops.job."
+	OpsJobIdLabel                     = OpsJobPrefix + "id"
+	OpsJobTypeLabel                   = OpsJobPrefix + "type"
+	OpsJobSecurityOperationAnnotation = OpsJobPrefix + "security.operation"
+	OpsJobBatchCountAnnotation        = OpsJobPrefix + "batch.count"
+	OpsJobAvailRatioAnnotation        = OpsJobPrefix + "avail.ratio"
+	// PrimusBenchGuidedAnnotation marks the typed, server-built benchmark path.
+	PrimusBenchGuidedAnnotation = PrimusSafePrefix + "primusbench.guided"
+	OpsJobFinalizer             = PrimusSafeDomain + "ops.job.finalizer"
+
+	// addon
+	AddonPrefix       = PrimusSafePrefix + "addon."
+	AddonFinalizer    = AddonPrefix + "finalizer"
+	AddonDefaultLabel = AddonPrefix + "default"
+
+	// model
+	ModelPrefix              = PrimusSafePrefix + "model."
+	ModelIdLabel             = ModelPrefix + "id"
+	ModelS3ImportLabel       = ModelPrefix + "s3-import"          // value "true": model created via API accessMode s3_sync
+	ModelS3SourceSecretAnn   = ModelPrefix + "s3-source-secret"   // annotation: Secret name in primus-safe namespace
+	ModelS3SourceEndpointAnn = ModelPrefix + "s3-source-endpoint" // annotation: user-provided HTTP(S) endpoint for the source bucket
+	SourceModelIdLabel       = PrimusSafePrefix + "source-model"
+
+	// dynamo (DynamoDeployment workload kind; see Phase 2 of the dynamo
+	// integration plan). Webhook/dispatcher read these to decide deployment
+	// shape (aggregated / disagg / multi-node TP) without extending the
+	// Workload CRD schema.
+	DynamoPrefix = PrimusSafePrefix + "dynamo."
+	// service-roles: comma-separated role names, positionally matching
+	// Workload.Spec.Resources, e.g. "frontend,prefill,decode,planner".
+	DynamoServiceRolesAnnotation = DynamoPrefix + "service-roles"
+	// kv-transfer-backend: nixl|mori|mooncake; default nixl.
+	DynamoKVTransferBackendAnnotation = DynamoPrefix + "kv-transfer-backend"
+	// multinode-roles: comma-separated role names that run as a multi-node
+	// LeaderWorkerSet (tensor parallel spanning multiple nodes), e.g.
+	// "primus-safe.dynamo.multinode-roles: worker". For a role listed here the
+	// node count is taken from that role's Resources[i].Replica; a role not
+	// listed uses Replica as plain Deployment replica count instead.
+	DynamoMultinodeRolesAnnotation = DynamoPrefix + "multinode-roles"
+	// backend-framework: sglang|vllm|trtllm; default sglang.
+	DynamoBackendFrameworkAnnotation = DynamoPrefix + "backend-framework"
+
+	// infera (InferaDeployment workload kind). The Infera analogue
+	// of the dynamo.* annotations above: same semantics, but the dispatcher
+	// renders an InferaDeployment using the operator API reconciled by the
+	// standalone Infera operator (no upstream nvidia.com dynamo operator).
+	InferaPrefix = PrimusSafePrefix + "infera."
+	// service-roles: comma-separated role names positionally matching
+	// Workload.Spec.Resources, e.g. "frontend,prefill,decode".
+	InferaServiceRolesAnnotation = InferaPrefix + "service-roles"
+	// kv-transfer-backend: nixl|mori|mooncake; default nixl.
+	InferaKVTransferBackendAnnotation = InferaPrefix + "kv-transfer-backend"
+	// multinode-roles: comma-separated roles that run as a multi-node
+	// LeaderWorkerSet (node count = that role's Resources[i].Replica).
+	InferaMultinodeRolesAnnotation = InferaPrefix + "multinode-roles"
+	// backend-framework: sglang|vllm; default sglang.
+	InferaBackendFrameworkAnnotation = InferaPrefix + "backend-framework"
+)
+
+type SecretType string
+
+const (
+	TrueStr = "true"
+
+	K8sHostName = "kubernetes.io/hostname"
+
+	AddonMonitorId       = "501"
+	StickyNodesMonitorId = "502"
+
+	SecretImage   SecretType = "image"
+	SecretSSH     SecretType = "ssh"
+	SecretGeneral SecretType = "general"
+)
+
+type DiskInfo struct {
+	// disk type, e.g. "ssd", "sata", "nvme"
+	Type StorageType `json:"type,omitempty"`
+	// Number of disks when diskFlavor is set
+	Count            int   `json:"count,omitempty"`
+	EphemeralStorage int64 `json:"ephemeralStorage,omitempty"`
+}

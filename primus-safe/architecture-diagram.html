@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Primus-SaFE 架构图</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1117; color: #e0e6f0; font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+
+  .header { background: #1a1f2e; padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #2d3548; }
+  .header h1 { font-size: 18px; font-weight: 600; color: #7eb8f7; letter-spacing: 0.5px; }
+  .header .subtitle { font-size: 12px; color: #8899aa; margin-top: 2px; }
+
+  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .tab-btn { padding: 7px 18px; border-radius: 6px; border: 1px solid #2d3548; background: #1a1f2e; color: #8899aa; cursor: pointer; font-size: 13px; transition: all .2s; }
+  .tab-btn.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+  .tab-btn:hover:not(.active) { border-color: #4a7abf; color: #c0d4ee; }
+
+  .export-btn { padding: 7px 14px; border-radius: 6px; border: 1px solid #2d3548; background: #1e2535; color: #8899aa; cursor: pointer; font-size: 12px; transition: all .2s; }
+  .export-btn:hover { border-color: #4a7abf; color: #c0d4ee; background: #252d42; }
+
+  .export-group { display: flex; gap: 4px; flex-wrap: wrap; }
+  .export-label { font-size: 11px; color: #556677; align-self: center; margin-right: 2px; }
+
+  .canvas-wrapper { display: flex; justify-content: center; align-items: center; padding: 20px; min-height: calc(100vh - 80px); }
+
+  .diagram-container { position: relative; width: 1280px; height: 720px; background: #111827; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 40px rgba(0,0,0,0.5); }
+
+  .diagram-page { position: absolute; width: 100%; height: 100%; display: none; }
+  .diagram-page.active { display: block; }
+
+  svg text { font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif; }
+  #svg0, #svg1, #svg2 { transform-origin: 0 0; }
+
+  /* Tooltip */
+  .tooltip { position: fixed; background: #1e2535; border: 1px solid #3d5a80; border-radius: 8px; padding: 10px 14px; font-size: 12px; max-width: 280px; pointer-events: none; z-index: 1000; display: none; line-height: 1.6; color: #c0d4ee; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+  .tooltip strong { color: #7eb8f7; display: block; margin-bottom: 4px; font-size: 13px; }
+
+  .zoom-controls { position: absolute; bottom: 16px; right: 16px; display: flex; gap: 6px; }
+  .zoom-btn { width: 32px; height: 32px; border-radius: 6px; border: 1px solid #2d3548; background: #1a1f2e; color: #8899aa; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all .2s; }
+  .zoom-btn:hover { border-color: #4a7abf; color: #c0d4ee; }
+
+  .legend { position: absolute; bottom: 16px; left: 16px; background: rgba(26,31,46,0.9); border: 1px solid #2d3548; border-radius: 8px; padding: 10px 14px; }
+  .legend-title { font-size: 11px; color: #556677; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 11px; color: #8899aa; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>Primus-SaFE — 云原生大模型训练稳定性平台</h1>
+    <div class="subtitle">架构图 · 功能模块图 · 端到端数据流图</div>
+  </div>
+  <div class="controls">
+    <div style="display:flex;gap:6px;">
+      <button class="tab-btn active" onclick="switchDiagram(0, this)">系统架构图</button>
+      <button class="tab-btn" onclick="switchDiagram(1, this)">功能模块图</button>
+      <button class="tab-btn" onclick="switchDiagram(2, this)">端到端数据流</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:4px;">
+      <span class="export-label">导出</span>
+      <div class="export-group">
+        <button class="export-btn" onclick="exportAs('png')">PNG</button>
+        <button class="export-btn" onclick="exportAs('jpeg')">JPEG</button>
+        <button class="export-btn" onclick="exportAs('webp')">WebP</button>
+        <button class="export-btn" onclick="exportAs('svg')">SVG</button>
+        <button class="export-btn" onclick="exportWebM()">WebM</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="canvas-wrapper">
+  <div class="diagram-container" id="diagramContainer">
+
+    <!-- PAGE 1: System Architecture -->
+    <div class="diagram-page active" id="page0">
+      <svg id="svg0" width="2400" height="1350" viewBox="0 0 2400 1350" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#111827"/><stop offset="100%" style="stop-color:#0d1420"/>
+          </linearGradient>
+          <linearGradient id="coreGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#1d4ed8"/><stop offset="100%" style="stop-color:#1e3a8a"/>
+          </linearGradient>
+          <linearGradient id="coreHdr" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#1d4ed8"/><stop offset="100%" style="stop-color:#2563eb"/>
+          </linearGradient>
+          <linearGradient id="pluginGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#0f766e"/><stop offset="100%" style="stop-color:#065f46"/>
+          </linearGradient>
+          <linearGradient id="pluginHdr" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#0d9488"/><stop offset="100%" style="stop-color:#0f766e"/>
+          </linearGradient>
+          <linearGradient id="notifGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#b45309"/><stop offset="100%" style="stop-color:#92400e"/>
+          </linearGradient>
+          <linearGradient id="notifHdr" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#d97706"/><stop offset="100%" style="stop-color:#b45309"/>
+          </linearGradient>
+          <linearGradient id="infraGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" style="stop-color:#374151"/><stop offset="100%" style="stop-color:#1f2937"/>
+          </linearGradient>
+          <linearGradient id="nodeHdr" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#1e40af"/><stop offset="100%" style="stop-color:#1d4ed8"/>
+          </linearGradient>
+          <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+            <feGaussianBlur stdDeviation="4" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+            <path d="M0,0 L10,4 L0,8 Z" fill="#4a7abf" opacity="0.9"/>
+          </marker>
+          <marker id="arrowGreen" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+            <path d="M0,0 L10,4 L0,8 Z" fill="#10b981" opacity="0.9"/>
+          </marker>
+          <marker id="arrowOrange" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+            <path d="M0,0 L10,4 L0,8 Z" fill="#f59e0b" opacity="0.9"/>
+          </marker>
+          <marker id="arrowWhite" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto">
+            <path d="M0,0 L10,4 L0,8 Z" fill="#6366f1" opacity="0.9"/>
+          </marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="2400" height="1350" fill="url(#bgGrad)"/>
+
+        <!-- ===== KUBERNETES PLATFORM BOUNDARY ===== -->
+        <rect x="16" y="48" width="2368" height="1260" rx="20" fill="none" stroke="#2d3548" stroke-width="2" stroke-dasharray="10,5"/>
+        <rect x="16" y="34" width="280" height="28" rx="5" fill="#1a1f2e"/>
+        <text x="28" y="53" font-size="18" fill="#4a7abf" font-weight="700">Kubernetes 集群</text>
+
+        <!-- ===== SCENARIO SIDEBAR (LEFT) ===== -->
+        <rect x="16" y="62" width="282" height="1218" rx="12" fill="rgba(10,15,30,0.5)" stroke="#2d3548" stroke-width="1"/>
+        <text x="157" y="88" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="700">场景流转索引</text>
+
+        <!-- S1: 作业提交 -->
+        <rect x="22" y="100" width="270" height="156" rx="8" fill="rgba(37,99,235,0.12)" stroke="#3b82f6" stroke-width="1.2"/>
+        <rect x="22" y="100" width="270" height="24" rx="8" fill="rgba(37,99,235,0.4)"/>
+        <rect x="22" y="114" width="270" height="10" fill="rgba(37,99,235,0.4)"/>
+        <text x="157" y="117" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="700">① 作业提交</text>
+        <text x="30" y="140" font-size="11" fill="#6ea8f8">外部用户 → Higress → API Server</text>
+        <text x="30" y="157" font-size="11" fill="#6ea8f8">→ Webhooks 准入校验 / 注入</text>
+        <text x="30" y="174" font-size="11" fill="#4a8adf">→ Resource Manager 配额检查</text>
+        <text x="30" y="191" font-size="11" fill="#4a8adf">→ Job Manager 编排调度</text>
+        <text x="30" y="208" font-size="10.5" fill="#3a7ac8">→ PyTorchJob / RayJob 运行</text>
+        <text x="30" y="224" font-size="10" fill="#2a6ab0" font-style="italic">FaultTolerance 故障自动重启</text>
+        <text x="30" y="240" font-size="10" fill="#2a6ab0" font-style="italic">Dispatch 轮次独立隔离追踪</text>
+
+        <!-- S2: 节点健康巡检 -->
+        <rect x="22" y="272" width="270" height="128" rx="8" fill="rgba(15,118,110,0.12)" stroke="#0d9488" stroke-width="1.2"/>
+        <rect x="22" y="272" width="270" height="24" rx="8" fill="rgba(15,118,110,0.4)"/>
+        <rect x="22" y="286" width="270" height="10" fill="rgba(15,118,110,0.4)"/>
+        <text x="157" y="289" font-size="12" fill="#6ee7b7" text-anchor="middle" font-weight="700">② 节点健康巡检</text>
+        <text x="30" y="312" font-size="11" fill="#34d399">Job Manager → 触发 Node Agent</text>
+        <text x="30" y="329" font-size="11" fill="#34d399">59 项检查: GPU / 网络 / 磁盘 / 系统</text>
+        <text x="30" y="346" font-size="11" fill="#10b981">exit:0 正常  exit:1 暂停  exit:2 隔离</text>
+        <text x="30" y="363" font-size="10.5" fill="#059669">exit:2 → Job Manager → cordon 节点</text>
+        <text x="30" y="379" font-size="10" fill="#047857" font-style="italic">健康结果持续上报 API Server</text>
+
+        <!-- S3: 日志分析 -->
+        <rect x="22" y="416" width="270" height="150" rx="8" fill="rgba(8,145,178,0.12)" stroke="#0891b2" stroke-width="1.2"/>
+        <rect x="22" y="416" width="270" height="24" rx="8" fill="rgba(8,145,178,0.35)"/>
+        <rect x="22" y="430" width="270" height="10" fill="rgba(8,145,178,0.35)"/>
+        <text x="157" y="433" font-size="12" fill="#67e8f9" text-anchor="middle" font-weight="700">③ 日志分析链路</text>
+        <text x="30" y="456" font-size="11" fill="#a5f3fc">Job stdout/stderr → Fluent Bit 采集</text>
+        <text x="30" y="473" font-size="11" fill="#7dd3fc">→ OpenSearch 持久化 seq_no 索引</text>
+        <text x="30" y="490" font-size="11" fill="#38bdf8">Robust Analyzer 代理 REST 查询</text>
+        <text x="30" y="507" font-size="11" fill="#0ea5e9">training-analysis 拉取 500条/页</text>
+        <text x="30" y="524" font-size="10.5" fill="#0284c7">Python 8 规则族解析故障根因</text>
+        <text x="30" y="541" font-size="10" fill="#0369a1" font-style="italic">→ 写 CRD: Session / Event / Shard</text>
+
+        <!-- S4: 通知推送 -->
+        <rect x="22" y="582" width="270" height="126" rx="8" fill="rgba(180,83,9,0.12)" stroke="#d97706" stroke-width="1.2"/>
+        <rect x="22" y="582" width="270" height="24" rx="8" fill="rgba(180,83,9,0.35)"/>
+        <rect x="22" y="596" width="270" height="10" fill="rgba(180,83,9,0.35)"/>
+        <text x="157" y="599" font-size="12" fill="#fcd34d" text-anchor="middle" font-weight="700">④ 通知推送</text>
+        <text x="30" y="622" font-size="11" fill="#fbbf24">training-notification Watch CRDs</text>
+        <text x="30" y="639" font-size="11" fill="#fbbf24">SHA256 去重 · 指数退避重试</text>
+        <text x="30" y="656" font-size="11" fill="#f59e0b">5 类通知: 进度 / 故障 / 完成 / 多阶段</text>
+        <text x="30" y="673" font-size="10.5" fill="#d97706">Terminal+10min 自动清理订阅</text>
+        <text x="30" y="689" font-size="10.5" fill="#d97706">→ Feishu Webhook: open.feishu.cn</text>
+        <text x="30" y="705" font-size="10" fill="#b45309" font-style="italic">0→10→30→120s 退避重试</text>
+
+        <!-- Arrow legend -->
+        <rect x="22" y="724" width="270" height="104" rx="8" fill="rgba(20,25,40,0.7)" stroke="#2d3548" stroke-width="1"/>
+        <text x="157" y="744" font-size="11" fill="#4a5568" text-anchor="middle">── 图例 ──</text>
+        <line x1="30" y1="760" x2="60" y2="760" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="68" y="764" font-size="11" fill="#60a5fa">主调用 / 数据流</text>
+        <line x1="30" y1="782" x2="60" y2="782" stroke="#4a7abf" stroke-width="1.5" stroke-dasharray="5,3"/>
+        <text x="68" y="786" font-size="11" fill="#4a7abf">配置注入 (虚线)</text>
+        <line x1="30" y1="804" x2="60" y2="804" stroke="#34d399" stroke-width="2"/>
+        <text x="68" y="808" font-size="11" fill="#34d399">健康上报 / Watch</text>
+        <line x1="30" y1="820" x2="60" y2="820" stroke="#f59e0b" stroke-width="2"/>
+        <text x="68" y="824" font-size="11" fill="#f59e0b">通知推送</text>
+
+        <!-- ===== LAYER BAND BACKGROUNDS ===== -->
+        <rect x="310" y="62" width="1236" height="182" rx="0" fill="rgba(29,78,216,0.04)"/>
+        <rect x="310" y="248" width="1236" height="168" rx="0" fill="rgba(15,23,42,0.3)"/>
+        <rect x="310" y="420" width="1236" height="154" rx="0" fill="rgba(29,78,216,0.06)"/>
+        <rect x="310" y="578" width="1236" height="222" rx="0" fill="rgba(5,46,22,0.06)"/>
+        <rect x="310" y="804" width="1236" height="186" rx="0" fill="rgba(8,47,73,0.06)"/>
+        <rect x="310" y="994" width="1236" height="190" rx="0" fill="rgba(55,30,60,0.06)"/>
+
+        <!-- Layer band labels -->
+        <text x="300" y="156" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,156)">入口层</text>
+        <text x="300" y="330" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,330)">控制层</text>
+        <text x="300" y="497" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,497)">编排层</text>
+        <text x="300" y="686" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,686)">执行层</text>
+        <text x="300" y="894" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,894)">采集层</text>
+        <text x="300" y="1086" font-size="10" fill="#2d3a5a" text-anchor="end" transform="rotate(-90,300,1086)">插件层</text>
+
+        <!-- ===== LAYER A: 入口层 ===== -->
+
+        <!-- 外部用户/CLI -->
+        <rect x="310" y="76" width="190" height="152" rx="10" fill="#1a2535" stroke="#3d5a80" stroke-width="1.5"/>
+        <rect x="310" y="76" width="190" height="28" rx="10" fill="#1e3a5f"/>
+        <rect x="310" y="94" width="190" height="10" fill="#1e3a5f"/>
+        <text x="405" y="94" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="700">外部用户 / CLI</text>
+        <text x="318" y="122" font-size="11.5" fill="#5a8abf">REST API / gRPC 调用</text>
+        <text x="318" y="139" font-size="11.5" fill="#4a7abf">Kubectl 工具操作</text>
+        <text x="318" y="156" font-size="11" fill="#3d6090">primus-cli 管理命令</text>
+        <text x="318" y="173" font-size="10.5" fill="#2d5080" font-style="italic">场景①: 提交 / 查询 / 控制</text>
+        <text x="318" y="219" font-size="10" fill="#2d4a70">→ Higress 代理层</text>
+
+        <!-- Higress API Gateway -->
+        <rect x="516" y="76" width="212" height="152" rx="10" fill="#1a2535" stroke="#4a7abf" stroke-width="1.5"/>
+        <rect x="516" y="76" width="212" height="28" rx="10" fill="#1a2d50"/>
+        <rect x="516" y="94" width="212" height="10" fill="#1a2d50"/>
+        <text x="622" y="94" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="700">Higress 网关</text>
+        <text x="524" y="122" font-size="11.5" fill="#5a8abf">← 用户请求统一入口</text>
+        <text x="524" y="139" font-size="11.5" fill="#4a7abf">TLS 卸载 · 路由分发</text>
+        <text x="524" y="156" font-size="11" fill="#3d6090">限流熔断 · 鉴权前置</text>
+        <text x="524" y="173" font-size="10.5" fill="#2d5080" font-style="italic">依赖: cert-manager 证书</text>
+        <text x="524" y="219" font-size="10" fill="#2d4a70">→ API Server :8080/:8443</text>
+
+        <!-- API Server (wide, central hub) -->
+        <rect x="744" y="66" width="792" height="172" rx="10" fill="rgba(37,99,235,0.18)" stroke="#3b82f6" stroke-width="2" filter="url(#glow)" class="clickable" data-tip="API Server" data-desc="统一控制入口&#13;← Higress 代理请求&#13;→ Webhooks 准入校验&#13;→ Resource Manager 配额&#13;→ Job Manager 作业指令&#13;← Node Agent 健康上报"/>
+        <rect x="744" y="66" width="792" height="30" rx="10" fill="url(#coreHdr)"/>
+        <rect x="744" y="86" width="792" height="10" fill="url(#coreHdr)"/>
+        <text x="1140" y="88" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">API Server — 统一控制入口</text>
+        <text x="752" y="118" font-size="12.5" fill="#bfdbfe">← Higress 代理: 所有外部 REST/gRPC 请求</text>
+        <text x="752" y="136" font-size="12.5" fill="#93c5fd">→ Webhooks: 每次资源 Create/Update 触发准入校验</text>
+        <text x="752" y="154" font-size="12.5" fill="#6ea8f8">→ Resource Manager: 作业提交前配额检查请求</text>
+        <text x="752" y="172" font-size="12.5" fill="#4a8adf">→ Job Manager: 下发作业指令 (创建/暂停/删除)</text>
+        <text x="752" y="190" font-size="12" fill="#3a7ac8">← Node Agent: exit 码健康上报  JWT/RBAC 认证 · 审计日志 · /metrics</text>
+        <text x="752" y="229" font-size="10.5" fill="#2a5090" font-style="italic">port: :8080 http / :8443 https  |  场景①②③④ 全程中枢</text>
+
+        <!-- ===== LAYER B: 控制层 ===== -->
+
+        <!-- Webhooks -->
+        <rect x="310" y="254" width="360" height="152" rx="10" fill="rgba(29,78,216,0.12)" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Webhooks" data-desc="← API Server: 每次 Create/Update 触发&#13;→ 返回: Admit/Deny + 注入变更&#13;技术: cert-manager TLS · port:9443"/>
+        <rect x="310" y="254" width="360" height="28" rx="10" fill="rgba(29,78,216,0.5)"/>
+        <rect x="310" y="272" width="360" height="10" fill="rgba(29,78,216,0.5)"/>
+        <text x="490" y="274" font-size="14" fill="#93c5fd" text-anchor="middle" font-weight="700">Webhooks — 准入控制</text>
+        <text x="318" y="300" font-size="12" fill="#6ea8f8">← API Server: 资源 Create/Update 时调用</text>
+        <text x="318" y="318" font-size="12" fill="#4a8adf">Validating: 字段合规 / 配置检查</text>
+        <text x="318" y="336" font-size="12" fill="#4a8adf">Mutating: 注入 Labels / Sidecar</text>
+        <text x="318" y="354" font-size="11.5" fill="#3a7ac8">→ 校验通过才继续创建资源</text>
+        <text x="318" y="371" font-size="11" fill="#2a6ab0">依赖: cert-manager · TLS/mTLS · :9443</text>
+        <text x="318" y="388" font-size="10.5" fill="#2a5090" font-style="italic">覆盖: PyTorchJob/RayJob 合规注入</text>
+
+        <!-- Resource Manager -->
+        <rect x="686" y="254" width="360" height="152" rx="10" fill="rgba(29,78,216,0.12)" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Resource Manager" data-desc="← API Server: 配额检查&#13;→ Job Manager: 配额授权&#13;→ Scheduler-Plugins: Gang Scheduling"/>
+        <rect x="686" y="254" width="360" height="28" rx="10" fill="rgba(29,78,216,0.5)"/>
+        <rect x="686" y="272" width="360" height="10" fill="rgba(29,78,216,0.5)"/>
+        <text x="866" y="274" font-size="14" fill="#93c5fd" text-anchor="middle" font-weight="700">Resource Manager — 资源配额</text>
+        <text x="694" y="300" font-size="12" fill="#6ea8f8">← API Server: 提交前配额检查请求</text>
+        <text x="694" y="318" font-size="12" fill="#4a8adf">GPU/HCU ResourceQuota 管理</text>
+        <text x="694" y="336" font-size="12" fill="#4a8adf">→ Scheduler-Plugins: Gang Scheduling</text>
+        <text x="694" y="354" font-size="11.5" fill="#3a7ac8">拓扑感知 · Coscheduling · Reservation</text>
+        <text x="694" y="371" font-size="11" fill="#2a6ab0">→ Job Manager: 配额授权通过</text>
+        <text x="694" y="388" font-size="10.5" fill="#2a5090" font-style="italic">多租户隔离 · 优先级抢占</text>
+
+        <!-- Config Center -->
+        <rect x="1062" y="254" width="474" height="152" rx="10" fill="rgba(29,45,80,0.3)" stroke="#4a7abf" stroke-width="1.5" class="clickable" data-tip="Config Center" data-desc="Helm Values 统一配置&#13;→ Job Manager&#13;→ training-analysis plugin"/>
+        <rect x="1062" y="254" width="474" height="28" rx="10" fill="rgba(30,50,95,0.6)"/>
+        <rect x="1062" y="272" width="474" height="10" fill="rgba(30,50,95,0.6)"/>
+        <text x="1299" y="274" font-size="14" fill="#93c5fd" text-anchor="middle" font-weight="700">Config Center — Helm Values 配置中心</text>
+        <text x="1070" y="300" font-size="12" fill="#7eb8f7">Helm install/upgrade 统一注入参数</text>
+        <text x="1070" y="318" font-size="12" fill="#6ea8f8">→ Job Manager: pollInterval:10s · semaphoreSize:4</text>
+        <text x="1070" y="336" font-size="12" fill="#6ea8f8">→ training-analysis: hangThreshold:20m · pageSize:500</text>
+        <text x="1070" y="354" font-size="11.5" fill="#4a7abf">→ training-notification: retryBackoff · dedup策略</text>
+        <text x="1070" y="371" font-size="11" fill="#3d6090">各插件独立 HelmValues 配置注入</text>
+        <text x="1070" y="388" font-size="10.5" fill="#2d5080" font-style="italic">支持 env 覆盖 · maxObjectBytes:256KB</text>
+
+        <!-- ===== LAYER C: 编排层 ===== -->
+        <rect x="310" y="426" width="1226" height="140" rx="10" fill="rgba(29,78,216,0.15)" stroke="#3b82f6" stroke-width="2" class="clickable" data-tip="Job Manager" data-desc="← API Server 指令&#13;← Resource Manager 配额&#13;← Webhooks 校验通过&#13;→ 创建/管理 PyTorchJob/RayJob&#13;→ 触发 Node Agent 健康检查"/>
+        <rect x="310" y="426" width="1226" height="30" rx="10" fill="url(#coreHdr)"/>
+        <rect x="310" y="446" width="1226" height="10" fill="url(#coreHdr)"/>
+        <text x="923" y="449" font-size="16" fill="#fff" text-anchor="middle" font-weight="700">Job Manager — 作业编排中枢</text>
+        <text x="320" y="480" font-size="12.5" fill="#bfdbfe">← API Server: 作业指令 (创建/暂停/删除/查询)</text>
+        <text x="320" y="498" font-size="12.5" fill="#93c5fd">← Resource Manager: 配额授权通过  ← Webhooks: 准入校验通过</text>
+        <text x="320" y="516" font-size="12" fill="#6ea8f8">→ 创建 PyTorchJob/RayJob · FaultTolerance 容错重启 · ElasticPolicy 弹性伸缩</text>
+        <text x="320" y="534" font-size="12" fill="#4a8adf">→ 触发 Node Agent 健康预检 · 处理 exit:2 → cordon 节点 · exit:1 → 暂停作业</text>
+        <text x="320" y="552" font-size="11" fill="#3a7ac8">Dispatch 轮次追踪 · K8sJobMode submitter · Resume/Suspend · TTL 清理</text>
+        <text x="320" y="558" font-size="10" fill="#2a5090" font-style="italic">覆盖场景①②: 作业全生命周期管控</text>
+
+        <!-- ===== LAYER D: 执行层 ===== -->
+
+        <!-- PyTorchJob -->
+        <rect x="310" y="578" width="360" height="212" rx="10" fill="rgba(15,118,110,0.1)" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="PyTorchJob" data-desc="← Job Manager: 创建/管理&#13;→ stdout/stderr → Fluent Bit&#13;→ 故障 → FaultTolerance 重启"/>
+        <rect x="310" y="578" width="360" height="28" rx="10" fill="rgba(15,118,110,0.5)"/>
+        <rect x="310" y="596" width="360" height="10" fill="rgba(15,118,110,0.5)"/>
+        <text x="490" y="598" font-size="14" fill="#6ee7b7" text-anchor="middle" font-weight="700">PyTorchJob</text>
+        <text x="318" y="628" font-size="12" fill="#34d399">← Job Manager: 创建 · 生命周期管理</text>
+        <text x="318" y="646" font-size="12" fill="#34d399">DDP / FSDP 分布式训练</text>
+        <text x="318" y="664" font-size="11.5" fill="#10b981">Master+Worker pods · Dispatch 轮次</text>
+        <text x="318" y="682" font-size="11.5" fill="#10b981">故障 → FaultTolerance → 自动重启</text>
+        <text x="318" y="700" font-size="11" fill="#059669">→ stdout/stderr → Fluent Bit 采集</text>
+        <text x="318" y="718" font-size="11" fill="#059669">→ 训练指标: loss/grad/TFLOPS 输出</text>
+        <text x="318" y="736" font-size="10.5" fill="#047857">Workload CRD: hygon.com/v1</text>
+        <text x="318" y="782" font-size="10" fill="#047857" font-style="italic">场景①③: 提交运行 · 日志产出</text>
+
+        <!-- RayJob -->
+        <rect x="686" y="578" width="360" height="212" rx="10" fill="rgba(15,118,110,0.1)" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="RayJob" data-desc="← Job Manager: 创建/管理&#13;→ stdout/stderr → Fluent Bit&#13;K8sJobMode submitter 追踪"/>
+        <rect x="686" y="578" width="360" height="28" rx="10" fill="rgba(15,118,110,0.5)"/>
+        <rect x="686" y="596" width="360" height="10" fill="rgba(15,118,110,0.5)"/>
+        <text x="866" y="598" font-size="14" fill="#6ee7b7" text-anchor="middle" font-weight="700">RayJob</text>
+        <text x="694" y="628" font-size="12" fill="#34d399">← Job Manager: 创建 · 生命周期管理</text>
+        <text x="694" y="646" font-size="12" fill="#34d399">Ray Actor 任务调度</text>
+        <text x="694" y="664" font-size="11.5" fill="#10b981">K8sJobMode: submitter 尝试追踪</text>
+        <text x="694" y="682" font-size="11.5" fill="#10b981">多阶段: train/rollout/perf/eval</text>
+        <text x="694" y="700" font-size="11" fill="#059669">→ stdout/stderr → Fluent Bit 采集</text>
+        <text x="694" y="718" font-size="11" fill="#059669">→ 各阶段 lastIteration 高水位</text>
+        <text x="694" y="736" font-size="10.5" fill="#047857">RayCluster 子资源管理</text>
+        <text x="694" y="782" font-size="10" fill="#047857" font-style="italic">场景①③④: 多阶段追踪</text>
+
+        <!-- Node Agent DaemonSet -->
+        <rect x="1062" y="578" width="474" height="212" rx="10" fill="rgba(29,78,216,0.12)" stroke="#2563eb" stroke-width="2" class="clickable" data-tip="Node Agent" data-desc="← Job Manager: 触发健康预检&#13;→ API Server: 健康结果上报&#13;59项检查 exit:0/1/2"/>
+        <rect x="1062" y="578" width="474" height="28" rx="10" fill="url(#nodeHdr)"/>
+        <rect x="1062" y="596" width="474" height="10" fill="url(#nodeHdr)"/>
+        <text x="1299" y="598" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">Node Agent — DaemonSet 全节点健康守护</text>
+        <text x="1070" y="628" font-size="12" fill="#bfdbfe">← Job Manager: 作业启动前触发健康预检</text>
+        <text x="1070" y="646" font-size="12" fill="#93c5fd">→ API Server: 持续上报健康状态</text>
+        <text x="1070" y="664" font-size="12" fill="#6ea8f8">exit:0 → 节点正常，继续调度</text>
+        <text x="1070" y="682" font-size="12" fill="#6ea8f8">exit:1 → 软故障，Job Manager 暂停作业</text>
+        <text x="1070" y="700" font-size="12" fill="#4a8adf">exit:2 → 硬件故障，Job Manager cordon 节点</text>
+        <text x="1070" y="718" font-size="11.5" fill="#3a7ac8">GPU: ~20项  网络: ~23项  磁盘: 9项  系统: 7项</text>
+        <text x="1070" y="736" font-size="11" fill="#2a6ab0">独立模式: Job 预检  集成模式: 持续上报</text>
+        <text x="1070" y="782" font-size="10" fill="#2a5090" font-style="italic">场景②: 故障隔离 · 预防性检测</text>
+
+        <!-- ===== LAYER E: 日志采集层 ===== -->
+
+        <!-- Fluent Bit -->
+        <rect x="310" y="808" width="360" height="170" rx="10" fill="rgba(29,78,80,0.12)" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="310" y="808" width="360" height="28" rx="10" fill="rgba(8,145,178,0.5)"/>
+        <rect x="310" y="826" width="360" height="10" fill="rgba(8,145,178,0.5)"/>
+        <text x="490" y="828" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">Fluent Bit — 日志采集</text>
+        <text x="318" y="856" font-size="12" fill="#a5f3fc">← PyTorchJob/RayJob stdout/stderr</text>
+        <text x="318" y="874" font-size="12" fill="#7dd3fc">DaemonSet 全节点自动采集</text>
+        <text x="318" y="892" font-size="11.5" fill="#38bdf8">注入 Pod 元信息 (ns/name/uid)</text>
+        <text x="318" y="910" font-size="11.5" fill="#0ea5e9">过滤: 仅采集训练相关 namespace</text>
+        <text x="318" y="928" font-size="11" fill="#0284c7">→ OpenSearch: 实时索引写入</text>
+        <text x="318" y="970" font-size="10" fill="#0369a1" font-style="italic">场景③: 日志采集入口</text>
+
+        <!-- OpenSearch -->
+        <rect x="686" y="808" width="360" height="170" rx="10" fill="rgba(29,78,80,0.12)" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="686" y="808" width="360" height="28" rx="10" fill="rgba(8,145,178,0.5)"/>
+        <rect x="686" y="826" width="360" height="10" fill="rgba(8,145,178,0.5)"/>
+        <text x="866" y="828" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">OpenSearch — 日志存储</text>
+        <text x="694" y="856" font-size="12" fill="#a5f3fc">← Fluent Bit: 日志索引写入</text>
+        <text x="694" y="874" font-size="12" fill="#7dd3fc">seq_no 游标: 防止重复消费</text>
+        <text x="694" y="892" font-size="11.5" fill="#38bdf8">全文检索 · ILM 生命周期管理</text>
+        <text x="694" y="910" font-size="11.5" fill="#0ea5e9">默认保留 30 天 · 多 shard</text>
+        <text x="694" y="928" font-size="11" fill="#0284c7">← Robust Analyzer: 滚动查询</text>
+        <text x="694" y="970" font-size="10" fill="#0369a1" font-style="italic">场景③: 持久化 + 查询后端</text>
+
+        <!-- Robust Analyzer -->
+        <rect x="1062" y="808" width="474" height="170" rx="10" fill="rgba(29,78,80,0.12)" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="1062" y="808" width="474" height="28" rx="10" fill="rgba(8,145,178,0.5)"/>
+        <rect x="1062" y="826" width="474" height="10" fill="rgba(8,145,178,0.5)"/>
+        <text x="1299" y="828" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">Robust Analyzer — 日志代理</text>
+        <text x="1070" y="856" font-size="12" fill="#a5f3fc">← training-analysis: REST 调用 /api/v1/logs/raw</text>
+        <text x="1070" y="874" font-size="12" fill="#7dd3fc">→ OpenSearch: 按 podUID/container 滚动查询</text>
+        <text x="1070" y="892" font-size="11.5" fill="#38bdf8">500 条/页 · 请求超时 120s</text>
+        <text x="1070" y="910" font-size="11.5" fill="#0ea5e9">primus-robust ns · :8085 端口</text>
+        <text x="1070" y="928" font-size="11" fill="#0284c7">→ 返回 logs + seq_no (增量游标)</text>
+        <text x="1070" y="970" font-size="10" fill="#0369a1" font-style="italic">场景③: 唯一被 training-analysis 依赖</text>
+
+        <!-- ===== LAYER F: 插件层接口 ===== -->
+
+        <!-- CRD Bus -->
+        <rect x="310" y="998" width="736" height="178" rx="10" fill="rgba(99,102,241,0.1)" stroke="#6366f1" stroke-width="1.5" class="clickable" data-tip="CRD 通信总线" data-desc="training-analysis 写入&#13;training-notification 监听&#13;实现插件间完全解耦"/>
+        <rect x="310" y="998" width="736" height="28" rx="10" fill="rgba(99,102,241,0.4)"/>
+        <rect x="310" y="1016" width="736" height="10" fill="rgba(99,102,241,0.4)"/>
+        <text x="678" y="1018" font-size="14" fill="#a5b4fc" text-anchor="middle" font-weight="700">CRD 通信总线 — 插件解耦机制</text>
+        <text x="318" y="1048" font-size="12" fill="#818cf8">training-analysis → 写入: TrainingAnalysisSession / TrainingAnalysisEvent / TrainingAnalysisShard</text>
+        <text x="318" y="1068" font-size="12" fill="#6366f1">training-notification ← 监听: 以上 3 种 CRD + TrainingNotificationSubscription</text>
+        <text x="318" y="1088" font-size="12" fill="#6366f1">两个插件通过 CRD 完全解耦: 可独立部署、独立升级、独立启用</text>
+        <text x="318" y="1108" font-size="11.5" fill="#4338ca">Session (分析会话) → Event (故障事件, 含根因 + 样本) → Shard (增量游标)</text>
+        <text x="318" y="1128" font-size="11.5" fill="#4338ca">Subscription (通知订阅, Cluster-scoped) → 控制通知目标和类型</text>
+        <text x="318" y="1148" font-size="11" fill="#3730a3">→ 详细字段见右侧 CRD 通信层区域 (x:2078+)</text>
+        <text x="318" y="1168" font-size="10" fill="#312e81" font-style="italic">场景③④: 分析产出 → 通知消费</text>
+
+        <!-- training-analysis bridge -->
+        <rect x="1062" y="998" width="474" height="178" rx="10" fill="rgba(15,118,110,0.12)" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="training-analysis 插件接口" data-desc="← Robust Analyzer 日志&#13;→ CRD 写入&#13;详见右侧插件区"/>
+        <rect x="1062" y="998" width="474" height="28" rx="10" fill="rgba(15,118,110,0.5)"/>
+        <rect x="1062" y="1016" width="474" height="10" fill="rgba(15,118,110,0.5)"/>
+        <text x="1299" y="1018" font-size="14" fill="#6ee7b7" text-anchor="middle" font-weight="700">training-analysis 插件</text>
+        <text x="1070" y="1048" font-size="12" fill="#34d399">← Robust Analyzer: /api/v1/logs/raw</text>
+        <text x="1070" y="1068" font-size="12" fill="#34d399">seq_no 游标增量消费 · Semaphore(4) 并发</text>
+        <text x="1070" y="1088" font-size="12" fill="#10b981">Go Controller: 10s 轮询 · 挂起检测 20min</text>
+        <text x="1070" y="1108" font-size="11.5" fill="#059669">Python Parser: 8 规则族 (metrics/nccl/IB/trace)</text>
+        <text x="1070" y="1128" font-size="11.5" fill="#059669">→ 写入 CRD Session / Event / Shard</text>
+        <text x="1070" y="1148" font-size="11" fill="#047857">动态 Worker: &lt;100→1, &lt;4096→2, ≥4096→4</text>
+        <text x="1070" y="1168" font-size="10" fill="#065f46" font-style="italic">→ 详见右侧 x:1558 training-analysis 插件区</text>
+
+        <!-- ===== ARROWS ===== -->
+
+        <!-- A: External → Higress -->
+        <line x1="500" y1="152" x2="516" y2="152" stroke="#60a5fa" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="508" y="146" font-size="10" fill="#4a7abf" text-anchor="middle">REST/CLI</text>
+
+        <!-- A: Higress → API Server -->
+        <line x1="728" y1="152" x2="744" y2="152" stroke="#60a5fa" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="736" y="146" font-size="10" fill="#4a7abf" text-anchor="middle">代理转发</text>
+
+        <!-- A → B: API Server → Webhooks (down-left) -->
+        <path d="M 850,238 L 850,248 L 490,248 L 490,254" stroke="#60a5fa" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+        <text x="670" y="244" font-size="10" fill="#60a5fa" text-anchor="middle">每次 Create/Update →</text>
+
+        <!-- A → B: API Server → Resource Manager (down) -->
+        <line x1="1000" y1="238" x2="1000" y2="254" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="1042" y="249" font-size="10" fill="#60a5fa">配额检查</text>
+
+        <!-- A → B: API Server → Config Center (dashed, down-right) -->
+        <path d="M 1200,238 L 1200,248 L 1299,248 L 1299,254" stroke="#4a7abf" stroke-width="1.5" stroke-dasharray="5,3" fill="none" marker-end="url(#arrow)"/>
+        <text x="1249" y="244" font-size="10" fill="#4a7abf" text-anchor="middle">配置读取</text>
+
+        <!-- B → C: Webhooks → Job Manager (down) -->
+        <line x1="490" y1="406" x2="490" y2="426" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="540" y="420" font-size="10" fill="#60a5fa">校验通过</text>
+
+        <!-- B → C: Resource Manager → Job Manager (down) -->
+        <line x1="866" y1="406" x2="866" y2="426" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="916" y="420" font-size="10" fill="#60a5fa">配额授权</text>
+
+        <!-- B → C: Config Center → Job Manager (dashed) -->
+        <line x1="1180" y1="406" x2="1180" y2="426" stroke="#4a7abf" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arrow)"/>
+        <text x="1130" y="420" font-size="10" fill="#4a7abf" text-anchor="end">配置注入</text>
+
+        <!-- Config → training-analysis (long dashed, crosses multiple layers) -->
+        <path d="M 1350,406 L 1350,414 L 1490,414 L 1490,980 L 1490,998" stroke="#4a7abf" stroke-width="1.5" stroke-dasharray="5,3" fill="none" marker-end="url(#arrow)" opacity="0.6"/>
+        <text x="1502" y="700" font-size="10" fill="#4a7abf" font-style="italic">hangThreshold/pageSize</text>
+
+        <!-- A → C: API Server → Job Manager direct line (straight down through B) -->
+        <path d="M 940,238 L 940,426" stroke="#2563eb" stroke-width="2" fill="none" marker-end="url(#arrow)" stroke-dasharray="4,2" opacity="0.5"/>
+        <text x="950" y="332" font-size="10" fill="#3b82f6">作业指令</text>
+
+        <!-- C → D: Job Manager → PyTorchJob -->
+        <line x1="490" y1="566" x2="490" y2="578" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="540" y="575" font-size="10" fill="#34d399">创建/管理</text>
+
+        <!-- C → D: Job Manager → RayJob -->
+        <line x1="866" y1="566" x2="866" y2="578" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="916" y="575" font-size="10" fill="#34d399">创建/管理</text>
+
+        <!-- C → D: Job Manager → Node Agent -->
+        <line x1="1299" y1="566" x2="1299" y2="578" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="1210" y="575" font-size="10" fill="#34d399">触发健康检查</text>
+
+        <!-- D: Node Agent → API Server (upward, right side) -->
+        <path d="M 1520,578 L 1520,152 L 1536,152" stroke="#34d399" stroke-width="2" fill="none" marker-end="url(#arrowGreen)" stroke-dasharray="6,3" opacity="0.8"/>
+        <text x="1526" y="365" font-size="10" fill="#34d399" transform="rotate(-90,1526,365)">exit:0/1/2 健康上报</text>
+
+        <!-- D → E: PyTorchJob → Fluent Bit (down) -->
+        <line x1="440" y1="790" x2="440" y2="808" stroke="#0ea5e9" stroke-width="2" marker-end="url(#arrow)"/>
+        <text x="490" y="803" font-size="10" fill="#0ea5e9">stdout/stderr</text>
+
+        <!-- D → E: RayJob → Fluent Bit (diagonal) -->
+        <path d="M 760,790 L 760,800 L 540,800 L 540,808" stroke="#0ea5e9" stroke-width="2" fill="none" marker-end="url(#arrow)"/>
+        <text x="650" y="797" font-size="10" fill="#0ea5e9" text-anchor="middle">stdout/stderr</text>
+
+        <!-- E internal: Fluent Bit → OpenSearch -->
+        <line x1="670" y1="893" x2="686" y2="893" stroke="#0ea5e9" stroke-width="2.5" marker-end="url(#arrow)"/>
+        <text x="678" y="887" font-size="10" fill="#0ea5e9" text-anchor="middle">索引</text>
+
+        <!-- E internal: OpenSearch → Robust Analyzer (reverse: training-analysis pulls, not push) -->
+        <line x1="1046" y1="893" x2="1062" y2="893" stroke="#0ea5e9" stroke-width="2" stroke-dasharray="5,3" marker-end="url(#arrow)"/>
+        <text x="1054" y="887" font-size="10" fill="#0ea5e9" text-anchor="middle">查询</text>
+
+        <!-- E → F: Robust Analyzer → training-analysis (down) -->
+        <line x1="1299" y1="978" x2="1299" y2="998" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+        <text x="1350" y="991" font-size="10" fill="#34d399">500条/页 日志</text>
+
+        <!-- F: training-analysis → CRD Bus (left arrow) -->
+        <line x1="1062" y1="1086" x2="1046" y2="1086" stroke="#6366f1" stroke-width="2.5" marker-end="url(#arrowWhite)"/>
+        <text x="1054" y="1080" font-size="10" fill="#6366f1" text-anchor="middle">写入</text>
+
+        <!-- F: training-analysis → plugin zone (right arrow to x:1558) -->
+        <line x1="1536" y1="1086" x2="1548" y2="1086" stroke="#34d399" stroke-width="2.5" marker-end="url(#arrowGreen)"/>
+        <text x="1542" y="1080" font-size="10" fill="#34d399" text-anchor="middle">→</text>
+
+        <!-- F: CRD Bus → CRD zone (right arrow to x:2078) -->
+        <path d="M 1046,1078 L 1560,1078 L 1560,750 L 2078,750" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6,3" fill="none" marker-end="url(#arrowWhite)" opacity="0.6"/>
+        <text x="1800" y="744" font-size="10" fill="#6366f1" text-anchor="middle">CRD 详情 →</text>
+
+
+                <!-- ===== TRAINING-ANALYSIS PLUGIN ===== -->
+        <rect x="1558" y="60" width="498" height="618" rx="14" fill="rgba(15,118,110,0.1)" stroke="#0d9488" stroke-width="2.5"/>
+        <rect x="1570" y="46" width="240" height="28" rx="5" fill="#1a1f2e"/>
+        <text x="1690" y="65" font-size="17" fill="#2dd4bf" text-anchor="middle" font-weight="700">training-analysis 插件</text>
+        <rect x="1594" y="80" width="176" height="24" rx="12" fill="#065f46" stroke="#059669" stroke-width="1"/>
+        <text x="1682" y="96" font-size="12" fill="#6ee7b7" text-anchor="middle">独立 Helm Addon</text>
+
+        <!-- Go Controller -->
+        <rect x="1568" y="114" width="478" height="168" rx="8" fill="#0a1f1a" stroke="#0d9488" stroke-width="1.5"/>
+        <rect x="1568" y="114" width="478" height="32" rx="8" fill="#064e3b"/>
+        <rect x="1568" y="134" width="478" height="12" fill="#064e3b"/>
+        <text x="1807" y="134" font-size="15" fill="#6ee7b7" text-anchor="middle" font-weight="700">Go 控制器</text>
+        <text x="1582" y="162" font-size="13" fill="#34d399">• 轮询间隔 10s，Semaphore(4) 并发控制</text>
+        <text x="1582" y="182" font-size="13" fill="#34d399">• 挂起检测：master-0 + 最高序号 worker</text>
+        <text x="1582" y="202" font-size="13" fill="#34d399">• 挂起阈值 20 分钟 (wall clock + Pod readiness)</text>
+        <text x="1582" y="222" font-size="13" fill="#34d399">• PyTorchJob / RayJob 双模式支持</text>
+        <text x="1582" y="242" font-size="13" fill="#34d399">• 动态 Worker 数: &lt;100 pods→1, &lt;4096→2, ≥4096→4</text>
+        <text x="1582" y="262" font-size="13" fill="#10b981">• K8sJobMode submitter 尝试次数追踪</text>
+
+        <!-- Python Parser -->
+        <rect x="1568" y="294" width="478" height="286" rx="8" fill="#0a1f1a" stroke="#0d9488" stroke-width="1.5"/>
+        <rect x="1568" y="294" width="478" height="32" rx="8" fill="#064e3b"/>
+        <rect x="1568" y="314" width="478" height="12" fill="#064e3b"/>
+        <text x="1807" y="314" font-size="15" fill="#6ee7b7" text-anchor="middle" font-weight="700">Python 解析引擎 — 8 类规则族</text>
+        <text x="1582" y="342" font-size="12.5" fill="#34d399">① training-metrics — 指标提取</text>
+        <text x="1600" y="358" font-size="11.5" fill="#059669">Megatron: ITERATION/LOSS/GRAD/TFLOPS/STEP_TIME</text>
+        <text x="1600" y="373" font-size="11.5" fill="#059669">Slime/VERL: SLIME_STEP/ROLLOUT/PERF/EVAL</text>
+        <text x="1582" y="393" font-size="12.5" fill="#34d399">② torchrun-exit — 进程退出检测</text>
+        <text x="1582" y="413" font-size="12.5" fill="#34d399">③ nccl-timeout — 通信超时</text>
+        <text x="1582" y="433" font-size="12.5" fill="#34d399">④ transport-closed — 传输中断</text>
+        <text x="1800" y="342" font-size="12.5" fill="#34d399">⑤ ib-completion-error — IB 错误</text>
+        <text x="1800" y="362" font-size="12.5" fill="#34d399">⑥ python-traceback</text>
+        <text x="1812" y="378" font-size="11.5" fill="#059669">9 种子分类，优先级 100→40</text>
+        <text x="1800" y="398" font-size="12.5" fill="#34d399">⑦ explicit-nan-inf — 数值异常</text>
+        <text x="1800" y="418" font-size="12.5" fill="#34d399">⑧ checkpoint-saved — 检查点</text>
+        <text x="1582" y="453" font-size="12" fill="#10b981">• 多行 traceback 状态机 (按 podUID+容器+rank 追踪)</text>
+        <text x="1582" y="472" font-size="12" fill="#10b981">• SPECIFIC_FAULTS 子规则优先级: 100 → 40</text>
+        <text x="1582" y="491" font-size="12" fill="#10b981">• RuleEngine.analyze() 逐条日志记录调用</text>
+        <text x="1582" y="510" font-size="12" fill="#10b981">• 支持 MaxEventSamples=10 个日志样本</text>
+        <text x="1582" y="529" font-size="12" fill="#10b981">• 事件对象上限 MaxObjectBytes=256KB</text>
+        <text x="1582" y="549" font-size="12" fill="#10b981">• ProtocolVersion = "training-analysis/v4"</text>
+
+        <!-- Incremental Engine -->
+        <rect x="1568" y="592" width="478" height="76" rx="8" fill="#0a1f1a" stroke="#0d9488" stroke-width="1.5"/>
+        <text x="1807" y="614" font-size="14" fill="#6ee7b7" text-anchor="middle" font-weight="700">增量消费引擎</text>
+        <text x="1582" y="636" font-size="12" fill="#34d399">• OpenSearch seq_no 游标防重复  </text>
+        <text x="1582" y="654" font-size="12" fill="#34d399">• 500 条/页滚动 · robust-analyzer.primus-robust.svc:8085</text>
+
+        <!-- ===== TRAINING-NOTIFICATION PLUGIN ===== -->
+        <rect x="1558" y="694" width="498" height="590" rx="14" fill="rgba(180,83,9,0.1)" stroke="#d97706" stroke-width="2.5"/>
+        <rect x="1570" y="680" width="258" height="28" rx="5" fill="#1a1f2e"/>
+        <text x="1699" y="699" font-size="17" fill="#fbbf24" text-anchor="middle" font-weight="700">training-notification 插件</text>
+        <rect x="1594" y="714" width="176" height="24" rx="12" fill="#7c2d12" stroke="#f97316" stroke-width="1"/>
+        <text x="1682" y="730" font-size="12" fill="#fde68a" text-anchor="middle">独立 Helm Addon</text>
+
+        <!-- Notification Controller -->
+        <rect x="1568" y="748" width="478" height="184" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5"/>
+        <rect x="1568" y="748" width="478" height="32" rx="8" fill="#78350f"/>
+        <rect x="1568" y="768" width="478" height="12" fill="#78350f"/>
+        <text x="1807" y="768" font-size="15" fill="#fde68a" text-anchor="middle" font-weight="700">通知控制器</text>
+        <text x="1582" y="796" font-size="12.5" fill="#fcd34d">• Watch: TrainingNotificationSubscription (集群级)</text>
+        <text x="1582" y="816" font-size="12.5" fill="#fcd34d">• Watch: Workload (hygon.com/v1)</text>
+        <text x="1582" y="836" font-size="12.5" fill="#fcd34d">• Watch: TrainingAnalysisSession + Event</text>
+        <text x="1582" y="856" font-size="12.5" fill="#fbbf24">• 状态机: Running → RunningRestarted → Terminal</text>
+        <text x="1582" y="876" font-size="12.5" fill="#fbbf24">• Dispatch 级别状态隔离，重启不误报</text>
+        <text x="1582" y="896" font-size="12.5" fill="#fbbf24">• Terminal 后 10 分钟自动清理 Subscription</text>
+
+        <!-- 5 Notification Types -->
+        <rect x="1568" y="944" width="478" height="154" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5"/>
+        <rect x="1568" y="944" width="478" height="30" rx="8" fill="#78350f"/>
+        <rect x="1568" y="962" width="478" height="12" fill="#78350f"/>
+        <text x="1807" y="962" font-size="14" fill="#fde68a" text-anchor="middle" font-weight="700">5 类通知 (Notification Types)</text>
+        <text x="1582" y="988" font-size="12.5" fill="#fcd34d">① 进度通知 — lastIteration 高水位，按间隔触发</text>
+        <text x="1582" y="1008" font-size="12.5" fill="#fcd34d">② Checkpoint 保存通知 — checkpoint-saved 事件触发</text>
+        <text x="1582" y="1028" font-size="12.5" fill="#fbbf24">③ 故障事件通知 — 分析事件触发，含根因分析</text>
+        <text x="1582" y="1048" font-size="12.5" fill="#fbbf24">④ 任务完成/失败通知 — Terminal 状态触发</text>
+        <text x="1582" y="1068" font-size="12.5" fill="#fbbf24">⑤ RayJob 多阶段进度 — train/rollout/perf_rollout/eval</text>
+
+        <!-- Dedup & Delivery -->
+        <rect x="1568" y="1110" width="478" height="104" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5"/>
+        <text x="1807" y="1132" font-size="14" fill="#fde68a" text-anchor="middle" font-weight="700">去重与可靠投递</text>
+        <text x="1582" y="1154" font-size="12" fill="#fcd34d">• SHA256 去重 Key = subUID + workloadUID + dispatch + sessionRef + EventUID</text>
+        <text x="1582" y="1174" font-size="12" fill="#fcd34d">• 指数退避重试: 0s → 10s → 30s → 120s (HTTP 429/5xx 触发)</text>
+        <text x="1582" y="1194" font-size="12" fill="#fbbf24">• Webhook Token 自动脱敏，不写入错误日志</text>
+
+        <!-- Feishu Channel -->
+        <rect x="1568" y="1226" width="478" height="50" rx="8" fill="#4a1a08" stroke="#f97316" stroke-width="2"/>
+        <text x="1807" y="1248" font-size="15" fill="#fed7aa" text-anchor="middle" font-weight="700">飞书 Webhook — 唯一已实现渠道</text>
+        <text x="1807" y="1265" font-size="12" fill="#fde68a" text-anchor="middle">限定 open.feishu.cn · msg_type: text · 含运行轮次标签</text>
+
+        <!-- ===== CRD ZONE ===== -->
+        <rect x="2078" y="60" width="298" height="1240" rx="14" fill="rgba(99,102,241,0.07)" stroke="#6366f1" stroke-width="1.5"/>
+        <rect x="2090" y="46" width="168" height="28" rx="5" fill="#1a1f2e"/>
+        <text x="2174" y="64" font-size="16" fill="#a5b4fc" text-anchor="middle" font-weight="700">CRD 通信层</text>
+        <!-- Session -->
+        <rect x="2086" y="76" width="282" height="196" rx="8" fill="#1a1045" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="2227" y="98" font-size="14" fill="#a5b4fc" text-anchor="middle" font-weight="700">TrainingAnalysisSession</text>
+        <text x="2096" y="118" font-size="12" fill="#818cf8">• 分析会话生命周期</text>
+        <text x="2096" y="136" font-size="12" fill="#818cf8">• 不可变: workloadUID/dispatch</text>
+        <text x="2096" y="154" font-size="12" fill="#818cf8">• mode: Analysis | CleanupAck</text>
+        <text x="2096" y="172" font-size="12" fill="#818cf8">• 每个 dispatch 轮次一个</text>
+        <text x="2096" y="190" font-size="12" fill="#6366f1">• Namespaced resource</text>
+        <text x="2096" y="260" font-size="11" fill="#4338ca" font-style="italic">analysis 写入 → notification 监听</text>
+        <!-- Event -->
+        <rect x="2086" y="286" width="282" height="216" rx="8" fill="#1a1045" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="2227" y="308" font-size="14" fill="#a5b4fc" text-anchor="middle" font-weight="700">TrainingAnalysisEvent</text>
+        <text x="2096" y="328" font-size="12" fill="#818cf8">• rule / category / severity</text>
+        <text x="2096" y="346" font-size="12" fill="#818cf8">• firstSeen / lastSeen</text>
+        <text x="2096" y="364" font-size="12" fill="#818cf8">• affectedPodCount/NodeCount</text>
+        <text x="2096" y="382" font-size="12" fill="#818cf8">• samples ≤ 10 (256KB 上限)</text>
+        <text x="2096" y="400" font-size="12" fill="#6366f1">• suggestedActions 列表</text>
+        <text x="2096" y="418" font-size="12" fill="#6366f1">• 不可变: rule/dispatch/session</text>
+        <!-- Shard -->
+        <rect x="2086" y="516" width="282" height="152" rx="8" fill="#1a1045" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="2227" y="538" font-size="14" fill="#a5b4fc" text-anchor="middle" font-weight="700">TrainingAnalysisShard</text>
+        <text x="2096" y="558" font-size="12" fill="#818cf8">• seq_no 游标，防重复消费</text>
+        <text x="2096" y="576" font-size="12" fill="#818cf8">• 增量日志范围标记</text>
+        <text x="2096" y="594" font-size="12" fill="#6366f1">• 支持并行分片处理</text>
+        <text x="2096" y="614" font-size="12" fill="#6366f1">• Namespaced resource</text>
+        <!-- Subscription -->
+        <rect x="2086" y="682" width="282" height="196" rx="8" fill="#1a1045" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="2227" y="704" font-size="13" fill="#a5b4fc" text-anchor="middle" font-weight="700">TrainingNotificationSubscription</text>
+        <text x="2096" y="724" font-size="12" fill="#818cf8">• Cluster-scoped CRD</text>
+        <text x="2096" y="742" font-size="12" fill="#818cf8">• Webhook URL + 订阅类型</text>
+        <text x="2096" y="760" font-size="12" fill="#818cf8">• Terminal+10min 自动清理</text>
+        <text x="2096" y="778" font-size="12" fill="#6366f1">• 宽松 Schema (preserve-unknown)</text>
+        <text x="2096" y="796" font-size="12" fill="#6366f1">• 一个任务一个 Subscription</text>
+        <!-- Feishu External -->
+        <rect x="2086" y="896" width="282" height="108" rx="10" fill="#1a0f0a" stroke="#f97316" stroke-width="2.5"/>
+        <text x="2227" y="924" font-size="16" fill="#fed7aa" text-anchor="middle" font-weight="700">飞书 (外部服务)</text>
+        <text x="2227" y="946" font-size="13" fill="#f97316" text-anchor="middle">open.feishu.cn</text>
+        <text x="2227" y="966" font-size="12" fill="#c2410c" text-anchor="middle">Webhook 消息推送</text>
+        <text x="2227" y="985" font-size="11" fill="#92400e" text-anchor="middle">msg_type: text</text>
+        <!-- Hygon HCU note -->
+        <rect x="2086" y="1020" width="282" height="110" rx="10" fill="#1a1f2e" stroke="#6366f1" stroke-width="1.5"/>
+        <text x="2227" y="1046" font-size="15" fill="#a5b4fc" text-anchor="middle" font-weight="600">海光 HCU 集群</text>
+        <text x="2227" y="1068" font-size="12" fill="#818cf8" text-anchor="middle">Fork 自 Advanced Micro Devices Upstream</text>
+        <text x="2227" y="1088" font-size="12" fill="#6366f1" text-anchor="middle">适配海光 HCU 加速器</text>
+        <text x="2227" y="1108" font-size="11" fill="#4f46e5" text-anchor="middle">Hygon HCU Kubernetes Plugin</text>
+
+        <!-- ===== INFRA LAYER ===== -->
+        <rect x="310" y="1296" width="1766" height="44" rx="8" fill="url(#infraGrad)" stroke="#374151" stroke-width="1.5"/>
+        <text x="400" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">Kubespray</text>
+        <text x="400" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">集群引导</text>
+        <text x="560" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">JuiceFS</text>
+        <text x="560" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">分布式存储</text>
+        <text x="720" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">Harbor</text>
+        <text x="720" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">镜像仓库</text>
+        <text x="920" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">Higress API Gateway</text>
+        <text x="920" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">入口网关</text>
+        <text x="1150" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">Scheduler-Plugins</text>
+        <text x="1150" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">增强调度</text>
+        <text x="1370" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">cert-manager</text>
+        <text x="1370" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">证书管理</text>
+        <text x="1600" y="1320" font-size="13" fill="#9ca3af" text-anchor="middle" font-weight="600">Prometheus + Grafana</text>
+        <text x="1600" y="1334" font-size="11" fill="#6b7280" text-anchor="middle">监控可观测</text>
+        <rect x="318" y="1298" width="130" height="40" rx="4" fill="none" stroke="#4b5563" stroke-width="0.8"/>
+        <text x="383" y="1321" font-size="11" fill="#6b7280" text-anchor="middle">基础设施层</text>
+
+        <!-- ===== ARROWS ===== -->
+        <!-- analysis → CRDs (write Session+Event+Shard) -->
+        <line x1="2056" y1="348" x2="2078" y2="348" stroke="#10b981" stroke-width="2.5" marker-end="url(#arrowGreen)" opacity="0.8"/>
+        <text x="2067" y="340" font-size="11" fill="#10b981" text-anchor="middle">写入</text>
+        <!-- notification → CRDs (watch Session+Event) -->
+        <line x1="2056" y1="870" x2="2078" y2="750" stroke="#f59e0b" stroke-width="2" marker-end="url(#arrowOrange)" opacity="0.7" stroke-dasharray="6,3"/>
+        <text x="2050" y="820" font-size="11" fill="#f59e0b" text-anchor="end">监听 CRD</text>
+        <!-- notification → Feishu -->
+        <line x1="2056" y1="1250" x2="2078" y2="952" stroke="#f97316" stroke-width="2.5" marker-end="url(#arrowOrange)" opacity="0.8"/>
+        <text x="2062" y="1120" font-size="11" fill="#f97316" text-anchor="start">Webhook</text>
+      </svg>
+    </div>
+
+    <!-- PAGE 2: Functional Module Diagram -->
+    <div class="diagram-page" id="page1">
+      <svg id="svg1" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bg2" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#111827"/>
+            <stop offset="100%" style="stop-color:#0d1420"/>
+          </linearGradient>
+          <marker id="arr2" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+            <path d="M0,0 L8,3 L0,6 Z" fill="#4a7abf" opacity="0.7"/>
+          </marker>
+        </defs>
+        <rect width="1280" height="720" fill="url(#bg2)"/>
+
+        <!-- Title -->
+        <text x="640" y="38" font-size="16" fill="#7eb8f7" text-anchor="middle" font-weight="700">Primus-SaFE 功能模块全景图</text>
+
+        <!-- ===== COLUMN 1: Core Platform ===== -->
+        <rect x="30" y="55" width="250" height="635" rx="12" fill="rgba(29,78,216,0.08)" stroke="#2563eb" stroke-width="1.5"/>
+        <text x="155" y="78" font-size="12" fill="#60a5fa" text-anchor="middle" font-weight="700">Primus-SaFE 核心平台</text>
+
+        <!-- API Server block -->
+        <rect x="48" y="90" width="214" height="90" rx="8" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="API Server 功能" data-desc="• 统一 REST/gRPC 入口&#13;• 认证鉴权与授权&#13;• 请求路由与代理&#13;• API 版本管理"/>
+        <text x="155" y="110" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="600">API Server</text>
+        <text x="60" y="128" font-size="10" fill="#6ea8f8">• 统一 REST/gRPC 入口</text>
+        <text x="60" y="143" font-size="10" fill="#6ea8f8">• 认证鉴权与授权</text>
+        <text x="60" y="158" font-size="10" fill="#6ea8f8">• 请求路由与版本管理</text>
+
+        <!-- Job Manager block -->
+        <rect x="48" y="195" width="214" height="110" rx="8" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Job Manager 功能" data-desc="• PyTorchJob 生命周期&#13;• RayJob 全程管理&#13;• 容错重启 (FaultTolerance)&#13;• Dispatch 轮次追踪&#13;• 弹性伸缩控制"/>
+        <text x="155" y="215" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="600">Job Manager</text>
+        <text x="60" y="233" font-size="10" fill="#6ea8f8">• PyTorchJob/RayJob 管理</text>
+        <text x="60" y="248" font-size="10" fill="#6ea8f8">• 容错重启 (FaultTolerance)</text>
+        <text x="60" y="263" font-size="10" fill="#6ea8f8">• Dispatch 轮次追踪</text>
+        <text x="60" y="278" font-size="10" fill="#6ea8f8">• 弹性伸缩协调</text>
+        <text x="60" y="293" font-size="10" fill="#6ea8f8">• 训练状态机管理</text>
+
+        <!-- Resource Manager block -->
+        <rect x="48" y="320" width="214" height="110" rx="8" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Resource Manager 功能" data-desc="• GPU/HCU 资源配额&#13;• Gang Scheduling&#13;• 拓扑感知调度&#13;• Scheduler-Plugins 对接&#13;• 资源使用监控"/>
+        <text x="155" y="340" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="600">Resource Manager</text>
+        <text x="60" y="358" font-size="10" fill="#6ea8f8">• GPU/HCU 配额管理</text>
+        <text x="60" y="373" font-size="10" fill="#6ea8f8">• Gang Scheduling</text>
+        <text x="60" y="388" font-size="10" fill="#6ea8f8">• 拓扑感知调度</text>
+        <text x="60" y="403" font-size="10" fill="#6ea8f8">• Scheduler-Plugins 对接</text>
+        <text x="60" y="418" font-size="10" fill="#6ea8f8">• 资源使用率监控</text>
+
+        <!-- Webhooks block -->
+        <rect x="48" y="445" width="214" height="90" rx="8" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Webhooks 功能" data-desc="• 准入控制验证&#13;• 资源变更注入&#13;• 配置合规检查&#13;• Sidecar 注入"/>
+        <text x="155" y="465" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="600">Webhooks</text>
+        <text x="60" y="483" font-size="10" fill="#6ea8f8">• 准入控制验证</text>
+        <text x="60" y="498" font-size="10" fill="#6ea8f8">• 资源变更注入</text>
+        <text x="60" y="513" font-size="10" fill="#6ea8f8">• 配置合规保障</text>
+
+        <!-- Node Agent block -->
+        <rect x="48" y="550" width="214" height="120" rx="8" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5" class="clickable" data-tip="Node Agent 功能" data-desc="59 项健康检查:&#13;GPU: 坏页/固件/显存/温度等&#13;网络: RDMA/IB/SHCA 性能&#13;磁盘: NVMe 健康/SMART&#13;系统: ACS/IOMMU/资源压力&#13;双模式: 独立 (exit code) / 集成 (K8s)"/>
+        <text x="155" y="570" font-size="12" fill="#93c5fd" text-anchor="middle" font-weight="600">Node Agent</text>
+        <text x="60" y="588" font-size="10" fill="#6ea8f8">• 59 项节点健康检查</text>
+        <text x="60" y="603" font-size="10" fill="#6ea8f8">• GPU/网络/磁盘/系统</text>
+        <text x="60" y="618" font-size="10" fill="#6ea8f8">• 独立模式 / 集成模式</text>
+        <text x="60" y="633" font-size="10" fill="#6ea8f8">• DaemonSet 全节点部署</text>
+        <text x="60" y="648" font-size="10" fill="#6ea8f8">• 故障退出码语义 (0/1/2)</text>
+
+        <!-- ===== COLUMN 2: training-analysis ===== -->
+        <rect x="310" y="55" width="290" height="635" rx="12" fill="rgba(15,118,110,0.1)" stroke="#0d9488" stroke-width="2"/>
+        <text x="455" y="78" font-size="12" fill="#2dd4bf" text-anchor="middle" font-weight="700">training-analysis 插件</text>
+        <rect x="360" y="85" width="190" height="20" rx="10" fill="#065f46" opacity="0.7"/>
+        <text x="455" y="98" font-size="9" fill="#6ee7b7" text-anchor="middle">独立 Helm Addon · 异步 CRD 写入</text>
+
+        <!-- Go Controller -->
+        <rect x="326" y="115" width="256" height="130" rx="8" fill="#0f2520" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="Go 控制器" data-desc="• 主控循环，每 10s 轮询&#13;• 信号量 4：并发处理 4 个 Job&#13;• 挂起检测 (20分钟 wall clock)&#13;• Pod 就绪状态核查&#13;• 支持 PyTorchJob/RayJob&#13;• K8sJobMode submitter 追踪"/>
+        <text x="454" y="135" font-size="12" fill="#6ee7b7" text-anchor="middle" font-weight="600">Go 控制器</text>
+        <text x="338" y="153" font-size="10" fill="#34d399">• 主控循环，每 10s 轮询</text>
+        <text x="338" y="168" font-size="10" fill="#34d399">• 并发处理最多 4 个 Job</text>
+        <text x="338" y="183" font-size="10" fill="#34d399">• 挂起检测 (20分钟阈值)</text>
+        <text x="338" y="198" font-size="10" fill="#34d399">• 支持 PyTorchJob / RayJob</text>
+        <text x="338" y="213" font-size="10" fill="#34d399">• K8sJobMode submitter 追踪</text>
+        <text x="338" y="228" font-size="10" fill="#34d399">• Pod 就绪状态 + 时钟双检</text>
+
+        <!-- Python Parser -->
+        <rect x="326" y="260" width="256" height="200" rx="8" fill="#0f2520" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="Python 解析引擎" data-desc="8 类规则族:&#13;1. training-metrics (Megatron/Slime格式)&#13;2. torchrun-exit&#13;3. nccl-timeout&#13;4. transport-closed&#13;5. ib-completion-error&#13;6. python-traceback (9子分类)&#13;7. explicit-nan-inf&#13;8. checkpoint-saved"/>
+        <text x="454" y="280" font-size="12" fill="#6ee7b7" text-anchor="middle" font-weight="600">Python 解析引擎 · 8 类规则族</text>
+        <text x="338" y="300" font-size="10" fill="#34d399">① training-metrics (指标提取)</text>
+        <text x="338" y="316" font-size="10" fill="#34d399">② torchrun-exit (进程退出)</text>
+        <text x="338" y="332" font-size="10" fill="#34d399">③ nccl-timeout (通信超时)</text>
+        <text x="338" y="348" font-size="10" fill="#34d399">④ transport-closed (传输断开)</text>
+        <text x="338" y="364" font-size="10" fill="#34d399">⑤ ib-completion-error (IB错误)</text>
+        <text x="338" y="380" font-size="10" fill="#34d399">⑥ python-traceback (9种子分类)</text>
+        <text x="338" y="396" font-size="10" fill="#34d399">⑦ explicit-nan-inf (数值异常)</text>
+        <text x="338" y="412" font-size="10" fill="#34d399">⑧ checkpoint-saved (检查点)</text>
+        <text x="338" y="448" font-size="9" fill="#059669">支持 Megatron/Slime/VERL 格式</text>
+
+        <!-- Incremental Source -->
+        <rect x="326" y="475" width="256" height="100" rx="8" fill="#0f2520" stroke="#0d9488" stroke-width="1.5" class="clickable" data-tip="增量消费引擎" data-desc="• OpenSearch seq_no 游标&#13;• 每页 500 条滚动查询&#13;• HTTP 120s 超时&#13;• primus-robust namespace&#13;• 端点: http://robust-analyzer.primus-robust.svc:8085"/>
+        <text x="454" y="495" font-size="12" fill="#6ee7b7" text-anchor="middle" font-weight="600">增量消费引擎</text>
+        <text x="338" y="513" font-size="10" fill="#34d399">• OpenSearch seq_no 游标</text>
+        <text x="338" y="528" font-size="10" fill="#34d399">• 每页 500 条滚动查询</text>
+        <text x="338" y="543" font-size="10" fill="#34d399">• Robust Analyzer 代理拉取</text>
+        <text x="338" y="558" font-size="10" fill="#34d399">• HTTP 超时 120s</text>
+
+        <!-- Config -->
+        <rect x="326" y="590" width="256" height="80" rx="8" fill="#0a1f1a" stroke="#065f46" stroke-width="1.5" class="clickable" data-tip="分析插件配置" data-desc="hangThresholdSeconds=1200&#13;drainSilenceSeconds=300&#13;episodeAdjacencySeconds=300&#13;pollIntervalSeconds=10&#13;pageSize=500, maxWorkers=4&#13;retentionSeconds=2592000(30天)"/>
+        <text x="454" y="610" font-size="11" fill="#4ade80" text-anchor="middle" font-weight="600">关键配置参数</text>
+        <text x="338" y="628" font-size="9.5" fill="#34d399">挂起阈值 1200s · 页大小 500条</text>
+        <text x="338" y="643" font-size="9.5" fill="#34d399">最大 Worker 4个 · 保留 30天</text>
+        <text x="338" y="658" font-size="9.5" fill="#34d399">轮询间隔 10s · 静默窗口 300s</text>
+
+        <!-- ===== COLUMN 3: training-notification ===== -->
+        <rect x="630" y="55" width="290" height="635" rx="12" fill="rgba(180,83,9,0.1)" stroke="#d97706" stroke-width="2"/>
+        <text x="775" y="78" font-size="12" fill="#fbbf24" text-anchor="middle" font-weight="700">training-notification 插件</text>
+        <rect x="680" y="85" width="190" height="20" rx="10" fill="#7c2d12" opacity="0.7"/>
+        <text x="775" y="98" font-size="9" fill="#fde68a" text-anchor="middle">独立 Helm Addon · CRD Watch 驱动</text>
+
+        <!-- Notification Controller -->
+        <rect x="646" y="115" width="258" height="150" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5" class="clickable" data-tip="通知控制器" data-desc="监听资源:&#13;• TrainingNotificationSubscription (集群级)&#13;• Workload (hygon.com/v1)&#13;• TrainingAnalysisSession&#13;• TrainingAnalysisEvent&#13;状态机: Running→RunningRestarted→Terminal&#13;Terminal后10分钟清理Subscription"/>
+        <text x="775" y="135" font-size="12" fill="#fde68a" text-anchor="middle" font-weight="600">通知控制器</text>
+        <text x="660" y="155" font-size="10" fill="#fcd34d">• Watch 4 种 K8s 资源</text>
+        <text x="660" y="170" font-size="10" fill="#fcd34d">• 状态机: Running→Terminal</text>
+        <text x="660" y="185" font-size="10" fill="#fcd34d">• RunningRestarted 状态感知</text>
+        <text x="660" y="200" font-size="10" fill="#fcd34d">• Terminal 后 10分钟清理</text>
+        <text x="660" y="215" font-size="10" fill="#fcd34d">• Dispatch 轮次标签追踪</text>
+        <text x="660" y="230" font-size="10" fill="#fcd34d">• RayJob submitter 尝试追踪</text>
+        <text x="660" y="248" font-size="9" fill="#b45309">集群级 Subscription CRD</text>
+
+        <!-- Notification Types -->
+        <rect x="646" y="280" width="258" height="160" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5" class="clickable" data-tip="通知类型" data-desc="进度通知: 按间隔 + lastIteration 高水位&#13;Checkpoint: 检测到 checkpoint-saved 事件&#13;故障通知: 分析事件触发，含根因分析&#13;完成通知: 训练任务正常/异常结束"/>
+        <text x="775" y="300" font-size="12" fill="#fde68a" text-anchor="middle" font-weight="600">通知类型</text>
+        <text x="660" y="320" font-size="10" fill="#fcd34d">① 进度通知 (iteration 高水位)</text>
+        <text x="660" y="336" font-size="10" fill="#fcd34d">② Checkpoint 保存通知</text>
+        <text x="660" y="352" font-size="10" fill="#fcd34d">③ 故障事件通知 (根因分析)</text>
+        <text x="660" y="368" font-size="10" fill="#fcd34d">④ 任务完成/失败通知</text>
+        <text x="660" y="384" font-size="10" fill="#fcd34d">⑤ RayJob 多阶段进度</text>
+        <text x="660" y="418" font-size="9" fill="#b45309">train/rollout/perf_rollout/eval 四类事件</text>
+
+        <!-- Dedup & Delivery -->
+        <rect x="646" y="455" width="258" height="120" rx="8" fill="#2a1505" stroke="#d97706" stroke-width="1.5" class="clickable" data-tip="去重与投递" data-desc="SHA256 Key 组成:&#13;sub UID + workload UID + dispatch + sessionRef + Event UID&#13;重试: 0s → 10s → 30s → 2min&#13;触发重试: HTTP 429 / 5xx&#13;Token 自动脱敏"/>
+        <text x="775" y="475" font-size="12" fill="#fde68a" text-anchor="middle" font-weight="600">去重与可靠投递</text>
+        <text x="660" y="493" font-size="10" fill="#fcd34d">• SHA256 去重Key (5字段组合)</text>
+        <text x="660" y="508" font-size="10" fill="#fcd34d">• 指数退避重试 (0→10→30→120s)</text>
+        <text x="660" y="523" font-size="10" fill="#fcd34d">• HTTP 429/5xx 触发重试</text>
+        <text x="660" y="538" font-size="10" fill="#fcd34d">• Webhook Token 自动脱敏</text>
+        <text x="660" y="556" font-size="9" fill="#b45309">dispatch 级别状态隔离，重启不误报</text>
+
+        <!-- Feishu Channel -->
+        <rect x="646" y="590" width="258" height="80" rx="8" fill="#4a1a08" stroke="#f97316" stroke-width="2" class="clickable" data-tip="飞书通知渠道" data-desc="目前唯一已实现的通知渠道。&#13;Webhook URL 限定 open.feishu.cn&#13;消息类型: msg_type=text&#13;运行轮次格式: 第N轮次"/>
+        <text x="775" y="612" font-size="12" fill="#fed7aa" text-anchor="middle" font-weight="700">飞书 Webhook 渠道</text>
+        <text x="660" y="630" font-size="10" fill="#fde68a">• 唯一已实现渠道</text>
+        <text x="660" y="645" font-size="10" fill="#fde68a">• 限定 open.feishu.cn 域</text>
+        <text x="660" y="660" font-size="10" fill="#fde68a">• 消息类型 text，含轮次标签</text>
+
+        <!-- ===== COLUMN 4: Data Flow ===== -->
+        <rect x="950" y="55" width="300" height="635" rx="12" fill="rgba(99,102,241,0.08)" stroke="#6366f1" stroke-width="1.5"/>
+        <text x="1100" y="78" font-size="12" fill="#a5b4fc" text-anchor="middle" font-weight="700">数据模型 · CRD 定义</text>
+
+        <rect x="966" y="90" width="268" height="120" rx="8" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5" class="clickable" data-tip="TrainingAnalysisSession" data-desc="分析会话生命周期对象&#13;不可变字段: workloadID/UID/dispatch/dispatchStart&#13;模式: Analysis | CleanupAck&#13;命名空间级 CRD"/>
+        <text x="1100" y="110" font-size="11" fill="#a5b4fc" text-anchor="middle" font-weight="600">TrainingAnalysisSession</text>
+        <text x="978" y="128" font-size="9.5" fill="#818cf8">• 分析会话生命周期管理</text>
+        <text x="978" y="143" font-size="9.5" fill="#818cf8">• 不可变 dispatch/workloadUID</text>
+        <text x="978" y="158" font-size="9.5" fill="#818cf8">• 模式: Analysis | CleanupAck</text>
+        <text x="978" y="173" font-size="9.5" fill="#818cf8">• 命名空间级资源</text>
+        <text x="978" y="190" font-size="9" fill="#4f46e5">每个训练轮次(dispatch)一个Session</text>
+
+        <rect x="966" y="225" width="268" height="140" rx="8" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5" class="clickable" data-tip="TrainingAnalysisEvent" data-desc="故障事件记录对象&#13;不可变: sessionRef/rule/dispatch/workloadUID&#13;包含: rule/category/severity/samples&#13;EventPayload: FirstSeen/LastSeen/AffectedPods/Nodes&#13;最多 10 个样本 (MaxEventSamples=10)&#13;对象上限 256KB"/>
+        <text x="1100" y="245" font-size="11" fill="#a5b4fc" text-anchor="middle" font-weight="600">TrainingAnalysisEvent</text>
+        <text x="978" y="264" font-size="9.5" fill="#818cf8">• 故障事件记录 (命名空间级)</text>
+        <text x="978" y="279" font-size="9.5" fill="#818cf8">• 不可变: rule/sessionRef/dispatch</text>
+        <text x="978" y="294" font-size="9.5" fill="#818cf8">• Severity: Critical/High/Medium</text>
+        <text x="978" y="309" font-size="9.5" fill="#818cf8">• 最多 10 个日志样本</text>
+        <text x="978" y="324" font-size="9.5" fill="#818cf8">• SuggestedActions/ExecutedActions</text>
+        <text x="978" y="345" font-size="9" fill="#4f46e5">对象上限 256KB (MaxObjectBytes)</text>
+
+        <rect x="966" y="380" width="268" height="100" rx="8" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5" class="clickable" data-tip="TrainingAnalysisShard" data-desc="分析分片，支持并行处理&#13;每个 Shard 对应一段日志范围&#13;携带 seq_no 游标信息"/>
+        <text x="1100" y="400" font-size="11" fill="#a5b4fc" text-anchor="middle" font-weight="600">TrainingAnalysisShard</text>
+        <text x="978" y="418" font-size="9.5" fill="#818cf8">• 日志分片并行处理</text>
+        <text x="978" y="433" font-size="9.5" fill="#818cf8">• 携带 seq_no 游标</text>
+        <text x="978" y="448" font-size="9.5" fill="#818cf8">• 支持增量断点续传</text>
+        <text x="978" y="463" font-size="9" fill="#4f46e5">命名空间级 CRD</text>
+
+        <rect x="966" y="495" width="268" height="110" rx="8" fill="#1e1b4b" stroke="#6366f1" stroke-width="1.5" class="clickable" data-tip="TrainingNotificationSubscription" data-desc="通知订阅配置 (集群级)&#13;包含: Webhook URL, 订阅类型&#13;使用 x-kubernetes-preserve-unknown-fields&#13;Terminal 后 10 分钟自动清理"/>
+        <text x="1100" y="515" font-size="10" fill="#a5b4fc" text-anchor="middle" font-weight="600">TrainingNotificationSubscription</text>
+        <text x="978" y="533" font-size="9.5" fill="#818cf8">• 通知订阅配置 (集群级)</text>
+        <text x="978" y="548" font-size="9.5" fill="#818cf8">• Webhook URL + 订阅类型</text>
+        <text x="978" y="563" font-size="9.5" fill="#818cf8">• Terminal 后 10分钟自动清理</text>
+        <text x="978" y="578" font-size="9.5" fill="#818cf8">• 宽松 Schema (preserve-unknown)</text>
+        <text x="978" y="596" font-size="9" fill="#4f46e5">一个训练任务一个 Subscription</text>
+
+        <rect x="966" y="620" width="268" height="55" rx="8" fill="#12103a" stroke="#4338ca" stroke-width="1.5"/>
+        <text x="1100" y="640" font-size="11" fill="#818cf8" text-anchor="middle" font-weight="600">协议版本标识</text>
+        <text x="978" y="658" font-size="9.5" fill="#6366f1">ProtocolVersion = "training-analysis/v4"</text>
+        <text x="978" y="670" font-size="9" fill="#4338ca">用于跨版本兼容性校验</text>
+
+        <!-- Connector arrows between columns -->
+        <line x1="280" y1="360" x2="310" y2="360" stroke="#4a7abf" stroke-width="1.5" marker-end="url(#arr2)" opacity="0.5"/>
+        <line x1="600" y1="360" x2="630" y2="360" stroke="#10b981" stroke-width="1.5" marker-end="url(#arr2)" opacity="0.5"/>
+        <line x1="920" y1="360" x2="950" y2="360" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arr2)" opacity="0.5"/>
+      </svg>
+    </div>
+
+    <!-- PAGE 3: End-to-End Data Flow -->
+    <div class="diagram-page" id="page2">
+      <svg id="svg2" width="1920" height="1440" viewBox="0 0 1920 1440" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="bg3" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" style="stop-color:#0d1117"/><stop offset="100%" style="stop-color:#0a0f1a"/>
+          </linearGradient>
+          <linearGradient id="hdrBlue" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#1d4ed8"/><stop offset="100%" style="stop-color:#2563eb"/>
+          </linearGradient>
+          <linearGradient id="hdrTeal" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#0d9488"/><stop offset="100%" style="stop-color:#0f766e"/>
+          </linearGradient>
+          <linearGradient id="hdrAmber" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#d97706"/><stop offset="100%" style="stop-color:#b45309"/>
+          </linearGradient>
+          <marker id="a3b" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#60a5fa"/></marker>
+          <marker id="a3g" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#34d399"/></marker>
+          <marker id="a3t" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#22d3ee"/></marker>
+          <marker id="a3v" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#818cf8"/></marker>
+          <marker id="a3o" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#f59e0b"/></marker>
+          <marker id="a3r" markerWidth="10" markerHeight="10" refX="8" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 Z" fill="#f87171"/></marker>
+          <filter id="glow3"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+        </defs>
+        <rect width="1920" height="1440" fill="url(#bg3)"/>
+
+        <!-- Title -->
+        <text x="960" y="30" font-size="20" fill="#7eb8f7" text-anchor="middle" font-weight="700">Primus-SaFE — 端到端数据流</text>
+        <text x="960" y="52" font-size="13" fill="#4a7abf" text-anchor="middle">从训练任务提交 → 日志采集分析 → 故障告警推送的完整链路</text>
+
+        <!-- ════════════════════ PRIMUS-SAFE 核心模块 ════════════════════ -->
+
+        <!-- ① 用户 / kubectl  x:20-205, y:65-145 -->
+        <rect x="20" y="65" width="185" height="80" rx="9" fill="#1a2535" stroke="#3d5a80" stroke-width="1.5"/>
+        <rect x="20" y="65" width="185" height="30" rx="9" fill="#1e3a5f"/><rect x="20" y="83" width="185" height="12" fill="#1e3a5f"/>
+        <text x="112" y="85" font-size="14" fill="#7eb8f7" text-anchor="middle" font-weight="700">用户 / kubectl</text>
+        <text x="30" y="108" font-size="11" fill="#5a8abf">primus-cli / kubectl apply</text>
+        <text x="30" y="127" font-size="11" fill="#4a7abf">PyTorchJob / RayJob CRD 提交</text>
+
+        <!-- ② API Server  x:235-525, y:65-345 (280px) -->
+        <rect x="235" y="65" width="290" height="280" rx="9" fill="rgba(37,99,235,0.18)" stroke="#3b82f6" stroke-width="2.5" filter="url(#glow3)"/>
+        <rect x="235" y="65" width="290" height="30" rx="9" fill="url(#hdrBlue)"/><rect x="235" y="83" width="290" height="12" fill="url(#hdrBlue)"/>
+        <text x="380" y="86" font-size="15" fill="#fff" text-anchor="middle" font-weight="700">API Server</text>
+        <text x="245" y="113" font-size="11.5" fill="#93c5fd">统一控制入口 · Primus-SaFE 核心枢纽</text>
+        <text x="245" y="130" font-size="11" fill="#6ea8f8">HTTP :8080 · HTTPS :8443 · Gin 框架</text>
+        <text x="245" y="147" font-size="11" fill="#6ea8f8">认证: API Key · SSO Token · JWT Cookie (3种)</text>
+        <text x="245" y="164" font-size="11" fill="#4a8adf">Gin 路由: /workloads · /nodes · /workspaces · /faults</text>
+        <text x="245" y="181" font-size="11" fill="#4a8adf">Middleware: Authorize → Preprocess → Audit</text>
+        <text x="245" y="198" font-size="11" fill="#3d75c9">Audit 中间件: 所有写操作全量记录 (resource+action)</text>
+        <text x="245" y="215" font-size="11" fill="#3d75c9">/rdma-discovery · /notification-capabilities 接口</text>
+        <text x="245" y="232" font-size="11" fill="#2d5f9e">TensorBoard 会话创建/权限 · Prometheus :9090 指标</text>
+        <text x="245" y="249" font-size="11" fill="#2d5f9e">前置: Higress 网关 Ingress (:443) → API Server</text>
+        <text x="245" y="266" font-size="10.5" fill="#2050a0">多租户 Workspace 隔离 · 服务账户 RBAC</text>
+        <text x="245" y="283" font-size="10.5" fill="#2050a0">hygon.com/v1 Workload CRD · PrimusRouterCustomRootPath</text>
+        <text x="245" y="300" font-size="10" fill="#1a4090" font-style="italic">→ Webhooks / ResourceMgr / JobMgr / NodeAgent 下游</text>
+        <text x="245" y="315" font-size="10" fill="#1a4090" font-style="italic">workload: stop/resume/delete/log/event/diagnosis API</text>
+        <text x="245" y="330" font-size="10" fill="#163585" font-style="italic">SSO: 企业单点登录 · API Key: 程序调用鉴权</text>
+
+        <!-- ③ Webhooks  x:235-525, y:380-595 (215px) -->
+        <rect x="235" y="380" width="290" height="215" rx="9" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5"/>
+        <rect x="235" y="380" width="290" height="30" rx="9" fill="rgba(29,78,216,0.65)"/><rect x="235" y="398" width="290" height="12" fill="rgba(29,78,216,0.65)"/>
+        <text x="380" y="400" font-size="14" fill="#93c5fd" text-anchor="middle" font-weight="700">Webhooks 准入控制</text>
+        <text x="245" y="428" font-size="11.5" fill="#6ea8f8">ValidatingWebhook + MutatingWebhook 双模式</text>
+        <text x="245" y="445" font-size="11" fill="#6ea8f8">cert-manager TLS 自动轮转 · :9443</text>
+        <text x="245" y="462" font-size="11" fill="#4a7abf">mutateResources: GPU名 · SHM · 50Gi ephemeral存储</text>
+        <text x="245" y="479" font-size="11" fill="#4a7abf">mutateMaxRetry: MaxRetry ∈ [0, 50] (DefaultMaxFailover)</text>
+        <text x="245" y="496" font-size="11" fill="#3d6aaa">mutateRDMA: 自动发现 IB/RDMA 候选节点共识资源</text>
+        <text x="245" y="513" font-size="11" fill="#3d6aaa">mutateTorchFT: 注入 lighthouse addr · NATS discovery</text>
+        <text x="245" y="530" font-size="11" fill="#2d5590">validateResourceEnough: 对比 NodeFlavor 配额上限</text>
+        <text x="245" y="547" font-size="11" fill="#2d5590">validateTorchFT: ≥2资源组 (lighthouse + worker groups)</text>
+        <text x="245" y="564" font-size="11" fill="#2050a0">validateMonarchJob: =2组 (client + mesh worker)</text>
+        <text x="245" y="579" font-size="10" fill="#163585" font-style="italic">RDMA: TCP/RoCE/IB 模式 · 多节点 GPU 跨节点校验</text>
+
+        <!-- ④ Resource Manager  x:235-525, y:630-860 (230px) -->
+        <rect x="235" y="630" width="290" height="230" rx="9" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5"/>
+        <rect x="235" y="630" width="290" height="30" rx="9" fill="rgba(29,78,216,0.65)"/><rect x="235" y="648" width="290" height="12" fill="rgba(29,78,216,0.65)"/>
+        <text x="380" y="651" font-size="14" fill="#93c5fd" text-anchor="middle" font-weight="700">Resource Manager</text>
+        <text x="245" y="679" font-size="11.5" fill="#6ea8f8">FaultController: Watch Fault + Node + ConfigMap</text>
+        <text x="245" y="696" font-size="11" fill="#6ea8f8">ClusterController: 自动创建 PriorityClass (High:10000)</text>
+        <text x="245" y="713" font-size="11" fill="#4a7abf">NodeController: 节点入池/出池 · 健康状态同步</text>
+        <text x="245" y="730" font-size="11" fill="#4a7abf">WorkspaceController: 租户 namespace 全生命周期</text>
+        <text x="245" y="747" font-size="11" fill="#3d6aaa">workload_robust_syncer → Workload 状态同步到 Robust</text>
+        <text x="245" y="764" font-size="11" fill="#3d6aaa">stats_robust_syncer → 统计指标同步到 Robust</text>
+        <text x="245" y="781" font-size="11" fill="#2d5590">OpsJob: Preflight/Reboot/Download/Dataset/CD 控制器</text>
+        <text x="245" y="798" font-size="11" fill="#2d5590">AddonController: Helm addon install/upgrade/rollback</text>
+        <text x="245" y="815" font-size="10.5" fill="#2050a0">ClusterImport 联邦多集群 · GrafanaDatasource 自动同步</text>
+        <text x="245" y="832" font-size="10.5" fill="#2050a0">配额授权 → Job Manager · 防超配 · 资源预留</text>
+        <text x="245" y="847" font-size="10" fill="#163585" font-style="italic">imported_cluster · imported_node_discovery 接入流程</text>
+
+        <!-- ⑤ Job Manager  x:565-845, y:65-275 (210px) -->
+        <rect x="565" y="65" width="280" height="210" rx="9" fill="#1a2535" stroke="#3b82f6" stroke-width="1.5"/>
+        <rect x="565" y="65" width="280" height="30" rx="9" fill="url(#hdrBlue)"/><rect x="565" y="83" width="280" height="12" fill="url(#hdrBlue)"/>
+        <text x="705" y="86" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">Job Manager</text>
+        <text x="575" y="113" font-size="11.5" fill="#93c5fd">作业生命周期: Pending → Dispatching → Running → Terminal</text>
+        <text x="575" y="130" font-size="11" fill="#6ea8f8">DispatcherReconciler: MaxConcurrentReconciles=5</text>
+        <text x="575" y="147" font-size="11" fill="#6ea8f8">processWorkload: 创建数据面 K8s 对象并标记 Dispatched</text>
+        <text x="575" y="164" font-size="11" fill="#4a7abf">TorchFT: lighthouse(group0) + 弹性 worker 组 扩/缩容</text>
+        <text x="575" y="181" font-size="11" fill="#4a7abf">MonarchJob: client(0) + mesh worker · 双组并行编排</text>
+        <text x="575" y="198" font-size="11" fill="#3d6aaa">FailoverReconciler: 故障/抢占 → Dispatch+1 重试计数</text>
+        <text x="575" y="215" font-size="11" fill="#3d6aaa">MaxRetry ∈ [0,50] · MaxRetryAttempts=10 · 200ms 重试间隔</text>
+        <text x="575" y="232" font-size="10.5" fill="#2d5590">TTLController · CronJob · Preempt 抢占支持</text>
+        <text x="575" y="249" font-size="10.5" fill="#2050a0">Syncer: job_handler + pod_handler 双 Informer 驱动</text>
+        <text x="575" y="264" font-size="10" fill="#163585" font-style="italic">PrimusBench NHC 节点健康检查作业派发</text>
+
+        <!-- ⑥ Node Agent  x:565-845, y:310-575 (265px) -->
+        <rect x="565" y="310" width="280" height="265" rx="9" fill="#0a2018" stroke="#0d9488" stroke-width="1.5"/>
+        <rect x="565" y="310" width="280" height="30" rx="9" fill="rgba(15,118,110,0.75)"/><rect x="565" y="328" width="280" height="12" fill="rgba(15,118,110,0.75)"/>
+        <text x="705" y="331" font-size="14" fill="#6ee7b7" text-anchor="middle" font-weight="700">Node Agent</text>
+        <text x="575" y="358" font-size="11.5" fill="#34d399">DaemonSet 全节点部署 · 59项健康检查</text>
+        <text x="575" y="375" font-size="11" fill="#34d399">StatusOK=0 · StatusError=1 · StatusUnknown=2</text>
+        <text x="575" y="392" font-size="11" fill="#10b981">standalone: exit1 → k8s Taint 阻止调度 (fail-closed)</text>
+        <text x="575" y="409" font-size="11" fill="#10b981">integrated: 仅写 NodeCondition · 不施加 Taint</text>
+        <text x="575" y="426" font-size="11" fill="#059669">MonitorManager: 500ms debounce 热重载 · 代数屏障</text>
+        <text x="575" y="443" font-size="11" fill="#059669">支持: hygon.com/hcu · 其他插件提供的设备资源</text>
+        <text x="575" y="460" font-size="11" fill="#047857">FencePrefix: primus-safe.node-agent/ · 锁令牌验证</text>
+        <text x="575" y="477" font-size="11" fill="#047857">FSM 状态机: streak → ConsecutiveCount → active fault</text>
+        <text x="575" y="494" font-size="10.5" fill="#065f46">ConfigMap 热更新: ID/script/chip/action 不可破坏变更</text>
+        <text x="575" y="511" font-size="10.5" fill="#065f46">Outbox JSONL 持久化 · 24h 过期 · dead-letter 5档轮转</text>
+        <text x="575" y="528" font-size="10.5" fill="#064e3b">Webhook: feishu/generic · SHA256 EventID 去重 · maxBytes</text>
+        <text x="575" y="545" font-size="10" fill="#014737" font-style="italic">ConditionType: primus-safe.xxx · PrimusNodeAgentCheckFailed</text>
+        <text x="575" y="562" font-size="10" fill="#014737" font-style="italic">SchemaVersion: primus-safe.node-agent.webhook/v1</text>
+
+        <!-- FaultTolerance 注解  x:565-845, y:610-720 (110px) -->
+        <rect x="565" y="610" width="280" height="110" rx="8" fill="rgba(239,68,68,0.08)" stroke="#f87171" stroke-width="1.5" stroke-dasharray="6,3"/>
+        <text x="705" y="635" font-size="13" fill="#f87171" text-anchor="middle" font-weight="600">FaultTolerance 重启循环</text>
+        <text x="705" y="655" font-size="11.5" fill="#fca5a5" text-anchor="middle">故障 Pod → Dispatch + 1 · 新轮次自动创建</text>
+        <text x="705" y="673" font-size="11" fill="#fca5a5" text-anchor="middle">MaxRetry ∈ [0, 50] · MaxRetryAttempts=10</text>
+        <text x="705" y="691" font-size="11" fill="#fca5a5" text-anchor="middle">抢占触发: IsWorkloadPreempted → 无重试限制</text>
+        <text x="705" y="708" font-size="10.5" fill="#ef4444" text-anchor="middle" font-style="italic">NCCL Timeout / OOM / 节点故障 → 触发</text>
+
+        <!-- ════════════════════ 数据平面 / 日志管道 ════════════════════ -->
+
+        <!-- ⑦ PyTorchJob / RayJob  x:885-1175, y:65-200 (135px) -->
+        <rect x="885" y="65" width="290" height="135" rx="9" fill="#0a2018" stroke="#0d9488" stroke-width="1.5"/>
+        <rect x="885" y="65" width="290" height="30" rx="9" fill="url(#hdrTeal)"/><rect x="885" y="83" width="290" height="12" fill="url(#hdrTeal)"/>
+        <text x="1030" y="86" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">PyTorchJob / RayJob Pod</text>
+        <text x="895" y="113" font-size="11.5" fill="#6ee7b7">DDP/FSDP 分布式训练 · 多节点 dispatch 轮次</text>
+        <text x="895" y="130" font-size="11" fill="#34d399">stdout: loss/TFLOPS/iteration  stderr: trace/NCCL</text>
+        <text x="895" y="147" font-size="11" fill="#10b981">FaultTolerance spec 随 Workload CRD 下发执行</text>
+        <text x="895" y="164" font-size="10.5" fill="#059669">PyTorchJob: torchrun · RayJob: Ray Cluster 模式</text>
+        <text x="895" y="179" font-size="10" fill="#047857" font-style="italic">Dispatch 轮次: 每次 Failover 新增独立 Session</text>
+
+        <!-- ⑧ Fluent Bit  x:885-1175, y:232-362 (130px) -->
+        <rect x="885" y="232" width="290" height="130" rx="9" fill="#0a2018" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="885" y="232" width="290" height="30" rx="9" fill="rgba(8,145,178,0.65)"/><rect x="885" y="250" width="290" height="12" fill="rgba(8,145,178,0.65)"/>
+        <text x="1030" y="253" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">Fluent Bit</text>
+        <text x="895" y="280" font-size="11.5" fill="#a5f3fc">DaemonSet 全节点 stdout/stderr 实时采集</text>
+        <text x="895" y="297" font-size="11" fill="#7dd3fc">注入 Pod/Node 元信息 · 过滤非训练 namespace</text>
+        <text x="895" y="314" font-size="11" fill="#22d3ee">流式写入 → OpenSearch 全文索引</text>
+        <text x="895" y="331" font-size="10.5" fill="#06b6d4">低延迟管道 · JSON/plain 格式双通道</text>
+        <text x="895" y="348" font-size="10" fill="#0891b2" font-style="italic">Tail 输入插件 · Kubernetes Filter 元信息注入</text>
+
+        <!-- ⑨ OpenSearch  x:885-1175, y:394-524 (130px) -->
+        <rect x="885" y="394" width="290" height="130" rx="9" fill="#0a2018" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="885" y="394" width="290" height="30" rx="9" fill="rgba(8,145,178,0.65)"/><rect x="885" y="412" width="290" height="12" fill="rgba(8,145,178,0.65)"/>
+        <text x="1030" y="415" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">OpenSearch</text>
+        <text x="895" y="442" font-size="11.5" fill="#a5f3fc">seq_no 游标索引 · 防重复消费</text>
+        <text x="895" y="459" font-size="11" fill="#7dd3fc">ILM 30天保留策略 · Pod UID 精确检索</text>
+        <text x="895" y="476" font-size="11" fill="#22d3ee">← training-analysis 滚动拉取 (500条/页)</text>
+        <text x="895" y="493" font-size="10.5" fill="#06b6d4">全文检索 · JSON/plaintext 双格式索引</text>
+        <text x="895" y="510" font-size="10" fill="#0891b2" font-style="italic">Index Lifecycle Management · Shard 路由策略</text>
+
+        <!-- ⑩ Robust Analyzer  x:885-1175, y:556-686 (130px) -->
+        <rect x="885" y="556" width="290" height="130" rx="9" fill="#0a2018" stroke="#0891b2" stroke-width="1.5"/>
+        <rect x="885" y="556" width="290" height="30" rx="9" fill="rgba(8,145,178,0.65)"/><rect x="885" y="574" width="290" height="12" fill="rgba(8,145,178,0.65)"/>
+        <text x="1030" y="577" font-size="14" fill="#67e8f9" text-anchor="middle" font-weight="700">Robust Analyzer</text>
+        <text x="895" y="604" font-size="11.5" fill="#a5f3fc">/api/v1/logs/raw · primus-robust :8085</text>
+        <text x="895" y="621" font-size="11" fill="#7dd3fc">按 podUID/container 精确查询 · 120s 超时</text>
+        <text x="895" y="638" font-size="11" fill="#22d3ee">← Resource Manager stats_robust_syncer 状态同步</text>
+        <text x="895" y="655" font-size="10.5" fill="#06b6d4">→ training-analysis 提供原始日志片段</text>
+        <text x="895" y="672" font-size="10" fill="#0891b2" font-style="italic">workload_robust_syncer: Workload 状态同步</text>
+
+        <!-- ════════════════════ 插件层 ════════════════════ -->
+
+        <!-- ⑪ training-analysis  x:1215-1635, y:65-270 (205px) -->
+        <rect x="1215" y="65" width="420" height="205" rx="9" fill="#061a14" stroke="#0d9488" stroke-width="2.5" filter="url(#glow3)"/>
+        <rect x="1215" y="65" width="420" height="30" rx="9" fill="url(#hdrTeal)"/><rect x="1215" y="83" width="420" height="12" fill="url(#hdrTeal)"/>
+        <text x="1425" y="86" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">training-analysis 插件 (独立 Helm Addon)</text>
+        <text x="1225" y="113" font-size="11.5" fill="#34d399">Go控制器: 10s 轮询间隔 · Semaphore(4) 并发控制</text>
+        <text x="1225" y="130" font-size="11" fill="#34d399">挂起检测 20min · master-0 + 最高序号 worker 双重判断</text>
+        <text x="1225" y="147" font-size="11" fill="#10b981">Python 解析: 8类规则族 (NCCL/OOM/IB/NaN/torchrun…)</text>
+        <text x="1225" y="164" font-size="11" fill="#10b981">增量引擎: seq_no游标 · 500条/页 · MaxSamples=10 · 256KB上限</text>
+        <text x="1225" y="181" font-size="11" fill="#059669">worker数自适应: &lt;100行→1 · &lt;4096行→2 · ≥4096行→4</text>
+        <text x="1225" y="198" font-size="11" fill="#059669">training-analysis/v4 · K8sJobMode submitter 模式</text>
+        <text x="1225" y="215" font-size="10.5" fill="#047857">← Robust Analyzer 原始日志 → 写入 Session/Event/Shard</text>
+        <text x="1225" y="232" font-size="10.5" fill="#047857">与 training-notification 通过 CRD 总线完全解耦</text>
+        <text x="1225" y="249" font-size="10" fill="#065f46" font-style="italic">独立部署 · 独立启用/禁用 · 不依赖通知插件</text>
+
+        <!-- ⑫ CRD 消息总线  x:1215-1635, y:302-410 (108px) -->
+        <rect x="1215" y="302" width="420" height="108" rx="9" fill="rgba(99,102,241,0.12)" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="7,3"/>
+        <rect x="1215" y="302" width="420" height="30" rx="9" fill="rgba(99,102,241,0.45)"/><rect x="1215" y="320" width="420" height="12" fill="rgba(99,102,241,0.45)"/>
+        <text x="1425" y="323" font-size="14" fill="#a5b4fc" text-anchor="middle" font-weight="700">CRD 消息总线</text>
+        <text x="1225" y="351" font-size="11.5" fill="#818cf8">写入: TrainingAnalysisSession · TrainingAnalysisEvent · TrainingAnalysisShard</text>
+        <text x="1225" y="368" font-size="11" fill="#6366f1">监听: 以上3种 + TrainingNotificationSubscription (Cluster-scoped)</text>
+        <text x="1225" y="385" font-size="11" fill="#4338ca">两插件完全解耦 · 独立部署/升级/启用/禁用</text>
+        <text x="1225" y="400" font-size="10" fill="#3730a3" font-style="italic">CRD 作为异步消息总线 · 无直接 gRPC/HTTP 调用</text>
+
+        <!-- ⑬ training-notification  x:1215-1635, y:442-627 (185px) -->
+        <rect x="1215" y="442" width="420" height="185" rx="9" fill="#2a1505" stroke="#d97706" stroke-width="1.5"/>
+        <rect x="1215" y="442" width="420" height="30" rx="9" fill="url(#hdrAmber)"/><rect x="1215" y="460" width="420" height="12" fill="url(#hdrAmber)"/>
+        <text x="1425" y="463" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">training-notification 插件 (独立 Helm Addon)</text>
+        <text x="1225" y="490" font-size="11.5" fill="#fcd34d">Watch 4种CRD: Session · Event · Subscription · Workload</text>
+        <text x="1225" y="507" font-size="11" fill="#fbbf24">状态机: Running → RunningRestarted → Terminal</text>
+        <text x="1225" y="524" font-size="11" fill="#fbbf24">SHA256 去重 · Dispatch 级别隔离 · 不误报</text>
+        <text x="1225" y="541" font-size="11" fill="#f59e0b">5类通知: 进度/检查点/故障/完成/多阶段</text>
+        <text x="1225" y="558" font-size="11" fill="#f59e0b">退避重试: 0s → 10s → 30s → 120s (429/5xx)</text>
+        <text x="1225" y="575" font-size="10.5" fill="#d97706">Term+10min 自动清理 Subscription · Dispatch 标签隔离</text>
+        <text x="1225" y="592" font-size="10.5" fill="#b45309">独立 Helm Addon · 当前仅实现 Feishu 渠道</text>
+        <text x="1225" y="607" font-size="10" fill="#92400e" font-style="italic">RunningRestarted: Failover 后继续推送 · 不丢通知</text>
+
+        <!-- TrainingNotificationSubscription  x:1665-1895, y:442-572 (130px) -->
+        <rect x="1665" y="442" width="230" height="130" rx="9" fill="rgba(99,102,241,0.12)" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="7,3"/>
+        <rect x="1665" y="442" width="230" height="30" rx="9" fill="rgba(99,102,241,0.45)"/><rect x="1665" y="460" width="230" height="12" fill="rgba(99,102,241,0.45)"/>
+        <text x="1780" y="463" font-size="12" fill="#a5b4fc" text-anchor="middle" font-weight="700">Notification Subscription</text>
+        <text x="1675" y="491" font-size="11" fill="#818cf8">Cluster-scoped CRD</text>
+        <text x="1675" y="508" font-size="11" fill="#6366f1">Feishu Webhook URL + 订阅类型</text>
+        <text x="1675" y="525" font-size="11" fill="#4338ca">Term+10min 超时自动清理</text>
+        <text x="1675" y="542" font-size="10.5" fill="#3730a3">用户创建 · 一任务一订阅</text>
+        <text x="1675" y="559" font-size="10" fill="#2e1065" font-style="italic">Token 字段脱敏存储</text>
+
+        <!-- ⑭ Feishu  x:1215-1635, y:659-789 (130px) -->
+        <rect x="1215" y="659" width="420" height="130" rx="9" fill="#1a0f0a" stroke="#f97316" stroke-width="2.5"/>
+        <rect x="1215" y="659" width="420" height="30" rx="9" fill="rgba(249,115,22,0.6)"/><rect x="1215" y="677" width="420" height="12" fill="rgba(249,115,22,0.6)"/>
+        <text x="1425" y="680" font-size="14" fill="#fff" text-anchor="middle" font-weight="700">飞书 Feishu (外部服务)</text>
+        <text x="1225" y="707" font-size="11.5" fill="#fde68a">open.feishu.cn · msg_type: text · HTTPS</text>
+        <text x="1225" y="724" font-size="11" fill="#fed7aa">5类消息: 进度/故障/检查点/完成/多阶段</text>
+        <text x="1225" y="741" font-size="11" fill="#fb923c">Webhook Token 自动脱敏 · 含 Dispatch 轮次标签</text>
+        <text x="1225" y="758" font-size="10.5" fill="#f97316">节点故障/恢复通知 (Node Agent 独立推送路径)</text>
+        <text x="1225" y="773" font-size="10" fill="#c2410c" font-style="italic">Label: 节点故障/节点恢复/执行异常测试 · RFC3339 时间戳</text>
+
+        <!-- ════════════════════ ARROWS ════════════════════ -->
+
+        <!-- ① User → API Server (→, y≈105) -->
+        <line x1="205" y1="105" x2="235" y2="105" stroke="#60a5fa" stroke-width="3" marker-end="url(#a3b)"/>
+        <text x="220" y="98" font-size="11" fill="#60a5fa" text-anchor="middle">REST</text>
+
+        <!-- ② API Server → Job Manager (→, y≈105) -->
+        <line x1="525" y1="105" x2="565" y2="105" stroke="#60a5fa" stroke-width="3" marker-end="url(#a3b)"/>
+        <text x="545" y="98" font-size="11" fill="#60a5fa" text-anchor="middle">编排指令</text>
+
+        <!-- ③ Job Manager → Pods (→, y≈105) -->
+        <line x1="845" y1="105" x2="885" y2="105" stroke="#34d399" stroke-width="3" marker-end="url(#a3g)"/>
+        <text x="865" y="98" font-size="11" fill="#34d399" text-anchor="middle">创建 Pod</text>
+
+        <!-- ④ API Server → Webhooks (↓, API bottom:345, Webhooks top:380) -->
+        <line x1="340" y1="345" x2="340" y2="380" stroke="#60a5fa" stroke-width="2.5" marker-end="url(#a3b)"/>
+        <text x="270" y="366" font-size="11" fill="#60a5fa" text-anchor="middle">每次 Create/Update</text>
+
+        <!-- ⑤ Webhooks → Resource Manager (↓, Webhooks bottom:595, RM top:630) -->
+        <line x1="380" y1="595" x2="380" y2="630" stroke="#60a5fa" stroke-width="2.5" marker-end="url(#a3b)"/>
+        <text x="450" y="616" font-size="11" fill="#60a5fa" text-anchor="middle">→ 配额检查</text>
+
+        <!-- ⑥ Resource Manager → Job Manager (L: RM right→ vertical→ JM bottom) -->
+        <path d="M 525,745 L 555,745 L 555,265 L 565,265" stroke="#60a5fa" stroke-width="2" stroke-dasharray="7,3" fill="none" marker-end="url(#a3b)" opacity="0.8"/>
+        <text x="555" y="510" font-size="11" fill="#60a5fa" text-anchor="middle">配额</text>
+        <text x="555" y="526" font-size="11" fill="#60a5fa" text-anchor="middle">授权</text>
+
+        <!-- ⑦ Job Manager → Node Agent (↓, JM bottom:275, NA top:310) -->
+        <line x1="650" y1="275" x2="650" y2="310" stroke="#34d399" stroke-width="2.5" marker-end="url(#a3g)"/>
+        <text x="590" y="296" font-size="11" fill="#34d399">触发健康预检</text>
+
+        <!-- ⑧ Node Agent → Job Manager (↑ return, exit codes) -->
+        <line x1="760" y1="310" x2="760" y2="275" stroke="#34d399" stroke-width="2.5" marker-end="url(#a3g)"/>
+        <text x="800" y="296" font-size="11" fill="#34d399">exit:0/1/2</text>
+        <text x="800" y="310" font-size="10" fill="#f87171" font-style="italic">1→Taint  2→Cordon</text>
+
+        <!-- ⑨ Pods → Fluent Bit (↓, y:200→232) -->
+        <line x1="1030" y1="200" x2="1030" y2="232" stroke="#22d3ee" stroke-width="3" marker-end="url(#a3t)"/>
+        <text x="1080" y="219" font-size="11" fill="#22d3ee">stdout/stderr</text>
+
+        <!-- ⑩ Fluent Bit → OpenSearch (↓, y:362→394) -->
+        <line x1="1030" y1="362" x2="1030" y2="394" stroke="#22d3ee" stroke-width="3" marker-end="url(#a3t)"/>
+        <rect x="982" y="370" width="80" height="18" rx="4" fill="#061a2a"/>
+        <text x="1022" y="383" font-size="11" fill="#22d3ee" text-anchor="middle">索引写入</text>
+
+        <!-- ⑪ OpenSearch → Robust Analyzer (↓ 滚动查询, y:524→556) -->
+        <line x1="1030" y1="524" x2="1030" y2="556" stroke="#22d3ee" stroke-width="2.5" stroke-dasharray="6,3" marker-end="url(#a3t)"/>
+        <rect x="958" y="534" width="110" height="18" rx="4" fill="#061a2a"/>
+        <text x="1013" y="547" font-size="11" fill="#22d3ee" text-anchor="middle">← 滚动查询</text>
+        <text x="1013" y="562" font-size="10" fill="#0891b2" text-anchor="middle">500条/页</text>
+
+        <!-- ⑫ Robust Analyzer → training-analysis (L: RA right→vertical→TA left) -->
+        <path d="M 1175,621 L 1195,621 L 1195,167 L 1215,167" stroke="#34d399" stroke-width="3" fill="none" marker-end="url(#a3g)"/>
+        <rect x="1134" y="377" width="64" height="52" rx="5" fill="#061a14" stroke="#047857" stroke-width="1"/>
+        <text x="1166" y="394" font-size="10.5" fill="#34d399" text-anchor="middle">原始日志</text>
+        <text x="1166" y="408" font-size="10.5" fill="#34d399" text-anchor="middle">seq_no</text>
+        <text x="1166" y="422" font-size="10" fill="#047857" text-anchor="middle" font-style="italic">120s 超时</text>
+
+        <!-- ⑬ training-analysis → CRD Bus (↓, y:270→302) -->
+        <line x1="1425" y1="270" x2="1425" y2="302" stroke="#818cf8" stroke-width="3" marker-end="url(#a3v)"/>
+        <rect x="1330" y="278" width="190" height="18" rx="4" fill="#0f0a25"/>
+        <text x="1425" y="291" font-size="11" fill="#818cf8" text-anchor="middle">写入 Session/Event/Shard</text>
+
+        <!-- ⑭ CRD Bus → training-notification (↓, y:410→442) -->
+        <line x1="1425" y1="410" x2="1425" y2="442" stroke="#f59e0b" stroke-width="3" marker-end="url(#a3o)"/>
+        <rect x="1328" y="418" width="194" height="18" rx="4" fill="#1a0d00"/>
+        <text x="1425" y="431" font-size="11" fill="#f59e0b" text-anchor="middle">Watch 4种 CRD 变更事件</text>
+
+        <!-- ⑮ Subscription → training-notification (←) -->
+        <line x1="1665" y1="504" x2="1635" y2="504" stroke="#818cf8" stroke-width="2.5" marker-end="url(#a3v)"/>
+        <text x="1650" y="496" font-size="11" fill="#818cf8" text-anchor="middle">Watch</text>
+
+        <!-- ⑯ training-notification → Feishu (↓, y:627→659) -->
+        <line x1="1425" y1="627" x2="1425" y2="659" stroke="#f97316" stroke-width="3" marker-end="url(#a3o)"/>
+        <rect x="1330" y="635" width="190" height="18" rx="4" fill="#1a0500"/>
+        <text x="1425" y="648" font-size="11" fill="#f97316" text-anchor="middle">HTTP Webhook POST</text>
+
+        <!-- FaultTolerance 重启环路 (FT top:610 → JM bottom:275) -->
+        <path d="M 705,610 L 705,275" stroke="#f87171" stroke-width="2" stroke-dasharray="5,4" fill="none" marker-end="url(#a3r)" opacity="0.75"/>
+        <text x="720" y="446" font-size="11" fill="#f87171" font-style="italic">重启循环</text>
+
+        <!-- Node Agent → Pods exit:0 (斜线, NA right:845, NA center_y:442 → Pods y:132) -->
+        <line x1="845" y1="442" x2="885" y2="132" stroke="#34d399" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#a3g)" opacity="0.55"/>
+        <text x="878" y="300" font-size="10" fill="#34d399" font-style="italic" text-anchor="middle">exit:0</text>
+        <text x="878" y="314" font-size="10" fill="#34d399" font-style="italic" text-anchor="middle">→Pod调度</text>
+
+        <!-- ════════════════════ 底部说明区 ════════════════════ -->
+
+        <!-- 关键时序参数 -->
+        <rect x="20" y="900" width="310" height="220" rx="9" fill="rgba(20,25,40,0.9)" stroke="#2d3548" stroke-width="1.5"/>
+        <text x="175" y="924" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="600">关键时序参数</text>
+        <line x1="28" y1="932" x2="322" y2="932" stroke="#2d3548" stroke-width="1"/>
+        <text x="28" y="952" font-size="11" fill="#6ea8f8">轮询间隔:        10s  (Go 控制器)</text>
+        <text x="28" y="969" font-size="11" fill="#6ea8f8">挂起阈值:        20min</text>
+        <text x="28" y="986" font-size="11" fill="#22d3ee">日志分页:        500条/页</text>
+        <text x="28" y="1003" font-size="11" fill="#22d3ee">查询超时:        120s  (Robust Analyzer)</text>
+        <text x="28" y="1020" font-size="11" fill="#818cf8">事件上限:        256KB · 样本上限: 10条</text>
+        <text x="28" y="1037" font-size="11" fill="#818cf8">去重:            SHA256 (EventID)</text>
+        <text x="28" y="1054" font-size="11" fill="#f59e0b">退避重试:        0s → 10s → 30s → 120s</text>
+        <text x="28" y="1071" font-size="11" fill="#f59e0b">MaxRetry 上限:   50 · Dispatch 计数递增</text>
+        <text x="28" y="1088" font-size="11" fill="#34d399">Node Outbox:     最大 10MB · 24h 过期</text>
+        <text x="28" y="1105" font-size="11" fill="#34d399">debounce 热重载: 500ms · 退避 1s→30s</text>
+
+        <!-- 协议版本 -->
+        <rect x="20" y="1140" width="310" height="110" rx="9" fill="rgba(20,25,40,0.9)" stroke="#2d3548" stroke-width="1.5"/>
+        <text x="175" y="1163" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="600">协议 / 架构版本</text>
+        <text x="28" y="1184" font-size="11" fill="#4a7abf">CRD API:     hygon.com/v1</text>
+        <text x="28" y="1201" font-size="11" fill="#4a7abf">Node Agent:  config/v1 · FSMStateVersion=1</text>
+        <text x="28" y="1218" font-size="11" fill="#4a7abf">Analysis:    training-analysis/v4</text>
+        <text x="28" y="1235" font-size="11" fill="#4a7abf">Webhook:     node-agent.webhook/v1 · msg_type:text</text>
+
+        <!-- 图例 -->
+        <rect x="350" y="900" width="620" height="200" rx="9" fill="rgba(15,20,35,0.9)" stroke="#2d3548" stroke-width="1.5"/>
+        <text x="660" y="924" font-size="13" fill="#7eb8f7" text-anchor="middle" font-weight="600">数据流图例</text>
+        <line x1="360" y1="932" x2="962" y2="932" stroke="#2d3548" stroke-width="1"/>
+        <line x1="365" y1="955" x2="408" y2="955" stroke="#60a5fa" stroke-width="3" marker-end="url(#a3b)"/>
+        <text x="418" y="960" font-size="11" fill="#60a5fa">控制指令 (API Server 下发)</text>
+        <line x1="365" y1="985" x2="408" y2="985" stroke="#34d399" stroke-width="3" marker-end="url(#a3g)"/>
+        <text x="418" y="990" font-size="11" fill="#34d399">健康检查 / 作业创建</text>
+        <line x1="365" y1="1015" x2="408" y2="1015" stroke="#22d3ee" stroke-width="3" marker-end="url(#a3t)"/>
+        <text x="418" y="1020" font-size="11" fill="#22d3ee">日志数据流</text>
+        <line x1="365" y1="1045" x2="408" y2="1045" stroke="#f87171" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#a3r)"/>
+        <text x="418" y="1050" font-size="11" fill="#f87171">故障 / 重启循环</text>
+        <line x1="620" y1="955" x2="663" y2="955" stroke="#818cf8" stroke-width="3" marker-end="url(#a3v)"/>
+        <text x="673" y="960" font-size="11" fill="#818cf8">CRD 写入 / 监听</text>
+        <line x1="620" y1="985" x2="663" y2="985" stroke="#f59e0b" stroke-width="3" marker-end="url(#a3o)"/>
+        <text x="673" y="990" font-size="11" fill="#f59e0b">通知推送 (training-notification)</text>
+        <line x1="620" y1="1015" x2="663" y2="1015" stroke="#f97316" stroke-width="3" marker-end="url(#a3o)"/>
+        <text x="673" y="1020" font-size="11" fill="#f97316">HTTP Webhook (Feishu)</text>
+        <line x1="620" y1="1045" x2="663" y2="1045" stroke="#34d399" stroke-width="2.5" stroke-dasharray="5,3" marker-end="url(#a3g)"/>
+        <text x="673" y="1050" font-size="11" fill="#34d399">条件触发 (exit:0 → Pod 可调度)</text>
+
+      </svg>
+    </div>
+
+    <!-- Legend -->
+    <div class="legend" id="legendBox">
+      <div class="legend-title">图例</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#2563eb"></div>核心平台组件</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#0d9488"></div>training-analysis 插件</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#d97706"></div>training-notification 插件</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#6366f1"></div>Kubernetes CRD</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#374151"></div>基础设施层</div>
+    </div>
+
+    <!-- Zoom controls -->
+    <div class="zoom-controls">
+      <button class="zoom-btn" onclick="zoomIn()" title="放大">+</button>
+      <button class="zoom-btn" onclick="zoomReset()" title="重置" style="font-size:12px;">⟳</button>
+      <button class="zoom-btn" onclick="zoomOut()" title="缩小">−</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+let currentPage = 0;
+const PAGE_DEFAULT_SCALE = [0.5, 1, 0.667];
+let scale = PAGE_DEFAULT_SCALE[0];
+let panX = 0, panY = 0;
+let isPanning = false;
+let startX, startY;
+
+function switchDiagram(idx, btn) {
+  document.querySelectorAll('.diagram-page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('page' + idx).classList.add('active');
+  btn.classList.add('active');
+  currentPage = idx;
+  scale = PAGE_DEFAULT_SCALE[idx]; panX = 0; panY = 0;
+  updateTransform();
+}
+
+function getActiveSVG() {
+  return document.getElementById('svg' + currentPage);
+}
+
+function updateTransform() {
+  const svg = getActiveSVG();
+  if (svg) svg.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+}
+
+function zoomIn() { scale = Math.min(scale * 1.2, 4); updateTransform(); }
+function zoomOut() { scale = Math.max(scale / 1.2, 0.3); updateTransform(); }
+function zoomReset() { scale = PAGE_DEFAULT_SCALE[currentPage]; panX = 0; panY = 0; updateTransform(); }
+
+// Pan
+const container = document.getElementById('diagramContainer');
+container.addEventListener('mousedown', e => {
+  if (e.target.closest('.zoom-controls, .legend, .tab-btn, .export-btn')) return;
+  isPanning = true;
+  startX = e.clientX - panX;
+  startY = e.clientY - panY;
+  container.style.cursor = 'grabbing';
+});
+document.addEventListener('mousemove', e => {
+  if (!isPanning) return;
+  panX = e.clientX - startX;
+  panY = e.clientY - startY;
+  updateTransform();
+});
+document.addEventListener('mouseup', () => { isPanning = false; container.style.cursor = 'default'; });
+
+// Wheel zoom
+container.addEventListener('wheel', e => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 0.9 : 1.1;
+  scale = Math.max(0.3, Math.min(4, scale * delta));
+  updateTransform();
+}, { passive: false });
+
+// Tooltip
+const tooltip = document.getElementById('tooltip');
+document.addEventListener('mousemove', e => {
+  const el = e.target.closest('[data-tip]');
+  if (el) {
+    const desc = (el.dataset.desc || '').replace(/&#13;/g, '\n');
+    tooltip.innerHTML = `<strong>${el.dataset.tip}</strong>${desc}`;
+    tooltip.style.display = 'block';
+    tooltip.style.left = (e.clientX + 14) + 'px';
+    tooltip.style.top = (e.clientY - 10) + 'px';
+  } else {
+    tooltip.style.display = 'none';
+  }
+});
+
+// Export functions
+function getSVGString() {
+  const svg = getActiveSVG().cloneNode(true);
+  svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  svg.style.transform = '';
+  // Embed font
+  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  style.textContent = "text { font-family: 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif; }";
+  svg.insertBefore(style, svg.firstChild);
+  return new XMLSerializer().serializeToString(svg);
+}
+
+function svgToBitmap(format, quality) {
+  return new Promise((resolve) => {
+    const svgStr = getSVGString();
+    const blob = new Blob([svgStr], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const ratio = 2; // retina
+      canvas.width = 1280 * ratio;
+      canvas.height = 720 * ratio;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(ratio, ratio);
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(0, 0, 1280, 720);
+      ctx.drawImage(img, 0, 0, 1280, 720);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL(`image/${format}`, quality || 0.95));
+    };
+    img.src = url;
+  });
+}
+
+async function exportAs(fmt) {
+  const names = ['architecture', 'modules', 'dataflow'];
+  const name = `primus-safe-${names[currentPage]}`;
+  if (fmt === 'svg') {
+    const blob = new Blob([getSVGString()], { type: 'image/svg+xml' });
+    download(URL.createObjectURL(blob), `${name}.svg`);
+    return;
+  }
+  const fmtMap = { png: ['png', 0.95], jpeg: ['jpeg', 0.92], webp: ['webp', 0.92] };
+  const [type, quality] = fmtMap[fmt];
+  const dataURL = await svgToBitmap(type, quality);
+  download(dataURL, `${name}.${fmt}`);
+}
+
+function download(url, filename) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+}
+
+// Apply initial scale for page 0 (2400x1350 canvas fits at 50% zoom)
+window.addEventListener('load', updateTransform);
+
+// WebM: animate between diagrams
+async function exportWebM() {
+  if (!window.MediaRecorder) { alert('该浏览器不支持 WebM 录制，请使用 Chrome/Edge'); return; }
+  const canvas = document.createElement('canvas');
+  canvas.width = 1280; canvas.height = 720;
+  const ctx = canvas.getContext('2d');
+  const stream = canvas.captureStream(30);
+  const rec = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+  const chunks = [];
+  rec.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  rec.onstop = () => {
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    download(URL.createObjectURL(blob), 'primus-safe-diagrams.webm');
+  };
+  rec.start();
+  // Render each diagram for 3s
+  for (let i = 0; i < 3; i++) {
+    const svgNode = document.getElementById('svg' + i).cloneNode(true);
+    svgNode.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    svgNode.style.transform = '';
+    const svgStr = new XMLSerializer().serializeToString(svgNode);
+    const blob = new Blob([svgStr], { type: 'image/svg+xml' });
+    const url = URL.createObjectURL(blob);
+    await new Promise(resolve => {
+      const img = new Image();
+      img.onload = async () => {
+        const end = Date.now() + 2800;
+        while (Date.now() < end) {
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(0, 0, 1280, 720);
+          ctx.drawImage(img, 0, 0, 1280, 720);
+          await new Promise(r => setTimeout(r, 33));
+        }
+        URL.revokeObjectURL(url);
+        resolve();
+      };
+      img.src = url;
+    });
+  }
+  rec.stop();
+}
+</script>
+</body>
+</html>

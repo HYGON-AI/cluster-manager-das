@@ -1,0 +1,14 @@
+# syntax=docker/dockerfile:1.7
+
+# Offline runtime overlay. The statically linked binary is compiled from the
+# authoritative source first; the existing deployed runtime image supplies
+# the unchanged run.sh, CA bundle and operating-system files.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+COPY SaFE/dist/job_manager-run-nhc /opt/primus-safe/job-manager/job_manager
+RUN chmod 0755 /opt/primus-safe/job-manager/job_manager
+
+WORKDIR /opt/primus-safe/job-manager
+CMD ["/bin/sh", "run.sh"]

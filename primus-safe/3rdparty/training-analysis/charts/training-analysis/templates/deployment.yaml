@@ -1,0 +1,123 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "training-analysis.fullname" . }}
+  labels:
+    {{- include "training-analysis.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "training-analysis.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "training-analysis.name" . }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+    spec:
+      serviceAccountName: {{ include "training-analysis.fullname" . }}
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: training-analysis
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: ROBUST_ANALYZER_ENDPOINT
+              value: {{ .Values.robustAnalyzer.endpoint | quote }}
+            - name: LOG_INDEX_PREFIX
+              value: {{ .Values.robustAnalyzer.indexPrefix | quote }}
+            - name: HANG_THRESHOLD_SECONDS
+              value: {{ .Values.analysis.hangThresholdSeconds | quote }}
+            - name: DRAIN_SILENCE_SECONDS
+              value: {{ .Values.analysis.drainSilenceSeconds | quote }}
+            - name: EPISODE_ADJACENCY_SECONDS
+              value: {{ .Values.analysis.episodeAdjacencySeconds | quote }}
+            - name: POLL_INTERVAL_SECONDS
+              value: {{ .Values.analysis.pollIntervalSeconds | quote }}
+            - name: SCROLL_TTL_SECONDS
+              value: {{ .Values.analysis.scrollTTLSeconds | quote }}
+            - name: PAGE_SIZE
+              value: {{ .Values.analysis.pageSize | quote }}
+            - name: MAX_DOCUMENT_BYTES
+              value: {{ .Values.analysis.maxDocumentBytes | quote }}
+            - name: MAX_RESPONSE_BYTES
+              value: {{ .Values.analysis.maxResponseBytes | quote }}
+            - name: MAX_INFLIGHT_PAGE_BYTES
+              value: {{ .Values.analysis.maxInFlightPageBytes | quote }}
+            - name: PODS_PER_SHARD
+              value: {{ .Values.analysis.podsPerShard | quote }}
+            - name: MAX_POD_INCARNATIONS
+              value: {{ .Values.analysis.maxPodIncarnations | quote }}
+            - name: MAX_SUBMITTER_ATTEMPTS
+              value: {{ .Values.analysis.maxSubmitterAttempts | quote }}
+            - name: MAX_WORKERS
+              value: {{ .Values.analysis.maxWorkers | quote }}
+            - name: RECONCILE_TIMEOUT_SECONDS
+              value: {{ .Values.analysis.reconcileTimeoutSeconds | quote }}
+            - name: RETENTION_SECONDS
+              value: {{ .Values.analysis.retentionSeconds | quote }}
+            - name: DISPLAY_TIMEZONE
+              value: {{ .Values.displayTimezone | quote }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          ports:
+            - name: health
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

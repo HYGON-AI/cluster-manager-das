@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "deploy/standalone/repair-utf8-wal.sh"
+TEMPLATE = ROOT / "deploy/standalone/node-agent.yaml"
+COMMON = ROOT / "deploy/standalone/lib/common.sh"
+DOCKERIGNORE = ROOT / ".dockerignore"
+GITIGNORE = ROOT / ".gitignore"
+BUNDLE = ROOT / "deploy/standalone/build-bundle.sh"
+VERIFY = ROOT / "hack/verify.sh"
+
+
+class RuntimeRepairScriptContractTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.script = SCRIPT.read_text(encoding="utf-8")
+
+    def test_has_two_phase_confirmation_contract(self):
+        self.assertIn("--dry-run", self.script)
+        self.assertIn("seal-plan", self.script)
+        self.assertIn("verify-plan", self.script)
+        self.assertIn("--confirm-plan-sha256", self.script)
+        self.assertIn("--confirm must equal the live kube-system UID", self.script)
+        self.assertIn("live preflight no longer matches the sealed plan", self.script)
+
+    def test_only_kubernetes_mutation_is_daemonset_json_patch(self):
+        mutation_lines = [
+            line.strip()
+            for line in self.script.splitlines()
+            if "kubectl " in line and any(word in line for word in (" apply ", " patch ", " delete ", " create ", " annotate ", " label "))
+        ]
+        self.assertEqual(1, len(mutation_lines), mutation_lines)
+        self.assertIn('kubectl patch daemonset "${RESOURCE_NAME}"', mutation_lines[0])
+        self.assertIn("--type=json", self.script)
+        self.assertNotIn("kubectl apply", self.script)
+        self.assertNotIn("kubectl patch node", self.script)
+        self.assertNotIn("config_transition_guard.py", self.script)
+
+    def test_patch_is_uid_rv_image_cas_and_only_changes_runtime_identity(self):
+        for required in (
+            '{op:"test",path:"/metadata/uid"',
+            '{op:"test",path:"/metadata/resourceVersion"',
+            '"/spec/template/spec/containers/"+($index|tostring)+"/image"',
+            '{op:"add",path:("/metadata/annotations/"+$key),value:$build}',
+            '{op:"add",path:("/spec/template/metadata/annotations/"+$key),value:$build}',
+            '{op:"replace",path:("/spec/template/spec/containers/"+($index|tostring)+"/image"),value:$new}',
+        ):
+            self.assertIn(required, self.script)
+        self.assertIn("no rollback was attempted", self.script)
+
+    def test_state_access_is_read_only(self):
+        self.assertIn("find \"${remote}/pending-observation\"", self.script)
+        self.assertIn('cat -- "${remote}/state-transition.wal"', self.script)
+        self.assertNotIn('rm -rf -- "${HOST_STATE_ROOT}', self.script)
+        self.assertNotIn('chmod "${HOST_STATE_ROOT}', self.script)
+        self.assertNotIn('chown "${HOST_STATE_ROOT}', self.script)
+
+    def test_pods_are_bound_to_the_live_daemonset_controller(self):
+        self.assertIn('.apiVersion=="apps/v1"', self.script)
+        self.assertIn('.kind=="DaemonSet" and .name==$name and .uid==$owner', self.script)
+        self.assertIn('controllerUid:$owner', self.script)
+        self.assertGreaterEqual(self.script.count('select(.controller==true)]|length)==1'), 2)
+
+    def test_anchor_and_post_snapshot_barriers_are_exact(self):
+        self.assertGreaterEqual(self.script.count('.[0].name==$name and .[0].uid==$uid and .[0].anchorNodeUid==$uid'), 2)
+        self.assertIn('.[0].token==$token and .[0].clusterUid==$cluster and .[0].phase==null', self.script)
+        self.assertIn('final target Node identity/runtime barrier changed before CAS', self.script)
+        self.assertIn('final per-Node image attestation barrier changed before CAS', self.script)
+        self.assertIn('final target local-fence barrier changed before CAS', self.script)
+        self.assertIn('final old Pod UID/controller/image barrier changed before CAS', self.script)
+        self.assertIn('final ConfigMap UID/resourceVersion/content barrier changed before CAS', self.script)
+        self.assertLess(
+            self.script.index('final ConfigMap UID/resourceVersion/content barrier changed before CAS'),
+            self.script.index('kubectl patch daemonset "${RESOURCE_NAME}"'),
+        )
+
+    def test_offline_attestation_is_per_target_node(self):
+        self.assertIn("this incident repair requires offline per-Node image attestations", self.script)
+        self.assertIn("image_attestation.py", self.script)
+        self.assertIn('--container-runtime-version "${runtime}"', self.script)
+        self.assertIn("--require-state-compatibility utf8-wal-v1", self.script)
+        self.assertIn("new BUILD_DIGEST equals the current binary build", self.script)
+
+    def test_build_digest_is_part_of_future_declarative_manifests(self):
+        template = TEMPLATE.read_text(encoding="utf-8")
+        common = COMMON.read_text(encoding="utf-8")
+        self.assertEqual(2, template.count('primus-safe.node-agent/build-digest: "__BUILD_DIGEST__"'))
+        self.assertIn('line=${line//__BUILD_DIGEST__/${BUILD_DIGEST}}', common)
+
+    def test_sealed_plans_cannot_enter_source_or_build_context(self):
+        self.assertIn('--plan-out must be directly inside ${repairs_dir}', self.script)
+        self.assertIn("deploy/standalone/.repairs", DOCKERIGNORE.read_text(encoding="utf-8"))
+        self.assertIn("deploy/standalone/.repairs/", GITIGNORE.read_text(encoding="utf-8"))
+        self.assertIn("--exclude='./deploy/standalone/.repairs'", BUNDLE.read_text(encoding="utf-8"))
+        self.assertIn("--exclude-dir='.repairs'", VERIFY.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    unittest.main()

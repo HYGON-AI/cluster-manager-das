@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: training-notification
+  namespace: training-notification-system
+  labels:
+    app.kubernetes.io/name: training-notification
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: training-notification
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: training-notification
+    spec:
+      serviceAccountName: training-notification
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      # The target environment's CoreDNS intentionally does not resolve public
+      # names. Feishu is an external endpoint, so inherit the node resolver.
+      dnsPolicy: Default
+      containers:
+        - name: controller
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: PRIMUS_SAFE_WEB_BASE_URL
+              value: {{ .Values.webBaseURL | default "" | quote }}
+          resources:
+{{ toYaml .Values.resources | indent 12 }}

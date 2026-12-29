@@ -1,0 +1,9 @@
+dependencies:
+- name: fluent-bit-crds
+  repository: file://charts/fluent-bit-crds
+  version: 3.1.0
+- name: fluentd-crds
+  repository: file://charts/fluentd-crds
+  version: 3.1.0
+digest: sha256:fad3c59e1ea1340f047d1c8563aa93cc785b449d210ef561267f615ce0fc8e9b
+generated: "2024-08-28T06:39:15.675080285Z"

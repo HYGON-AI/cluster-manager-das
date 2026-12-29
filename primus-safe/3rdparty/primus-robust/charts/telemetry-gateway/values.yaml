@@ -1,0 +1,99 @@
+# Default values for telemetry-gateway
+
+replicaCount: 1
+
+image:
+  repository: primussafe/telemetry-gateway
+  pullPolicy: IfNotPresent
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+
+service:
+  type: ClusterIP
+  port: 8084
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# PostgreSQL connection
+database:
+  host: ""
+  port: 5432
+  user: "robust"
+  dbname: "robust"
+  sslmode: "require"
+  maxOpenConns: 10
+  maxIdleConns: 3
+  existingSecret: ""
+  password: ""
+
+# Metrics pipeline
+metrics:
+  enabled: true
+  forwardUrl: ""
+  relabelPrefix: "workload_"
+
+# Logs pipeline
+logs:
+  enabled: true
+
+# Events pipeline
+events:
+  enabled: true
+
+# Alerts pipeline
+alerts:
+  enabled: true
+  webhookUrl: ""
+  clusterName: ""
+  ruleSync:
+    enabled: false
+    outputDir: "/etc/vmalert/rules"
+    vmalertUrl: ""
+    syncInterval: "30s"
+
+# VMAlert sidecar
+vmalert:
+  enabled: false
+  image:
+    repository: victoriametrics/vmalert
+    tag: "v1.102.0"
+  datasourceUrl: ""
+  remoteReadUrl: ""
+  remoteWriteUrl: ""
+  evaluationInterval: "30s"
+  resources:
+    limits:
+      cpu: 200m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 64Mi
+
+# Cache settings
+cache:
+  refreshInterval: "20s"

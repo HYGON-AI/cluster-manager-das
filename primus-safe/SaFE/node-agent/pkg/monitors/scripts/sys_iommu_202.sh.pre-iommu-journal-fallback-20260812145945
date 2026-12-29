@@ -1,0 +1,47 @@
+#!/bin/bash
+set -o pipefail
+
+ok() { printf '0，检查通过：%s\n' "$*"; exit 0; }
+fail() { printf '1，检查失败，具体原因：%s\n' "$*"; exit 1; }
+command_failed() { printf '2，命令执行失败，具体原因：%s\n' "$*"; exit 2; }
+single_line() { local v="$*"; v="${v//$'\r'/ }"; v="${v//$'\n'/；}"; printf '%s' "${v:-无输出}"; }
+join_reasons() {
+    local first=1 item
+    for item in "$@"; do
+        if [ "$first" -eq 0 ]; then
+            printf '；'
+        fi
+        printf '%s' "$item"
+        first=0
+    done
+}
+require_command() { command -v "$1" >/dev/null 2>&1 || command_failed "未找到 $1 命令"; }
+[ "$#" -eq 0 ] || command_failed "本脚本不接受位置参数"
+
+if [ "${PRIMUS_SAFE_HOST_CONTEXT:-0}" != "1" ]; then
+    command -v nsenter >/dev/null 2>&1 || command_failed "未找到 nsenter 命令"
+    [ -r /proc/1/ns/mnt ] || command_failed "无法访问宿主机 PID 1 namespace"
+    payload="$(cat -- "$0" 2>&1)" || command_failed "无法读取当前脚本以进入宿主机 namespace"
+    output="$(PRIMUS_SAFE_HOST_CONTEXT=1 nsenter --target 1 --mount -- /bin/bash -s <<< "$payload" 2>&1)"
+    status=$?
+    case "$status" in
+        0|1|2)
+            if [[ "$output" == "${status}，"* ]]; then
+                printf '%s\n' "$output"
+                exit "$status"
+            fi
+            ;;
+    esac
+    command_failed "nsenter 宿主机检查异常（退出码 ${status}）：$(single_line "$output")"
+fi
+
+[ -r /proc/cmdline ] || command_failed "宿主机 /proc/cmdline 不可读"
+cmdline="$(cat /proc/cmdline 2>&1)" || command_failed "读取 /proc/cmdline 失败：$(single_line "$cmdline")"
+[[ " $cmdline " == *" iommu=off "* ]] && fail "内核启动参数包含 iommu=off"
+logs=""
+if command -v journalctl >/dev/null 2>&1; then logs="$(LC_ALL=C journalctl -k -b --no-pager 2>&1)"; rc=$?; else rc=1; fi
+if [ "$rc" -ne 0 ]; then require_command dmesg; logs="$(LC_ALL=C dmesg 2>&1)"; rc=$?; [ "$rc" -eq 0 ] || command_failed "无法读取本次启动的完整内核日志：$(single_line "$logs")"; fi
+[ -n "$logs" ] || command_failed "本次启动内核日志为空"
+matches="$(grep -Ei 'iommu:.*Default domain type:[[:space:]]*Passthrough' <<< "$logs" || true)"
+[ -n "$matches" ] || fail "本次启动日志未包含 IOMMU Default domain type: Passthrough"
+ok "IOMMU 当前启动使用 Passthrough；cmdline=$(single_line "$cmdline")"

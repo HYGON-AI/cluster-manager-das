@@ -1,0 +1,66 @@
+# Default values for workload-manager
+
+replicaCount: 1
+
+image:
+  repository: primussafe/workload-manager
+  pullPolicy: IfNotPresent
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podSecurityContext: {}
+
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 65534
+
+service:
+  type: ClusterIP
+  port: 8083
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 128Mi
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# PostgreSQL connection
+database:
+  host: ""
+  port: 5432
+  user: "robust"
+  dbname: "robust"
+  sslmode: "require"
+  maxOpenConns: 10
+  maxIdleConns: 3
+  existingSecret: ""
+  password: ""
+
+# Server settings
+server:
+  faultManagerUrl: "http://fault-manager.primus-robust.svc:8082"
+
+# Workload discovery
+workload:
+  slurm:
+    enabled: false
+  k8s:
+    enabled: true
+    # Match the HCU extended resource used by the parent chart. Override for another device plugin.
+    gpuResourceName: "hygon.com/hcu"
+    namespaces: []

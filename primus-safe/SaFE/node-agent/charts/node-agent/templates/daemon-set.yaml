@@ -1,0 +1,263 @@
+{{- $mode := include "node-agent.mode" . -}}
+{{- $clusterUID := required "node_agent.expected_cluster_uid is required" .Values.node_agent.expected_cluster_uid -}}
+{{- $lockToken := required "node_agent.lock_token is required" .Values.node_agent.lock_token -}}
+{{- $anchorName := required "node_agent.anchor_name is required" .Values.node_agent.anchor_name -}}
+{{- $anchorUID := required "node_agent.anchor_uid is required" .Values.node_agent.anchor_uid -}}
+{{- $policyDigest := required "node_agent.script_policy_digest is required" .Values.node_agent.script_policy_digest -}}
+{{- $catalog := mustFromJson (.Files.Get "files/monitors.yaml") -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: primus-safe-node-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: primus-safe-node-agent
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "watch", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["nodes/status"]
+    verbs: ["get", "watch", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: primus-safe-node-agent
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: primus-safe-node-agent
+subjects:
+  - kind: ServiceAccount
+    name: primus-safe-node-agent
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: primus-safe-node-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.hygon.com/deployment-mode: {{ $mode | quote }}
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  revisionHistoryLimit: 10
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: primus-safe-node-agent
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: {{ .Values.node_agent.max_unavailable }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: primus-safe-node-agent
+        primus-safe.hygon.com/deployment-mode: {{ $mode | quote }}
+      annotations:
+        primus-safe.hygon.com/config-revision: {{ $catalog.revision | quote }}
+        primus-safe.hygon.com/script-policy-digest: {{ $policyDigest | quote }}
+        primus-safe.hygon.com/lock-token: {{ $lockToken | quote }}
+    spec:
+      serviceAccountName: primus-safe-node-agent
+      hostPID: true
+      nodeSelector:
+{{ toYaml (default .Values.node_agent.node_selector .Values.node_agent.installation_selector) | indent 8 }}
+      containers:
+        - name: node-agent
+          image: {{ include "node-agent.image" . | quote }}
+          imagePullPolicy: {{ .Values.node_agent.image_pull_policy }}
+          command: ["/bin/bash", "/opt/primus-safe/node-agent/run.sh"]
+          env:
+            - name: TZ
+              value: Asia/Shanghai
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  apiVersion: v1
+                  fieldPath: spec.nodeName
+            - name: DEPLOYMENT_MODE
+              value: {{ $mode | quote }}
+            - name: EXPECTED_CLUSTER_UID
+              value: {{ $clusterUID | quote }}
+            - name: EXPECTED_LOCK_TOKEN
+              value: {{ $lockToken | quote }}
+            - name: EXPECTED_ANCHOR_NODE_NAME
+              value: {{ $anchorName | quote }}
+            - name: EXPECTED_ANCHOR_NODE_UID
+              value: {{ $anchorUID | quote }}
+            - name: EXPECTED_SCRIPT_POLICY_DIGEST
+              value: {{ $policyDigest | quote }}
+            - name: RDMA_RESOURCE_NAME
+              value: {{ .Values.node_agent.rdma_name | quote }}
+            - name: NODE_AGENT_NHC_INTERVAL_MINUTES
+              value: {{ .Values.node_agent.nhc_interval_minutes | quote }}
+            - name: NODE_AGENT_CONFIG_PATH
+              value: /opt/primus-safe/node-agent/config
+            - name: NODE_AGENT_STATE_ROOT
+              value: /var/lib/primus-node-agent
+            - name: NODE_AGENT_EXECUTION_LOG_ROOT
+              value: /var/lib/primus-node-agent
+            - name: NODE_AGENT_HEALTH_ADDR
+              value: {{ printf ":%v" .Values.node_agent.health_port | quote }}
+          ports:
+            - name: health
+              containerPort: {{ .Values.node_agent.health_port }}
+              protocol: TCP
+          # WAL/FSM replay completes before the health listener is ready. A
+          # startup probe prevents liveness from killing a valid long replay.
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: health
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            limits:
+              cpu: "1500m"
+              memory: 300Mi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: "1500m"
+              memory: 300Mi
+              ephemeral-storage: 5Gi
+          securityContext:
+            privileged: true
+            runAsUser: 0
+          volumeMounts:
+            - name: node-agent-config
+              mountPath: /opt/primus-safe/node-agent/config
+              readOnly: true
+            - name: node-agent-state
+              mountPath: /var/lib/primus-node-agent
+            - name: log
+              mountPath: /var/log
+              readOnly: true
+            - name: kmsg
+              mountPath: /dev/kmsg
+              readOnly: true
+            - name: localtime
+              mountPath: /etc/localtime
+              readOnly: true
+            - name: proc
+              mountPath: /host/proc
+              readOnly: true
+            - name: systemd
+              mountPath: /run/systemd
+              readOnly: true
+            - name: system
+              mountPath: /etc/systemd/system
+              readOnly: true
+            - name: cgroup
+              mountPath: /sys/fs/cgroup
+              readOnly: true
+            - name: dockersock
+              mountPath: /var/hostrun
+              readOnly: true
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+              readOnly: true
+            - name: kfd
+              mountPath: /dev/kfd
+              readOnly: true
+      dnsPolicy: ClusterFirst
+      priorityClassName: system-cluster-critical
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      tolerations:
+        - effect: NoSchedule
+          operator: Exists
+      terminationGracePeriodSeconds: 30
+      {{- if .Values.node_agent.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.node_agent.image_pull_secret | quote }}
+      {{- end }}
+      volumes:
+        - name: node-agent-config
+          configMap:
+            name: primus-safe-node-agent
+            defaultMode: 0400
+        - name: node-agent-state
+          hostPath:
+            path: {{ .Values.node_agent.state_root | quote }}
+            type: Directory
+        - name: log
+          hostPath:
+            path: /var/log/
+            type: Directory
+        - name: kmsg
+          hostPath:
+            path: /dev/kmsg
+        - name: localtime
+          hostPath:
+            path: /etc/localtime
+        - name: proc
+          hostPath:
+            path: /proc
+            type: Directory
+        - name: systemd
+          hostPath:
+            path: /run/systemd
+            type: Directory
+        - name: system
+          hostPath:
+            path: /etc/systemd/system
+            type: Directory
+        - name: cgroup
+          hostPath:
+            path: /sys/fs/cgroup
+            type: Directory
+        - name: dockersock
+          hostPath:
+            path: /var/run
+            type: Directory
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+            type: Directory
+        - name: kfd
+          hostPath:
+            path: /dev/kfd

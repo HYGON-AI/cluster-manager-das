@@ -1,0 +1,95 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: traininganalysissessions.analysis.primus-safe.io
+spec:
+  group: analysis.primus-safe.io
+  scope: Namespaced
+  names:
+    plural: traininganalysissessions
+    singular: traininganalysissession
+    kind: TrainingAnalysisSession
+    shortNames: [tas]
+  versions:
+    - name: v1alpha1
+      served: true
+      storage: true
+      additionalPrinterColumns:
+        - name: Workload
+          type: string
+          jsonPath: .spec.workloadID
+        - name: Dispatch
+          type: string
+          jsonPath: .spec.dispatch
+        - name: Phase
+          type: string
+          jsonPath: .status.state.phase
+        - name: Revision
+          type: integer
+          jsonPath: .status.state.snapshotRevision
+      subresources:
+        status: {}
+      schema:
+        openAPIV3Schema:
+          type: object
+          required: [spec]
+          properties:
+            spec:
+              type: object
+              required: [mode, workloadID, workloadUID, dispatch, pytorchJobName, pytorchJobUID, dispatchStart]
+              properties:
+                mode:
+                  type: string
+                  enum: [Analysis, CleanupAck]
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "mode is immutable"}]
+                workloadID:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "workloadID is immutable"}]
+                workloadUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "workloadUID is immutable"}]
+                dispatch:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "dispatch is immutable"}]
+                pytorchJobName:
+                  type: string
+                  minLength: 1
+                  maxLength: 253
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "pytorchJobName is immutable"}]
+                pytorchJobUID:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "pytorchJobUID is immutable"}]
+                jobKind:
+                  type: string
+                  maxLength: 32
+                  description: "Underlying workload kind; empty is retained for legacy records."
+                dispatchStart:
+                  type: string
+                  format: date-time
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "dispatchStart is immutable"}]
+                cleanupGeneration:
+                  type: string
+                  maxLength: 128
+                  x-kubernetes-validations: [{rule: "self == oldSelf", message: "cleanupGeneration is immutable"}]
+            status:
+              type: object
+              properties:
+                state:
+                  type: object
+                  x-kubernetes-preserve-unknown-fields: true
+                cleanupAck:
+                  type: object
+                  required: [workloadUID, cleanupGeneration, acknowledgedAt, analyzerInstanceID]
+                  properties:
+                    workloadUID: {type: string, maxLength: 128}
+                    cleanupGeneration: {type: string, maxLength: 128}
+                    acknowledgedAt: {type: string, format: date-time}
+                    analyzerInstanceID: {type: string, maxLength: 253}

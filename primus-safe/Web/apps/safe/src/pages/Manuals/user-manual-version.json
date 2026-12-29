@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "release": "userguide-20261103-v3",
+  "revision": "userguide-20261103-v3-b888e0092386",
+  "inputs": {
+    "scripts/user-manual/guide-data.json": "82c65c8ba4fef6ee0c90f85aefaca1f5d655d1c9795c83019b9e3e5dabd67ac8",
+    "scripts/user-manual/generate.py": "0a39dda8d6baac3d388dbd5ec7fe172cd68b2675206ad96e8ff4faf96d55e18a"
+  },
+  "html": {
+    "index.html": "41d2cc56a095b6b315f9f8a82fa83af99cdeac7e5a4f1c1a05e1908345b1352b",
+    "index.en.html": "b9c829d72c0b65dd7f0b239900bd3e7123381974cb96f65f5e4579ef9d509ceb"
+  }
+}

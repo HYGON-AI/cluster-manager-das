@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 0.35.2
+dependencies:
+- name: victoria-metrics-operator
+  repository: https://victoriametrics.github.io/helm-charts/
+  version: 0.35.2
+description: VictoriaMetrics Operator wrapper chart
+name: primus-robust-vm-operator
+type: application
+version: 0.1.0

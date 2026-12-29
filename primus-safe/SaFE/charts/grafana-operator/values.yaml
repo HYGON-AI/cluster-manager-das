@@ -1,0 +1,81 @@
+# Scope Grafana reconciliation to the management namespace.
+namespaceScope: true
+leaderElect: true
+replicas: 1
+watchNamespaces: primus-safe
+watchNamespaceSelector: ''
+watchLabelSelectors: ''
+enforceCacheLabels: safe
+clusterDomain: ''
+maxConcurrentReconciles: 1
+isOpenShift: false
+logging:
+  encoder: console
+  level: info
+  time: rfc3339
+env: []
+image:
+  repository: ghcr.io/grafana/grafana-operator
+  pullPolicy: IfNotPresent
+  tag: ''
+imagePullSecrets: []
+nameOverride: ''
+fullnameOverride: ''
+namespaceOverride: ''
+serviceAccount:
+  create: true
+  annotations: {}
+  name: ''
+rbac:
+  create: true
+crds:
+  immutable: true
+metricsService:
+  type: ClusterIP
+  metricsPort: 9090
+  pprofPort: 8888
+additionalLabels: {}
+podLabels: {}
+podAnnotations: {}
+podSecurityContext: {}
+securityContext:
+  capabilities:
+    drop:
+    - ALL
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+resources:
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+  requests:
+    cpu: 1000m
+    memory: 1Gi
+priorityClassName: ''
+nodeSelector: {}
+tolerations: []
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      preference:
+        matchExpressions:
+        - key: feature.node.kubernetes.io/amd-gpu
+          operator: NotIn
+          values:
+          - 'true'
+serviceMonitor:
+  enabled: false
+  additionalLabels: {}
+  interval: 1m
+  scrapeTimeout: 10s
+  telemetryPath: /metrics
+  targetLabels: []
+  metricRelabelings: []
+  relabelings: []
+dashboard:
+  enabled: false
+  annotations: {}
+  labels: {}
+extraObjects: []

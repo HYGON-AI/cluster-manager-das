@@ -1,0 +1,14 @@
+apiVersion: v2
+appVersion: 3.1.0
+description: A Helm chart delivering fluent-bit controller CRDS
+keywords:
+- logging
+- fluent-bit
+- operator
+maintainers:
+- email: dehaocheng@kubesphere.io
+  name: wenchajun
+name: fluent-bit-crds
+sources:
+- https://github.com/fluent/fluent-operator
+version: 3.1.0

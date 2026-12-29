@@ -1,0 +1,20 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: hygon.com/v1
+kind: AddonTemplate
+metadata:
+  name: sysctl-max-map-count
+  labels:
+    primus-safe.display.name: "sysctl-max-map-count-262144"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  category: System
+  required: true
+  description: Set vm.max_map_count to 262144
+  action: ZWNobyAidm0ubWF4X21hcF9jb3VudD0yNjIxNDQiID4gL2V0Yy9zeXNjdGwuZC85OS1tYXgtbWFwLWNvdW50LmNvbmYgJiYgc3lzY3RsIC0tc3lzdGVtCg==

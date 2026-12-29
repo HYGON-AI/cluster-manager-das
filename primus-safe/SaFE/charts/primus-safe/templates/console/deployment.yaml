@@ -1,0 +1,77 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe-app-name: web
+    app.kubernetes.io/managed-by: Helm
+    app: {{ .Release.Name }}-web
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+spec:
+  replicas: {{ .Values.web.replicas }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-web
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-web
+    spec:
+      {{- with .Values.web.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: {{ .Release.Name }}-web
+                topologyKey: kubernetes.io/hostname
+        {{ if .Values.scheduling.accelerator_node_label }}
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: {{ .Values.scheduling.accelerator_node_label | quote }}
+                    operator: NotIn
+                    values:
+                      - "true"
+        {{ end }}
+      containers:
+        - name: app
+          # Registry mode: {{ .Values.global.image_registry }}/primussafe/primus-safe-web:<tag>
+          image: {{ .Values.web.image | quote }}
+          imagePullPolicy: {{ .Values.global.image_pull_policy }}
+          ports:
+            - containerPort: 80
+          env:
+            - name: SAFE_API_UPSTREAM
+              value: {{ .Values.web.api_upstream | quote }}
+            - name: SAFE_GRAFANA_UPSTREAM
+              value: {{ .Values.web.grafana_upstream | quote }}
+          resources:
+            limits:
+              cpu: {{ .Values.web.cpu }}
+              memory: {{ .Values.web.memory }}
+            requests:
+              cpu: {{ .Values.web.cpu }}
+              memory: {{ .Values.web.memory }}
+      {{- if .Values.global.image_pull_secret }}
+      imagePullSecrets:
+        - name: {{ .Values.global.image_pull_secret }}
+      {{- end }}
+      terminationGracePeriodSeconds: 10
+      priorityClassName: system-cluster-critical
+      restartPolicy: Always

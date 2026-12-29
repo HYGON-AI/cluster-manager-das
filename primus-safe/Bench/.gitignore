@@ -1,0 +1,18 @@
+__pycache__
+*.so
+# CMake build trees under micro_benchmarks (not Bench/build/ image tooling)
+benchmarks/micro_benchmarks/*/build/
+.coverage_*
+*.egg-info
+*~
+logs
+.vscode
+local/
+.gitmodules
+output
+outputs
+experiment
+/data
+20*
+.ssh
+remote.ini

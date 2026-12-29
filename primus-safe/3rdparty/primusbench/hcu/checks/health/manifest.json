@@ -1,0 +1,10 @@
+{
+  "schemaVersion": "primusbench.health-manifest/v1",
+  "checks": [
+    {"name": "hcu.devices", "script": "hcu_devices.sh", "timeoutSeconds": 45, "required": true},
+    {"name": "hcu.health", "script": "hcu_health.sh", "timeoutSeconds": 60, "required": true},
+    {"name": "pcie.links", "script": "pcie_links.sh", "timeoutSeconds": 45, "required": true},
+    {"name": "rdma.devices", "script": "rdma_devices.sh", "timeoutSeconds": 45, "required": true},
+    {"name": "rdma.error-delta", "script": "rdma_error_delta.sh", "timeoutSeconds": 45, "required": false}
+  ]
+}

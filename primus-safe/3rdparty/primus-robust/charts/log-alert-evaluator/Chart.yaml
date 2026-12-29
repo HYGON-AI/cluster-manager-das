@@ -1,0 +1,6 @@
+apiVersion: v2
+appVersion: 0.1.0
+description: Evaluates container event patterns against alert rules and fires alerts
+name: log-alert-evaluator
+type: application
+version: 0.1.0

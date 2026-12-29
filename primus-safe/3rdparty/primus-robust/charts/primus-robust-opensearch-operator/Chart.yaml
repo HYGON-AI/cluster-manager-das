@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 2.6.0
+dependencies:
+- name: opensearch-operator
+  repository: https://opensearch-project.github.io/opensearch-k8s-operator/
+  version: 2.6.0
+description: OpenSearch Operator wrapper chart
+name: primus-robust-opensearch-operator
+type: application
+version: 0.1.0

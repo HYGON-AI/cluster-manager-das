@@ -1,0 +1,29 @@
+{{- if .Values.vmagent.enabled }}
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMAgent
+metadata:
+  name: {{ .Values.vmagent.name }}
+  namespace: {{ .Values.global.namespace }}
+spec:
+  image:
+    repository: victoriametrics/vmagent
+    tag: v1.103.0
+  replicaCount: {{ .Values.vmagent.replicas }}
+  scrapeInterval: {{ .Values.vmagent.scrapeInterval | quote }}
+
+  selectAllByDefault: true
+
+  remoteWrite:
+  - url: {{ .Values.vmagent.remoteWrite.url | quote }}
+
+  externalLabels:
+    cluster: {{ .Values.global.clusterName | quote }}
+
+  resources:
+    {{- toYaml .Values.vmagent.resources | nindent 4 }}
+
+  {{- if .Values.vmagent.extraScrapeConfigs }}
+  inlineScrapeConfig: |
+    {{- toYaml .Values.vmagent.extraScrapeConfigs | nindent 4 }}
+  {{- end }}
+{{- end }}

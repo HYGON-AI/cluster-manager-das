@@ -1,0 +1,158 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "robust-analyzer.fullname" . }}
+  labels:
+    {{- include "robust-analyzer.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "robust-analyzer.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "robust-analyzer.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "robust-analyzer.serviceAccountName" . }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        - name: prepare-config
+          image: {{ .Values.configPreparation.image | quote }}
+          imagePullPolicy: {{ .Values.configPreparation.imagePullPolicy }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              umask 022
+              awk '
+              function quoted(s, out, i, c) {
+                out="\""
+                for (i=1; i<=length(s); i++) {
+                  c=substr(s,i,1)
+                  if (c=="\\") out=out "\\\\"
+                  else if (c=="\"") out=out "\\\""
+                  else if (c=="\n") out=out "\\n"
+                  else if (c=="\r") out=out "\\r"
+                  else if (c=="\t") out=out "\\t"
+                  else out=out c
+                }
+                return out "\""
+              }
+              function replace(line, token, value, p) {
+                p=index(line,token)
+                if (p) return substr(line,1,p-1) value substr(line,p+length(token))
+                return line
+              }
+              { print replace(replace($0,"\"${DB_PASSWORD}\"",quoted(ENVIRON["DB_PASSWORD"])),"\"${OPENSEARCH_PASSWORD}\"",quoted(ENVIRON["OPENSEARCH_PASSWORD"])) }
+              ' /config-source/config.yaml > /config-output/config.yaml
+              chmod 0444 /config-output/config.yaml
+          env:
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.opensearchCredentialsSecret | quote }}
+                  key: password
+            - name: DB_PASSWORD
+              {{- if .Values.database.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret | quote }}
+                  key: password
+              {{- else }}
+              value: {{ default "" .Values.database.password | quote }}
+              {{- end }}
+          volumeMounts:
+            - name: config-source
+              mountPath: /config-source
+              readOnly: true
+            - name: config
+              mountPath: /config-output
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - --config=/etc/robust-analyzer/config.yaml
+            - -v=2
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+              protocol: TCP
+          env:
+            - name: SSL_CERT_FILE
+              value: /etc/opensearch-ca/ca.crt
+            - name: OPENSEARCH_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.opensearchCredentialsSecret | quote }}
+                  key: password
+            {{- if .Values.database.existingSecret }}
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: password
+            {{- else if .Values.database.password }}
+            - name: DB_PASSWORD
+              value: {{ .Values.database.password | quote }}
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: opensearch-ca
+              mountPath: /etc/opensearch-ca
+              readOnly: true
+            - name: config
+              mountPath: /etc/robust-analyzer
+              readOnly: true
+      volumes:
+        - name: opensearch-ca
+          secret:
+            secretName: {{ .Values.opensearchCASecret | quote }}
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: config
+          emptyDir: {}
+        - name: config-source
+          configMap:
+            name: {{ include "robust-analyzer.fullname" . }}-config
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

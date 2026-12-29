@@ -1,0 +1,224 @@
+// Modified by Hygon Information Technology Co., Ltd., 2026.
+
+/*
+ * Copyright (C) 2025-2026, Advanced Micro Devices, Inc. All rights reserved.
+ * Copyright (C) 2026 Hygon Information Technology Co., Ltd.
+ * See LICENSE for license information.
+ */
+
+package common
+
+const (
+	PrimusSafeName             = "primus-safe"
+	PrimusSafeNamespace        = "primus-safe"
+	PrimusFault                = "primus-safe-fault"
+	PrimusPvmName              = "primus-safe-pv"
+	PrimusFailover             = "primus-safe-failover"
+	DefaultVersion             = "v1"
+	PrimusRouterCustomRootPath = "api/" + DefaultVersion
+	ImageImportSecretName      = "primus-safe-image-import-reg-cred"
+	SecretPath                 = "/etc/secrets"
+
+	AuthoringKind           = "Authoring"
+	PytorchJobKind          = "PyTorchJob"
+	JobKind                 = "Job"
+	DeploymentKind          = "Deployment"
+	StatefulSetKind         = "StatefulSet"
+	CICDScaleRunnerSetKind  = "AutoscalingRunnerSet"
+	CICDEphemeralRunnerKind = "EphemeralRunner"
+	UnifiedJobKind          = "UnifiedJob"
+	TorchFTKind             = "TorchFT"
+	MonarchJob              = "MonarchJob"
+	MonarchMesh             = "MonarchMesh"
+	MonarchClient           = "MonarchClient"
+	RayJobKind              = "RayJob"
+	PodKind                 = "Pod"
+	SandboxKind             = "Sandbox"
+	DynamoDeploymentKind    = "DynamoDeployment"
+	InferaDeploymentKind    = "InferaDeployment"
+	ConfigmapKind           = "ConfigMap"
+	ClusterRoleKind         = "ClusterRole"
+	ServiceAccountKind      = "ServiceAccount"
+
+	GithubConfigUrl   = "GITHUB_CONFIG_URL"
+	UnifiedJobEnable  = "UNIFIED_JOB_ENABLE"
+	ScaleRunnerSetID  = "SCALE_RUNNER_SET_ID"
+	ScaleRunnerID     = "SCALE_RUNNER_ID"
+	ReplicaCount      = "REPLICA_COUNT"
+	HostPerReplica    = "HOST_PER_REPLICA"
+	MaxReplicaCount   = "MAX_REPLICA_COUNT"
+	MinReplicaCount   = "MIN_REPLICA_COUNT"
+	TorchFTLightHouse = "TORCHFT_LIGHTHOUSE"
+	RayJobEntrypoint  = "RAY_JOB_ENTRYPOINT"
+
+	PrimusBenchModelMasterPort     = "PRIMUSBENCH_MODEL_MASTER_PORT"
+	PrimusBenchAllReduceMasterPort = "PRIMUSBENCH_ALL_REDUCE_MASTER_PORT"
+	PrimusBenchAllToAllMasterPort  = "PRIMUSBENCH_ALL_TO_ALL_MASTER_PORT"
+	PrimusBenchPerftestMasterPort  = "PRIMUSBENCH_PERFTEST_MASTER_PORT"
+	PrimusBenchPerftestDataPort    = "PRIMUSBENCH_PERFTEST_DATA_PORT"
+	PrimusBenchStressMasterPort    = "PRIMUSBENCH_STRESS_MASTER_PORT"
+	// for preflight job
+	GPU_PRODUCT = "GPU_PRODUCT"
+
+	HigressClassname = "higress"
+	HigressNamespace = "higress-system"
+	HigressGateway   = "higress-gateway"
+	HigressSSHPort   = 22
+
+	NodeNameSelector       = "spec.nodeName="
+	KubeSystemNamespace    = "kube-system"
+	KubePublicNamespace    = "kube-public"
+	PytorchJobPortName     = "pytorchjob-port"
+	PfsSelectorKey         = "pfs-name"
+	JsonContentType        = "application/json; charset=utf-8"
+	KubernetesControlPlane = "node-role.kubernetes.io/control-plane"
+	SpecifiedNodes         = "specified-nodes"
+	ExcludedNodes          = "excluded-nodes"
+	TaintAction            = "taint"
+	CICDArcNamespace       = "arc-systems"
+
+	RayJobSubmitterName    = "ray-job-submitter"
+	RayJobSubmitterCpu     = "1"
+	RayJobSubmitterMemory  = "1Gi"
+	RayJobSubmitterStorage = "10Gi"
+	RayJobGcsServerPort    = 6379
+	RayJobDashboardPort    = 8265
+	RayJobMetricsPort      = 18080
+
+	MonarchMeshPortNum = 26600
+	MonarchPort        = "MONARCH_PORT"
+	MonarchMeshPrefix  = "MONARCH_MESH_PREFIX"
+
+	DefaultBurst          = 1000
+	DefaultQPS            = 1000
+	DefaultMaxUnavailable = "25%"
+	DefaultMaxMaxSurge    = "25%"
+
+	HighPriority    = "high-priority"
+	MedPriority     = "med-priority"
+	LowPriority     = "low-priority"
+	HighPriorityInt = 2
+	MedPriorityInt  = 1
+	LowPriorityInt  = 0
+
+	NvidiaGpu            = "nvidia.com/gpu"
+	NvidiaIdentification = "nvidia.com/gpu.present"
+
+	UserName              = "userName"
+	UserId                = "userId"
+	UserType              = "userType"
+	ApiKeyId              = "apiKeyId"
+	UserSelf              = "self"
+	UserSystem            = "primus-safe-system"
+	UserWorkspaces        = "workspaces"
+	UserManagedWorkspaces = "managedWorkspaces"
+	Name                  = "name"
+	PodId                 = "podId"
+	AddonName             = "addonName"
+)
+
+const (
+	ImageImportReadyStatus   = "Ready"
+	ImageImportingStatus     = "Importing"
+	ImageImportFailedStatus  = "Failed"
+	ImageImportPendingStatus = "Pending"
+)
+
+const (
+	NodesAffinityRequired  = "required"
+	NodesAffinityPreferred = "preferred"
+)
+
+// Dynamo deployment constants. Used by the DynamoDeployment workload kind
+// (see Phase 2 of the dynamo integration plan). Grouped in a dedicated block
+// to keep the main constants block focused on cross-kind shared values.
+const (
+	// Service ports. Consumed by webhook (Service.TargetPort defaults) and
+	// dispatcher when reserving host ports for hostNetwork pods.
+	DynamoFrontendPort  = 8000
+	DynamoNatsPort      = 4222
+	DynamoFPMPort       = 20380
+	DynamoBootstrapPort = 30001
+	// DynamoMultinodeDistInitPort is the fixed rendezvous port appended to
+	// --dist-init-addr for multi-node (LeaderWorkerSet) sglang workers.
+	DynamoMultinodeDistInitPort = 5000
+
+	// NOTE: dynamo annotation keys (service-roles, kv-transfer-backend,
+	// multinode.<role>, backend-framework) live in apis/pkg/apis/hygon/v1/
+	// well_known_constants.go alongside the rest of the primus-safe.* annotation
+	// namespace. Reference them via v1.DynamoServiceRolesAnnotation etc.
+
+	// Service role values for the service-roles annotation. The order in the
+	// annotation must match the order of Workload.Spec.Resources.
+	DynamoRoleFrontend = "frontend"
+	DynamoRoleWorker   = "worker"
+	DynamoRolePrefill  = "prefill"
+	DynamoRoleDecode   = "decode"
+	DynamoRolePlanner  = "planner"
+	DynamoRoleEpp      = "epp"
+
+	// KV transfer backend values. nixl is the default on MI300X + IB; mori
+	// and mooncake are reserved for MI355X + ionic NIC scenarios.
+	DynamoKVBackendNixl     = "nixl"
+	DynamoKVBackendMori     = "mori"
+	DynamoKVBackendMooncake = "mooncake"
+
+	// DGD CRD kind on the K8s side. SaFE's Workload.Spec.Kind is
+	// DynamoDeploymentKind (a SaFE-level abstraction); the dispatcher renders
+	// it into a DynamoGraphDeployment object whose actual K8s kind matches
+	// the constant below. The syncer must register this kind to feed DGD
+	// status events back into the admin workload.
+	DynamoGraphDeploymentKind = "DynamoGraphDeployment"
+
+	// Pod labels written by the upstream Dynamo Operator on every pod it
+	// produces from a DGD. SaFE uses these as the Service selector for
+	// DynamoDeployment workloads — SaFE's own primus-safe.k8s.object.id label
+	// is on the parent DGD CR but the Operator-generated Deployments/Pods
+	// inherit a different label set, so a generic primus-safe-keyed selector
+	// matches zero endpoints. See dispatcher.buildServiceSelector.
+	//
+	// IMPORTANT: these strings are a cross-binary contract with the upstream
+	// Dynamo Operator (see dynamo/deploy/operator/internal/consts/consts.go:
+	// KubeLabelDynamoGraphDeploymentName / KubeLabelDynamoComponentType).
+	// They live in an `internal/` package over there, so the operator does
+	// NOT expose them as helm chart values — they're hard-coded const
+	// strings stamped on every pod the operator creates.
+	//
+	// On every dynamo-operator major-version bump (or vendor fork rebase),
+	// re-verify these two strings still match the operator's consts; if
+	// upstream renames them the SaFE Service selector silently produces
+	// zero endpoints (NOT a build-time error).
+	DynamoOperatorGraphDeploymentNameLabel = "nvidia.com/dynamo-graph-deployment-name"
+	DynamoOperatorComponentTypeLabel       = "nvidia.com/dynamo-component-type"
+
+	// Infera operator pod labels. Like the Dynamo operator, the standalone
+	// operator, the standalone Infera operator owns the pods and stamps its
+	// own labels (NOT SaFE's primus-safe.k8s.object.id), so the SaFE Service
+	// selector for an InferaDeployment must target these instead. The
+	// deployment label value is the IDEP name (== workload name); the service
+	// label value is the per-role slot key ("role0", "role1", ...). Keep in sync
+	// with deploy/operator/internal/controller/builders.go::labelsFor.
+	InferaOperatorDeploymentLabel = "infera.amd.com/deployment"
+	InferaOperatorServiceLabel    = "infera.amd.com/service"
+
+	// Defaults applied when the corresponding annotation is missing.
+	DynamoDefaultKVBackend        = DynamoKVBackendNixl
+	DynamoDefaultBackendFramework = "sglang"
+
+	// Infera (InferaDeployment) — analogue of the Dynamo block.
+	// Role / KV-backend / framework values reuse the Dynamo* role and KV
+	// constants; workload kind and rendered CR kind are both InferaDeployment.
+	InferaFrontendPort            = DynamoFrontendPort
+	InferaDefaultKVBackend        = DynamoKVBackendNixl
+	InferaDefaultBackendFramework = "sglang"
+
+	// Cluster-wide infrastructure addresses installed by the Phase 1 SaFE
+	// addon. The dispatcher and webhook inject these into every dynamo pod
+	// so user-supplied yaml does not need to hard-code them. The dispatcher
+	// template ConfigMap (charts/primus-safe/templates/configmap/
+	// dynamo_deployment_template.yaml) also references the same defaults to
+	// keep the rendered DGD object self-contained when no Workload override
+	// is provided.
+	DynamoDefaultNatsURL          = "nats://nats.primus-safe.svc:4222"
+	DynamoDefaultDiscoveryBackend = "kubernetes"
+)

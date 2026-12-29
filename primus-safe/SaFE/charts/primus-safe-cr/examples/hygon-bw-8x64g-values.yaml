@@ -1,0 +1,23 @@
+# Hygon BW/gfx936 NodeFlavor profile for the current validation cluster.
+#
+# The HCU inventory reports 8 BW devices per node, 65520 MiB VRAM per device,
+# and exposes them to Kubernetes through hygon.com/hcu. The NodeFlavor API keeps
+# the `gpu` field name internally for upstream compatibility; the chart maps the
+# HCU values below into that field.
+#
+# `memory` is host system memory, not HCU VRAM. Before using this profile in a
+# different cluster, verify the minimum allocatable CPU and memory across every
+# node assigned to this flavor and split heterogeneous nodes into other flavors.
+nodeFlavors:
+  hygonHcu:
+    enabled: true
+    name: "hygon-bw-8x64g"
+    cpu:
+      product: "Hygon C86 Processor"
+      quantity: "128"
+    memory: "512Gi"
+    hcu:
+      product: "BW"
+      quantity: "8"
+      resourceName: "hygon.com/hcu"
+    extendedResources: {}

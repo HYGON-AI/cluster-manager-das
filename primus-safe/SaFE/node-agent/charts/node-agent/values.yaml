@@ -1,0 +1,19 @@
+# Runtime state is outside the source checkout. Integrated identity fields remain unset.
+# Use the existing integrated installer to generate cluster-specific identity/canary data.
+node_agent:
+  rdma_name: rdma/hca_shared_devices_0
+  node_selector:
+    hygon.com/hcu: 'true'
+  image_reference: primus-safe-node-agent:v1.0.0
+  image: primus-safe-node-agent:v1.0.0
+  image_registry: ''
+  image_pull_policy: IfNotPresent
+  image_pull_secret: ''
+  image_mode: offline
+  config_transition_id: ''
+  log_root: /path/to/node-agent/state
+  state_root: /path/to/node-agent/state
+  journal_root: /path/to/node-agent/journal
+  nhc_interval_minutes: 20
+  health_port: 18080
+  max_unavailable: 1

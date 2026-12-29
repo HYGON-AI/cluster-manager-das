@@ -1,0 +1,42 @@
+{{- $mode := include "node-agent.mode" . -}}
+{{- $clusterUID := required "node_agent.expected_cluster_uid is required" .Values.node_agent.expected_cluster_uid -}}
+{{- $lockToken := required "node_agent.lock_token is required" .Values.node_agent.lock_token -}}
+{{- $anchorName := required "node_agent.anchor_name is required" .Values.node_agent.anchor_name -}}
+{{- $anchorUID := required "node_agent.anchor_uid is required" .Values.node_agent.anchor_uid -}}
+{{- $expectedDigest := required "node_agent.script_policy_digest is required" .Values.node_agent.script_policy_digest -}}
+{{- $catalogRaw := .Files.Get "files/monitors.yaml" -}}
+{{- $catalog := mustFromJson $catalogRaw -}}
+{{- $policyRaw := .Files.Get "files/fault-policy.yaml" -}}
+{{- $policy := mustFromJson $policyRaw -}}
+{{- if ne $expectedDigest $catalog.scriptPolicyDigest -}}
+{{- fail (printf "node_agent.script_policy_digest %s does not match bundled policy digest %s" $expectedDigest $catalog.scriptPolicyDigest) -}}
+{{- end -}}
+{{- if or (ne $catalog.revision $policy.revision) (ne $catalog.scriptPolicyDigest $policy.scriptPolicyDigest) -}}
+{{- fail "bundled monitors.yaml and fault-policy.yaml do not have the same revision/digest" -}}
+{{- end -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: primus-safe-node-agent
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: primus-safe-node-agent
+    app.kubernetes.io/managed-by: Helm
+    primus-safe.hygon.com/deployment-mode: {{ $mode | quote }}
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+    primus-safe.hygon.com/config-revision: {{ $catalog.revision | quote }}
+    primus-safe.hygon.com/script-policy-digest: {{ $catalog.scriptPolicyDigest | quote }}
+    primus-safe.hygon.com/cluster-uid: {{ $clusterUID | quote }}
+    primus-safe.hygon.com/lock-token: {{ $lockToken | quote }}
+    primus-safe.hygon.com/anchor-name: {{ $anchorName | quote }}
+    primus-safe.hygon.com/anchor-uid: {{ $anchorUID | quote }}
+{{ with .Values.node_agent.config_transition_id }}
+    primus-safe.hygon.com/config-transition-id: {{ . | quote }}
+{{ end }}
+data:
+  monitors.yaml: |-
+{{ $catalogRaw | indent 4 }}
+  fault-policy.yaml: |-
+{{ $policyRaw | indent 4 }}

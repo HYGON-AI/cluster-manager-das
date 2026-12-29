@@ -33,3 +33,9 @@ dist/
 
 # ZCode AI 工具的会话工作目录（如再生成则忽略，不入库）
 .zcode/
+
+# primus-safe exceptions — these paths hold tracked source, not build output.
+# The generic build/ and .env.* rules above would otherwise swallow them.
+!primus-safe/Bench/build/
+!primus-safe/3rdparty/training-operator/build/
+!primus-safe/Web/apps/*/.env.development

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: primus-safe-platform-addons
+version: 0.1.0
+description: Built-in platform component deployment templates
+type: application

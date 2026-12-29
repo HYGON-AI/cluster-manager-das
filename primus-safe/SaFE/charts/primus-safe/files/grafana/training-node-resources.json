@@ -1,0 +1,139 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "gridPos": {"h": 3, "w": 24, "x": 0, "y": 0},
+      "id": 1,
+      "options": {"content": "## 训练任务节点资源\n展示页面当前选择节点的整机 HCU、CPU 与内存遥测。顶部跨所选 HCU 汇总为单个值，下方 HCU 核心指标按卡展示；PCIe、Hylink、DF、CE/UE、CPU 与内存按节点汇总。CPU 和内存是宿主机整机口径，用于观察内存压力与 OOM 风险；共享节点上的其他任务也会计入。PCIe/Hylink/DF 的 exporter 未声明可靠单位，因此显示采集器原始值。CE/UE 是节点生命周期累计值，并非当前训练独占错误。", "mode": "markdown"},
+      "title": "说明",
+      "type": "text"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "max": 100, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 90}]}, "unit": "percent"}, "overrides": []},
+      "gridPos": {"h": 5, "w": 6, "x": 0, "y": 3}, "id": 2,
+      "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true},
+      "targets": [{"expr": "avg(max by(node,minor_number,device_id) (hcu_utilizationrate{node=~\"${node:raw}\"}))", "legendFormat": "全部所选 HCU", "refId": "A"}],
+      "title": "所选 HCU 平均利用率", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 70}, {"color": "red", "value": 85}]}, "unit": "celsius"}, "overrides": []},
+      "gridPos": {"h": 5, "w": 6, "x": 6, "y": 3}, "id": 3,
+      "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true},
+      "targets": [{"expr": "max(max by(node,minor_number,device_id) (hcu_temp{node=~\"${node:raw}\"}))", "legendFormat": "全部所选 HCU", "refId": "A"}],
+      "title": "所选 HCU 最高温度", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "max": 100, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 80}, {"color": "red", "value": 90}]}, "unit": "percent"}, "overrides": []},
+      "gridPos": {"h": 5, "w": 6, "x": 12, "y": 3}, "id": 4,
+      "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true},
+      "targets": [{"expr": "100 * sum(max by(node,minor_number,device_id) (hcu_usedmemory_bytes{node=~\"${node:raw}\"}) and on(node,minor_number,device_id) max by(node,minor_number,device_id) (hcu_memorycap_bytes{node=~\"${node:raw}\"} > 0)) / sum(max by(node,minor_number,device_id) (hcu_memorycap_bytes{node=~\"${node:raw}\"} > 0) and on(node,minor_number,device_id) max by(node,minor_number,device_id) (hcu_usedmemory_bytes{node=~\"${node:raw}\"}))", "legendFormat": "全部所选 HCU", "refId": "A"}],
+      "title": "所选 HCU 整体显存使用率", "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "max": 100, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 80}, {"color": "red", "value": 95}]}, "unit": "percent"}, "overrides": []},
+      "gridPos": {"h": 5, "w": 6, "x": 18, "y": 3}, "id": 5,
+      "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true},
+      "targets": [{"expr": "100 * sum(max by(node,minor_number,device_id) (hcu_power_usage{node=~\"${node:raw}\"}) and on(node,minor_number,device_id) max by(node,minor_number,device_id) (hcu_powercap{node=~\"${node:raw}\"} > 0)) / sum(max by(node,minor_number,device_id) (hcu_powercap{node=~\"${node:raw}\"} > 0) and on(node,minor_number,device_id) max by(node,minor_number,device_id) (hcu_power_usage{node=~\"${node:raw}\"}))", "legendFormat": "全部所选 HCU", "refId": "A"}],
+      "title": "所选 HCU 整体功耗占比", "type": "stat"
+    },
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 8}, "id": 10, "panels": [], "title": "HCU 核心指标", "type": "row"},
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "max": 100, "min": 0, "unit": "percent"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 9}, "id": 11,
+      "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "max by(node,minor_number,device_id) (hcu_utilizationrate{node=~\"${node:raw}\"})", "legendFormat": "{{node}} HCU{{minor_number}}", "refId": "A"}],
+      "title": "HCU 利用率趋势", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "MHz"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 9}, "id": 12,
+      "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "max by(node,minor_number,device_id) (hcu_sclk{node=~\"${node:raw}\"})", "legendFormat": "{{node}} HCU{{minor_number}}", "refId": "A"}],
+      "title": "HCU SCLK 趋势", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "celsius"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 18}, "id": 13,
+      "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "max by(node,minor_number,device_id) (hcu_temp{node=~\"${node:raw}\"})", "legendFormat": "{{node}} HCU{{minor_number}}", "refId": "A"}],
+      "title": "HCU 温度趋势", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "watt"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 18}, "id": 14,
+      "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "max by(node,minor_number,device_id) (hcu_power_usage{node=~\"${node:raw}\"})", "legendFormat": "{{node}} HCU{{minor_number}}", "refId": "A"}],
+      "title": "HCU 功耗趋势", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"},
+      "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "bytes"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 24, "x": 0, "y": 27}, "id": 15,
+      "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "max by(node,minor_number,device_id) (hcu_usedmemory_bytes{node=~\"${node:raw}\"})", "legendFormat": "{{node}} HCU{{minor_number}}", "refId": "A"}],
+      "title": "HCU 已用显存趋势", "type": "timeseries"
+    },
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 36}, "id": 20, "panels": [], "title": "CE / UE 节点生命周期累计值", "type": "row"},
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "节点生命周期 CE 累计值，并非本次训练独占错误；计数器重置可能表现为曲线下降。",
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "line"}}, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 0, "y": 37}, "id": 21,
+      "options": {"legend": {"calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id,block_type) (hcu_ce_count{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}],
+      "title": "CE 累计（按节点）", "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "节点生命周期 UE 累计值，并非本次训练独占错误；计数器重置可能表现为曲线下降。",
+      "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "custom": {"axisCenteredZero": false, "axisColorMode": "text", "axisPlacement": "auto", "drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "pointSize": 5, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "line"}}, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 1}]}, "unit": "short"}, "overrides": []},
+      "gridPos": {"h": 9, "w": 12, "x": 12, "y": 37}, "id": 22,
+      "options": {"legend": {"calcs": ["lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"hideZeros": false, "mode": "multi", "sort": "desc"}},
+      "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id,block_type) (hcu_ue_count{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}],
+      "title": "UE 累计（按节点）", "type": "timeseries"
+    },
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 46}, "id": 30, "panels": [], "title": "PCIe 原始指标（按节点）", "type": "row"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明速率单位，显示 hcu_pciebw_mb 原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 0, "y": 47}, "id": 31, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_pciebw_mb{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "PCIe 总带宽原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明速率单位，显示 hcu_pcie_receive_mb 原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 12, "y": 47}, "id": 32, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_pcie_receive_mb{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "PCIe 接收原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明速率单位，显示 hcu_pcie_sent_mb 原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 24, "x": 0, "y": 56}, "id": 33, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_pcie_sent_mb{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "PCIe 发送原始值", "type": "timeseries"},
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 65}, "id": 40, "panels": [], "title": "Hylink 原始指标（按节点）", "type": "row"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 Hylink 接收原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 0, "y": 66}, "id": 41, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id,link_id) (hcu_hylink_recv{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "Hylink 接收原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 Hylink 发送原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 12, "y": 66}, "id": 42, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id,link_id) (hcu_hylink_send{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "Hylink 发送原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 Hylink 双向统计原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 24, "x": 0, "y": 75}, "id": 43, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id,link_id) (hcu_hylink_send_recv{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "Hylink 双向统计原始值", "type": "timeseries"},
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 84}, "id": 50, "panels": [], "title": "DF 原始指标（按节点）", "type": "row"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 DF 读取原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 0, "y": 85}, "id": 51, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_df_bw_read{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "DF 读取原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 DF 写入原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 12, "x": 12, "y": 85}, "id": 52, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_df_bw_write{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "DF 写入原始值", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "采集器未声明单位，显示 DF 读写统计原始值。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "min": 0, "unit": "short"}, "overrides": []}, "gridPos": {"h": 9, "w": 24, "x": 0, "y": 94}, "id": 53, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "sum by(node) (max by(node,minor_number,device_id) (hcu_df_bw_read_write{node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "DF 读写统计原始值", "type": "timeseries"},
+    {"collapsed": false, "gridPos": {"h": 1, "w": 24, "x": 0, "y": 103}, "id": 60, "panels": [], "title": "节点 CPU / 内存（整机）", "type": "row"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "所选节点中最高的整机内存使用率。共享节点上的其他任务也会计入。", "fieldConfig": {"defaults": {"color": {"mode": "thresholds"}, "max": 100, "min": 0, "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 80}, {"color": "red", "value": 90}]}, "unit": "percent"}, "overrides": []}, "gridPos": {"h": 5, "w": 12, "x": 0, "y": 104}, "id": 61, "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true}, "targets": [{"expr": "max(100 * (1 - max by(node) (primus_node_host_memory_bytes{state=\"available\",node=~\"${node:raw}\"}) / max by(node) (primus_node_host_memory_bytes{state=\"total\",node=~\"${node:raw}\"})))", "legendFormat": "所选节点最高值", "refId": "A"}], "title": "所选节点最高内存使用率", "type": "stat"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "所选节点中最小的可用内存，仅做观察，不设置统一告警阈值。", "fieldConfig": {"defaults": {"color": {"mode": "fixed"}, "decimals": 1, "min": 0, "unit": "bytes"}, "overrides": []}, "gridPos": {"h": 5, "w": 12, "x": 12, "y": 104}, "id": 62, "options": {"colorMode": "value", "graphMode": "area", "justifyMode": "auto", "orientation": "auto", "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}, "showPercentChange": false, "textMode": "auto", "wideLayout": true}, "targets": [{"expr": "min(max by(node) (primus_node_host_memory_bytes{state=\"available\",node=~\"${node:raw}\"}))", "legendFormat": "所选节点最小值", "refId": "A"}], "title": "所选节点最小可用内存", "type": "stat"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "按节点展示整机 CPU 非 idle 比例。rate 窗口随 Grafana 自动调整。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "max": 100, "min": 0, "unit": "percent"}, "overrides": []}, "gridPos": {"h": 9, "w": 8, "x": 0, "y": 109}, "id": 63, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "100 * (1 - max by(node) (rate(primus_node_host_cpu_ticks_total{node=~\"${node:raw}\",mode=\"idle\"}[$__rate_interval])) / sum by(node) (max by(node,mode) (rate(primus_node_host_cpu_ticks_total{node=~\"${node:raw}\"}[$__rate_interval]))))", "legendFormat": "{{node}}", "refId": "A"}], "title": "CPU 使用率", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "按节点展示整机内存使用率：(MemTotal - MemAvailable) / MemTotal。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "max": 100, "min": 0, "unit": "percent"}, "overrides": []}, "gridPos": {"h": 9, "w": 8, "x": 8, "y": 109}, "id": 64, "options": {"legend": {"calcs": ["mean", "lastNotNull", "max"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "desc"}}, "targets": [{"expr": "100 * (1 - max by(node) (primus_node_host_memory_bytes{state=\"available\",node=~\"${node:raw}\"}) / max by(node) (primus_node_host_memory_bytes{state=\"total\",node=~\"${node:raw}\"}))", "legendFormat": "{{node}}", "refId": "A"}], "title": "内存使用率", "type": "timeseries"},
+    {"datasource": {"type": "prometheus", "uid": "${cluster}"}, "description": "按节点展示宿主机 MemAvailable。", "fieldConfig": {"defaults": {"color": {"mode": "palette-classic"}, "custom": {"drawStyle": "line", "fillOpacity": 12, "lineInterpolation": "linear", "lineWidth": 2, "showPoints": "never", "spanNulls": true, "stacking": {"group": "A", "mode": "none"}, "thresholdsStyle": {"mode": "off"}}, "decimals": 1, "min": 0, "unit": "bytes"}, "overrides": []}, "gridPos": {"h": 9, "w": 8, "x": 16, "y": 109}, "id": 65, "options": {"legend": {"calcs": ["mean", "lastNotNull", "min"], "displayMode": "table", "placement": "bottom", "showLegend": true}, "tooltip": {"mode": "multi", "sort": "asc"}}, "targets": [{"expr": "max by(node) (primus_node_host_memory_bytes{state=\"available\",node=~\"${node:raw}\"})", "legendFormat": "{{node}}", "refId": "A"}], "title": "可用内存", "type": "timeseries"}
+  ],
+  "refresh": "",
+  "schemaVersion": 41,
+  "tags": ["primus-safe", "training", "hcu"],
+  "templating": {"list": [
+    {"current": {"selected": false, "text": "k8s", "value": "k8s"}, "hide": 2, "includeAll": false, "label": "Prometheus", "multi": false, "name": "cluster", "options": [], "query": "prometheus", "refresh": 1, "type": "datasource"},
+    {"current": {"selected": true, "text": "a^", "value": "a^"}, "hide": 2, "label": "Node filter", "name": "node", "options": [], "query": "a^", "type": "textbox"}
+  ]},
+  "time": {"from": "now-6h", "to": "now"},
+  "timepicker": {"refresh_intervals": ["1s", "5s", "10s", "30s", "1m", "5m", "10m", "30m", "1h"]},
+  "timezone": "browser",
+  "title": "Training Node Resources",
+  "uid": "training-node-resources",
+  "version": 4,
+  "weekStart": ""
+}

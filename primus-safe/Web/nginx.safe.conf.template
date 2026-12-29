@@ -1,0 +1,118 @@
+# Copyright (C) 2026 Hygon Information Technology Co., Ltd.
+
+server {
+    listen 80;
+    server_name _;
+
+    resolver ${RESOLVER_IP} valid=30s ipv6=off;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    client_max_body_size 100G;
+
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Using variables allows Nginx to start while an optional upstream is
+    # unavailable and enables cluster DNS re-resolution.
+    set $safe_backend "${SAFE_API_UPSTREAM}";
+    set $grafana_backend "${SAFE_GRAFANA_UPSTREAM}";
+
+    location /api/v1/ {
+        proxy_pass $safe_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Safe Web uses /api as its browser-side base URL, while Primus-SaFE API
+    # Server exposes its resource handlers under /api/v1.
+    location /api/ {
+        rewrite ^/api/(.*)$ /api/v1/$1 break;
+        proxy_pass $safe_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    # Preserve the complete URI for the authenticated SaFE Lens compatibility proxy.
+    # Dedicated statistics handler performs SaFE workspace authorization.
+    # All other Lens routes continue to use the original backend below.
+    location = /lens/v1/gpu-aggregation/namespaces/hourly-stats {
+        set $homepage_stats_backend "http://homepage-stats.primus-safe.svc.cluster.local:8090";
+        proxy_pass $homepage_stats_backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout 25s;
+    }
+
+    location ^~ /lens/v1/ {
+        proxy_pass $safe_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+    location ^~ /lens/grafana/ {
+        proxy_pass $grafana_backend;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_connect_timeout 10s;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+
+
+    # HTML is mutable across releases: re-fetch it instead of heuristic caching.
+    location ^~ /manuals/ {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        etag off;
+        if_modified_since off;
+        try_files $uri $uri/ =404;
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store, no-cache, must-revalidate" always;
+        etag off;
+        if_modified_since off;
+        try_files $uri =404;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

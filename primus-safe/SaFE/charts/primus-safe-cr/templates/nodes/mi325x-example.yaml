@@ -1,0 +1,36 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+{{- if .Values.nodeFlavors.legacyExamples.enabled }}
+# The parameters should be modified according to the actual cluster environment.
+apiVersion: hygon.com/v1
+kind: NodeFlavor
+metadata:
+  labels:
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+  name: mi325x-example
+spec:
+  cpu:
+    product: EPYC_9575F
+    quantity: "128"
+  dataDisk:
+    count: 4
+    quantity: 3.49Ti
+    type: nvme
+  extendedResources:
+    ephemeral-storage: 13496617142Ki
+  gpu:
+    product: MI325X
+    quantity: "8"
+    resourceName: hygon.com/hcu
+  memory: 3169200176Ki
+  rootDisk:
+    count: 1
+    quantity: 14Ti
+    type: nvme
+{{- end }}

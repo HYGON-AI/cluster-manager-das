@@ -1,0 +1,10 @@
+apiVersion: v2
+appVersion: 5.7.0
+dependencies:
+- name: pgo
+  repository: oci://registry.developers.crunchydata.com/crunchydata
+  version: 5.7.0
+description: PostgreSQL Operator (CrunchyData PGO) wrapper chart
+name: primus-robust-pgo
+type: application
+version: 0.1.0

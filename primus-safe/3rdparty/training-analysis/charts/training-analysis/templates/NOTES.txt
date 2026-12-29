@@ -1,0 +1,13 @@
+training-analysis has been installed in namespace {{ .Release.Namespace }}.
+
+It reads existing logs through:
+  {{ .Values.robustAnalyzer.endpoint }}
+
+Parser Hang threshold:
+  {{ .Values.analysis.hangThresholdSeconds }} seconds
+
+Inspect state with:
+  kubectl get tas,tae -A
+
+This Addon does not taint nodes, delete Pods, or restart PyTorchJobs.
+

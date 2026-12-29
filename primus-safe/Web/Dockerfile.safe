@@ -1,0 +1,51 @@
+# Copyright (C) 2026 Hygon Information Technology Co., Ltd.
+
+# Safe Web-only image. Build context must be Web/:
+#   docker build -f Dockerfile.safe -t primus-safe-web:v1.0.1 .
+
+ARG NODE_VERSION=22-alpine
+ARG NGINX_VERSION=1.25-alpine
+
+FROM node:${NODE_VERSION} AS deps
+WORKDIR /workspace
+
+RUN corepack enable \
+ && corepack prepare pnpm@8.15.6 --activate
+
+ENV NODE_OPTIONS=--dns-result-order=ipv4first
+
+COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
+COPY apps/safe/package.json ./apps/safe/package.json
+COPY apps/lens/package.json ./apps/lens/package.json
+
+RUN pnpm config set network-concurrency 8 \
+ && pnpm config set fetch-retries 5 \
+ && pnpm config set fetch-retry-maxtimeout 30000 \
+ && pnpm install --frozen-lockfile
+
+FROM deps AS builder
+ARG VITE_PRIMUS_SAFE_PLATFORM=hcu
+ENV VITE_PRIMUS_SAFE_PLATFORM=${VITE_PRIMUS_SAFE_PLATFORM}
+COPY scripts/user-manual ./scripts/user-manual
+COPY nginx.safe.conf.template nginx.conf ./
+COPY apps/safe ./apps/safe
+
+ENV VITE_API_BASE_URL=/api
+RUN pnpm --filter ./apps/safe build
+
+FROM nginx:${NGINX_VERSION} AS runtime
+
+COPY --from=builder /workspace/apps/safe/dist/ /usr/share/nginx/html/
+COPY nginx.safe.conf.template /etc/nginx/templates/safe.conf.template
+COPY start-safe.sh /start-safe.sh
+
+RUN chmod +x /start-safe.sh
+
+EXPOSE 80
+
+CMD ["/start-safe.sh"]
+
+# Static assets must remain readable by the nginx worker after COPY, even
+# when their build context was generated with umask 077.
+RUN find /usr/share/nginx/html -type d -exec chmod 0755 {} + \
+ && find /usr/share/nginx/html -type f -exec chmod 0644 {} +

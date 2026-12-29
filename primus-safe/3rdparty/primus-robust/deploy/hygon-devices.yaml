@@ -1,0 +1,435 @@
+# HCU v3 device plugin, exporter, node labels, and site RDMA devices.
+# Requires the HCU driver and /opt/hyhal on the selected nodes.
+# Stop legacy HCU device/exporter components before rollout; both exporters use host port 16080.
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hygon Information Technology Co., Ltd.
+
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: hcu-device-plugin
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: hcu-dp-ds
+  template:
+    metadata:
+      labels:
+        name: hcu-dp-ds
+    spec:
+      tolerations:
+      - key: CriticalAddonsOnly
+        operator: Exists
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+            - matchExpressions:
+              - key: hygon.com/hcu
+                operator: In
+                values:
+                - "true"
+              - key: hcu-mode
+                operator: NotIn
+                values:
+                - mig
+              - key: hcu
+                operator: NotIn
+                values:
+                - "on"
+      containers:
+      - image: harbor.sourcefind.cn:5443/hcu/admin/base/hcu-device-plugin:v3.0.0
+        name: hcu-dp-cntr
+        securityContext:
+          privileged: true
+        env:
+          - name: "PULSE"
+            value: "30"
+          - name: "RESOURCE_REGISTER_STRATEGY"
+            value: "mixed"
+          - name: "LOG_SEVERITY"
+            value: "INFO"
+          - name: "LOG_LEVEL"
+            value: "2"
+          - name: "POLICY"
+            value: "0"
+          - name: "NODE_NAME"
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+        volumeMounts:
+          - name: dp
+            mountPath: /var/lib/kubelet/device-plugins
+          - name: dev
+            mountPath: /dev
+          - name: etc-vdev
+            mountPath: /etc/vdev
+            readOnly: true
+          - name: hyhal
+            mountPath: /opt/hyhal
+            readOnly: true
+      volumes:
+        - name: dp
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: etc-vdev
+          hostPath:
+            path: /etc/vdev
+            type: DirectoryOrCreate
+        - name: dev
+          hostPath:
+            path: /dev
+        - name: hyhal
+          hostPath:
+            path: /opt/hyhal
+---
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: Apache-2.0
+
+# 1). 修改yaml文件中Daemonset和Service相关端口号配置，默认16080
+# 2). 可选：配置 ALLOWED_IPS 限制 /metrics 访问来源（逗号分隔 IP 或 CIDR），留空表示不限制
+# 3). 可选：配置 CONNECT_K8S 为 "false" 可禁用 K8S 连接（裸机部署场景）
+# 4). 可选：配置 METRICS_LEVEL 为 low/medium/high 按采集成本启用指标档位（默认 high）
+# 5). 可选：配置 SAMPLE_DURATION_MS 采样类利用率窗口毫秒数（默认 1000，仅 high 档相关指标）
+# 6). 可选：配置 ENABLE_METRICS 精确指定指标（非空时覆盖 METRICS_LEVEL）
+# 7). 可选：配置 METRICS_DEFINE / LABEL_DEFINE 自定义导出指标名与 Label 名（JSON 字符串，留空表示不自定义）
+# 8). kubectl apply -f hcu-exporter.yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: "hcu-exporter"
+  namespace: "kube-system"
+  labels:
+    app.kubernetes.io/name: "hcu-exporter"
+spec:
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: "hcu-exporter"
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: 'true'
+        prometheus.io/port: &portStr '16080'
+        prometheus.io/path: 'metrics'
+      labels:
+        app.kubernetes.io/name: "hcu-exporter"
+      name: "hcu-exporter"
+    spec:
+      hostNetwork: true
+      serviceAccountName: hcu-exporter
+      nodeSelector:
+        hygon.com/hcu: "true"
+      containers:
+        - image: "harbor.sourcefind.cn:5443/hcu/admin/base/hcu-exporter:v3.0.0"
+          securityContext:
+            privileged: true
+          env:
+            - name: "NODE_NAME"
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: "HCU_EXPORTER_LISTEN"
+              value: *portStr
+            - name: "PULSE"
+              value: "10"
+            # 采集成本档位：low（快）/ medium / high（含约 1s 窗口类指标，默认）
+            - name: "METRICS_LEVEL"
+              value: "low"
+            # Restrict v3 collection to the 18 dashboard metrics; full high
+            # collection faults on the currently deployed driver stack.
+            - name: "ENABLE_METRICS"
+              value: "hcu_utilizationrate,hcu_usedmemory_bytes,hcu_memorycap_bytes,hcu_temp,hcu_power_usage,hcu_powercap,hcu_sclk,hcu_ce_count,hcu_ue_count,hcu_pcie_receive_mb,hcu_pcie_sent_mb,hcu_pciebw_mb,hcu_hylink_recv,hcu_hylink_send,hcu_hylink_send_recv,hcu_df_bw_read,hcu_df_bw_write,hcu_df_bw_read_write"
+            # 采样类利用率窗口（毫秒），影响 hcu_*_sampled_usage / hcu_cu_util / hcu_wave_util；默认 1000
+            - name: "SAMPLE_DURATION_MS"
+              value: "1000"
+            # - name: "ENABLE_METRICS"
+            #   value: "hcu_temp,hcu_power_usage"
+            # - name: "KUBE_CONFIG"
+            #   value: "/root/.kube/config"
+            - name: "LOG_THRESHOLD"
+              value: "INFO"
+            - name: "LOG_VERBOSE"
+              value: "2"
+            - name: "HYLINK_DETAIL"
+              value: "false"
+            - name: "LOG_OUTPUT"
+              value: "true"
+            # 访问 /metrics 的 IP 白名单（逗号分隔 IP 或 CIDR）；留空表示允许所有 IP
+            # 示例：仅允许本机与集群内网 Prometheus 采集
+            # - name: "ALLOWED_IPS"
+            #   value: "127.0.0.1,10.0.0.0/8"
+            - name: "ALLOWED_IPS"
+              value: ""
+            # 是否连接 K8S 采集 Pod 信息；设置为 "false" 可跳过 K8S 连接（裸机部署场景）
+            - name: "CONNECT_K8S"
+              value: "true"
+            # 自定义导出指标名（内部指标名 -> 展示名），JSON 字符串；留空表示使用默认名称
+            # 示例：将 hcu_ce_count 导出为 ce_count，hcu_compute_unit_count 导出为 compute_unit_count
+            # - name: "METRICS_DEFINE"
+            #   value: '{"hcu_ce_count":"ce_count","hcu_compute_unit_count":"compute_unit_count"}'
+            - name: "METRICS_DEFINE"
+              value: ""
+            # 自定义指标 Label 名，JSON 字符串；全局生效，对所有包含该 Label 的指标统一重命名
+            # 示例：block_type -> b_type，hcu_pod_name -> pod_name，device_id -> uuid
+            # - name: "LABEL_DEFINE"
+            #   value: '{"block_type":"b_type","hcu_pod_name":"pod_name","device_id":"uuid"}'
+            - name: "LABEL_DEFINE"
+              value: ""
+          name: "hcu-exporter"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: "metrics"
+              containerPort: &portInt 16080
+              hostPort: *portInt
+          volumeMounts:
+            - name: "kubelet"
+              mountPath: "/var/lib/kubelet"
+              readOnly: true
+            - name: "dev"
+              mountPath: "/dev"
+            - name: "hostname"
+              readOnly: true
+              mountPath: "/etc/hostname"
+            - name: "vdev"
+              readOnly: true
+              mountPath: "/etc/vdev"
+            - name: "hyhal"
+              readOnly: true
+              mountPath: /opt/hyhal
+      volumes:
+        - name: "kubelet"
+          hostPath:
+            path: "/var/lib/kubelet"
+        - name: "dev"
+          hostPath:
+            path: "/dev"
+        - name: "hostname"
+          hostPath:
+            path: "/etc/hostname"
+        - name: "vdev"
+          hostPath:
+            path: "/etc/vdev"
+            type: DirectoryOrCreate
+        - name: "hyhal"
+          hostPath:
+            path: "/opt/hyhal"
+
+---
+kind: Service
+apiVersion: v1
+metadata:
+  name: "hcu-exporter"
+  namespace: "kube-system"
+  labels:
+    app.kubernetes.io/name: "hcu-exporter"
+spec:
+  selector:
+    app.kubernetes.io/name: "hcu-exporter"
+  ports:
+    - name: "metrics"
+      port: 16080
+  type: NodePort
+
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hcu-exporter
+  namespace: kube-system
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hcu-exporter
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hcu-exporter
+  namespace: kube-system
+subjects:
+  - kind: ServiceAccount
+    name: hcu-exporter
+    namespace: kube-system
+roleRef:
+  kind: ClusterRole
+  name: hcu-exporter
+  apiGroup: rbac.authorization.k8s.io
+---
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Hygon Information Technology Co., Ltd.
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: hcu-label-node
+rules:
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["watch", "get", "list", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: hcu-label-node
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: hcu-label-node
+subjects:
+  - kind: ServiceAccount
+    name: hcu-label-node
+    namespace: kube-system
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hcu-label-node
+  namespace: kube-system
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: hcu-label-node
+  namespace: kube-system
+spec:
+  updateStrategy:
+    type: RollingUpdate
+  selector:
+    matchLabels:
+      name: hcu-label-node
+  template:
+    metadata:
+      labels:
+        name: hcu-label-node
+    spec:
+      nodeSelector:
+        hygon.com/hcu: "true"
+      serviceAccountName: hcu-label-node
+      tolerations:
+        - key: CriticalAddonsOnly
+          operator: Exists
+      containers:
+        - image: harbor.sourcefind.cn:5443/hcu/admin/base/hcu-label-node:v3.0.0
+          name: hcu-label-node-cntr
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          command: [ "./hcu-label-node" ]
+          args: [ "-name", "-cu-count", "-vram", "-driver-version", "-logtostderr=true", "-stderrthreshold=INFO", "-v=0"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          volumeMounts:
+            - name: dev
+              mountPath: /dev
+            - name: local
+              mountPath: /usr/local
+            - name: opt
+              mountPath: /opt
+              readOnly: true
+      volumes:
+        - name: dev
+          hostPath:
+            path: /dev
+        - name: local
+          hostPath:
+            path: /usr/local
+        - name: opt
+          hostPath:
+            path: /opt
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: rdma-shared-dp-ds
+  namespace: kube-system
+spec:
+  selector:
+    matchLabels:
+      name: rdma-shared-dp-ds
+  template:
+    metadata:
+      labels:
+        name: rdma-shared-dp-ds
+    spec:
+      containers:
+      - image: ghcr.io/mellanox/k8s-rdma-shared-dev-plugin
+        imagePullPolicy: IfNotPresent
+        name: k8s-rdma-shared-dp-ds
+        resources: {}
+        securityContext:
+          privileged: true
+        terminationMessagePath: /dev/termination-log
+        terminationMessagePolicy: File
+        volumeMounts:
+        - mountPath: /var/lib/kubelet/device-plugins
+          name: device-plugin
+        - mountPath: /var/lib/kubelet/plugins_registry
+          name: plugins-registry
+        - mountPath: /k8s-rdma-shared-dev-plugin
+          name: config
+        - mountPath: /dev/
+          name: devs
+      dnsPolicy: ClusterFirst
+      hostNetwork: true
+      priorityClassName: system-node-critical
+      restartPolicy: Always
+      schedulerName: default-scheduler
+      securityContext: {}
+      terminationGracePeriodSeconds: 30
+      volumes:
+      - hostPath:
+          path: /var/lib/kubelet/device-plugins
+          type: ''
+        name: device-plugin
+      - hostPath:
+          path: /var/lib/kubelet/plugins_registry
+          type: ''
+        name: plugins-registry
+      - configMap:
+          defaultMode: 420
+          items:
+          - key: config.json
+            path: config.json
+          name: rdma-devices
+        name: config
+      - hostPath:
+          path: /dev/
+          type: ''
+        name: devs
+      nodeSelector:
+        feature.node.kubernetes.io/rdma.available: 'true'
+      tolerations:
+      - operator: Exists
+  updateStrategy:
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+    type: RollingUpdate
+---
+apiVersion: v1
+data:
+  config.json: "{\n  \"periodicUpdateInterval\": 300,\n  \"configList\": [\n    {\n\
+    \      \"resourceName\": \"hca_shared_devices_0\",\n      \"rdmaHcaMax\": 1000,\n\
+    \      \"devices\": [\n        \"ib0\"\n      ]\n    },\n    {\n      \"resourceName\"\
+    : \"hca_shared_devices_1\",\n      \"rdmaHcaMax\": 1000,\n      \"devices\": [\n\
+    \        \"ib1\"\n      ]\n    },\n    {\n      \"resourceName\": \"hca_shared_devices_2\"\
+    ,\n      \"rdmaHcaMax\": 1000,\n      \"devices\": [\n        \"ib2\"\n      ]\n\
+    \    },\n    {\n      \"resourceName\": \"hca_shared_devices_3\",\n      \"rdmaHcaMax\"\
+    : 1000,\n      \"devices\": [\n        \"ib3\"\n      ]\n    }\n  ]\n}\n"
+kind: ConfigMap
+metadata:
+  name: rdma-devices
+  namespace: kube-system

@@ -1,0 +1,91 @@
+#
+# Copyright (C) 2025-2025, Advanced Micro Devices, Inc. All rights reserved.
+# See LICENSE for license information.
+#
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hygon-deployment-template
+  namespace: {{ .Release.Namespace }}
+  labels:
+    primus-safe.workload.version: v1
+    primus-safe.workload.kind: Deployment
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    # The main container name should match the configuration defined in the template below
+    primus-safe.main.container: main
+    meta.helm.sh/release-name: {{ .Release.Name }}
+    meta.helm.sh/release-namespace: {{ .Release.Namespace }}
+data:
+ template: |
+   apiVersion: apps/v1
+   kind: Deployment
+   spec:
+     progressDeadlineSeconds: 10800
+     template:
+       spec:
+         dnsPolicy: ClusterFirstWithHostNet
+         initContainers:
+           - name: preprocess
+             image: {{ .Values.global.image_registry }}/primussafe/{{ .Values.preprocess.image }}
+             imagePullPolicy: IfNotPresent
+             command: ["/bin/sh", "-c", "cp -r /preprocess/* /shared-data/"]
+             securityContext:
+               capabilities:
+                 add: [ "IPC_LOCK" ]
+             resources:
+               limits:
+                 cpu: 1000m
+                 memory: 128Mi
+             volumeMounts:
+             - name: shared-data
+               mountPath: /shared-data
+         containers:
+           - name: main
+             imagePullPolicy: IfNotPresent
+             env:
+               - name: NCCL_SOCKET_IFNAME
+                 value: "{{ .Values.net.nccl_socket_ifname }}"
+               - name: GLOO_SOCKET_IFNAME
+                 value: "{{ .Values.net.nccl_socket_ifname }}"
+               - name: NCCL_IB_HCA
+                 value: "{{ .Values.net.nccl_ib_hca }}"
+               - name: NCCL_IB_TIMEOUT
+                 value: "23"
+               - name: NCCL_IB_RETRY_CNT
+                 value: "11"
+               - name: NCCL_IB_QPS_PER_CONNECTION
+                 value: "1"
+               - name: NCCL_CROSS_NIC
+                 value: "0"
+               - name: NCCL_CHECKS_DISABLE
+                 value: "1"
+               - name: NCCL_IB_SL
+                 value: "0"
+               - name: POD_IP
+                 valueFrom:
+                   fieldRef:
+                     fieldPath: status.podIP
+               - name: POD_NAME
+                 valueFrom:
+                   fieldRef:
+                     fieldPath: metadata.name
+             securityContext:
+               runAsUser: 0
+               capabilities:
+                 add: [ "IPC_LOCK", "SYS_PTRACE", "SYS_RESOURCE"]
+             volumeMounts:
+               - name: varlog
+                 mountPath: /var/log
+               - name: shared-data
+                 mountPath: /shared-data
+         volumes:
+           - name: varlog
+             hostPath:
+               path: /var/log
+           - name: shared-data
+             emptyDir: {}
+         terminationGracePeriodSeconds: 5
+         restartPolicy: Always
+         schedulerName: kube-scheduler-plugins

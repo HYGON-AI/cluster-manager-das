@@ -1,0 +1,52 @@
+{{- if .Values.opensearch.enabled }}
+apiVersion: opensearch.opster.io/v1
+kind: OpenSearchCluster
+metadata:
+  name: {{ .Values.opensearch.name }}
+  namespace: {{ .Values.global.namespace }}
+spec:
+  general:
+    version: {{ .Values.opensearch.version | quote }}
+    httpPort: {{ .Values.opensearch.httpPort }}
+    serviceName: {{ .Values.opensearch.name }}
+    pluginsList: []
+    setVMMaxMapCount: true
+  initHelper:
+    image: docker.io/library/busybox:latest
+    imagePullPolicy: IfNotPresent
+
+  {{- if .Values.opensearch.dashboards.enabled }}
+  dashboards:
+    enable: true
+    version: {{ .Values.opensearch.version | quote }}
+    replicas: {{ .Values.opensearch.dashboards.replicas }}
+  {{- end }}
+
+  nodePools:
+  {{- range .Values.opensearch.nodePools }}
+    - component: {{ .name }}
+      replicas: {{ .replicas }}
+      roles:
+        {{- toYaml .roles | nindent 8 }}
+      diskSize: {{ .diskSize | quote }}
+      jvm: {{ .jvm | quote }}
+      resources:
+        {{- toYaml .resources | nindent 8 }}
+      persistence:
+        pvc:
+          accessModes: [ReadWriteOnce]
+          storageClass: {{ $.Values.global.storageClass }}
+  {{- end }}
+
+  security:
+    config:
+      securityConfigSecret:
+        name: {{ .Values.opensearch.securityConfigSecret | quote }}
+      adminCredentialsSecret:
+        name: {{ .Values.opensearch.adminSecretName | quote }}
+    tls:
+      transport:
+        generate: true
+      http:
+        generate: true
+{{- end }}

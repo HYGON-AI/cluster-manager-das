@@ -1,0 +1,6 @@
+apiVersion: v2
+appVersion: 5.7.0
+description: Installer for PGO, the open source Postgres Operator from Crunchy Data
+name: pgo
+type: application
+version: 5.7.0

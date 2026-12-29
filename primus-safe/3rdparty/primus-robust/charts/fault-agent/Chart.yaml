@@ -1,0 +1,13 @@
+apiVersion: v2
+appVersion: 1.0.0
+description: Fault Detection Agent - Node health monitoring and fault detection
+keywords:
+- hcu
+- fault-detection
+- monitoring
+- prometheus
+maintainers:
+- name: Advanced Micro Devices
+name: fault-agent
+type: application
+version: 0.1.0
