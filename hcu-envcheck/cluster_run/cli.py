@@ -224,7 +224,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Python CLI compatibility option; RCCL's binary payload owns MPI")
     parser.add_argument("--timeout", type=float, default=0)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--skip-idle-check", action="store_true", help="active container tests only; explicitly skip DCU idle precheck")
+    parser.add_argument("--skip-idle-check", action="store_true", help="active container tests only; explicitly skip HCU idle precheck")
     parser.add_argument("--version", action="version", version=f"hcu-cluster-run {__version__}")
     return parser
 

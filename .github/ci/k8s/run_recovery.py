@@ -144,7 +144,9 @@ with kube_api() as (session, server):
             raise RuntimeError("FaultEvent CRD now exists; review existing FT ownership before starting another watcher")
         for _ in range(30):
             current_crd = request("GET", crd_path)
-            if any(c["type"] == "Established" and c["status"] == "True" for c in current_crd.get("status", {}).get("conditions", [])):
+            status = current_crd.get("status") or {}
+            conditions = status.get("conditions") or []
+            if any(c.get("type") == "Established" and c.get("status") == "True" for c in conditions):
                 break
             time.sleep(1)
         else:

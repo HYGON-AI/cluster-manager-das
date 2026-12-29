@@ -56,6 +56,19 @@ class DeviceFactsTests(unittest.TestCase):
         self.record.write_text(json.dumps(value), encoding="utf-8")
         return value
 
+    def test_missing_hip_runtime_error_uses_public_component_name(self):
+        with patch.object(device_selection.ctypes.util, "find_library", return_value=None), \
+                patch.object(device_selection.ctypes, "CDLL", side_effect=OSError) as load:
+            with self.assertRaisesRegex(ValueError, r"^HCU HIP runtime is unavailable"):
+                device_selection.probe()
+        load.assert_any_call("libamdhip64.so")
+
+    def test_missing_hip_symbol_reports_symbol_without_library_path(self):
+        with patch.object(device_selection.ctypes.util, "find_library", return_value=None), \
+                patch.object(device_selection.ctypes, "CDLL", return_value=object()):
+            with self.assertRaisesRegex(ValueError, r"^HCU HIP runtime is missing required symbol hipInit$"):
+                device_selection.probe()
+
     def test_virtual_locator_reads_authoritative_facts_without_device_files(self):
         self.write_facts()
         result = device_selection.selection_record(self.record)

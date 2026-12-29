@@ -65,6 +65,8 @@ cgroup 类场景作用于 **PID 所属的整个作业组**。请选取本次试�
 
 在训练节点或容器中运行 `devices`，按输出选择 HCU 编号。工具使用本地 `hy-smi --showbus` 的编号并核对设备的 PCI 地址。以下命令使用 HCU 0。
 
+`hy-smi --showbus` 的设备记录须使用 `HCU` 标签才能被识别。
+
 ```bash
 python3 -B ./hcu-fault-inject devices
 

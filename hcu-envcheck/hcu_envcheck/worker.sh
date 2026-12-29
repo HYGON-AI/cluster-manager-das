@@ -146,7 +146,7 @@ RCCL=$TARGET_ROOT/hcu_envcheck/payloads/rccl_perf_test.sh
 DEEPEP=$TARGET_ROOT/hcu_envcheck/payloads/deepep_test.sh
 FLUX=$TARGET_ROOT/hcu_envcheck/payloads/flux_70b_test.sh
 CHECK_DEEP=$TARGET_ROOT/hcu_envcheck/payloads/check_deepep_env.sh
-IDLE=$TARGET_ROOT/hcu_envcheck/payloads/dcu_idle_check.sh
+IDLE=$TARGET_ROOT/hcu_envcheck/payloads/hcu_idle_check.sh
 DEVICES=$TARGET_ROOT/hcu_envcheck/payloads/device_selection.py
 DEVICE_RECORD_DIR=$PREPARED_DIR/devices
 TARGET_DEVICE_RECORD_DIR=$TARGET_PREPARED/devices
@@ -655,7 +655,7 @@ if [[ $PHASE == prepare ]]; then
             BODY+=" && $QUOTED"
         fi
         # T10: rccl joins deepep/byte-flux in the unified per-node idle gate —
-        # every group member must pass dcu_idle_check during prepare before
+        # every group member must pass the HCU idle check during prepare before
         # the group's payload is dispatched (the rccl payload itself only
         # re-checks the group master, so multi-node groups relied on this
         # loop alone). Execute keeps its explicit --skip-idle-check because
